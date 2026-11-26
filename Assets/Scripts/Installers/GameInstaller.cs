@@ -11,6 +11,7 @@ namespace Installers
         [SerializeField] private GameObject _building;
         [SerializeField] private GameObject _player;
         [SerializeField] private GameObject _stick;
+        [SerializeField] private GameObject _bonus;
         
         public override void InstallBindings()
         {
@@ -24,6 +25,7 @@ namespace Installers
             Container.BindInstance(_building).WithId(Constants.BuildingIdentifier);
             Container.BindInstance(_player).WithId(Constants.PlayerIdentifier);
             Container.BindInstance(_stick).WithId(Constants.StickIdentifier);
+            Container.BindInstance(_bonus).WithId(Constants.BonusIdentifier);
         }
 
         private void BindModels()
@@ -40,6 +42,7 @@ namespace Installers
             Container.BindInterfacesAndSelfTo<InputPresenter>().AsSingle();
             Container.BindInterfacesAndSelfTo<StickBuildPresenter>().AsSingle();
             Container.BindInterfacesAndSelfTo<GameLoopPresenter>().AsSingle();
+            Container.BindInterfacesAndSelfTo<BonusGeneratorPresenter>().AsSingle();
         }
     }
 }

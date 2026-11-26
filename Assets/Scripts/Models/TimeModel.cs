@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 using Core.Utils;
 using Cysharp.Threading.Tasks;
 using Models.Interfaces;
@@ -6,20 +7,38 @@ using UniRx;
 
 namespace Models
 {
-    public sealed class TimeModel:  ITimeModel
+    public sealed class TimeModel : ITimeModel
     {
         private readonly ReactiveProperty<int> _gameTime = new();
-        public IObservable<int> GameTime =>  _gameTime;
+        private readonly CancellationTokenSource _cancellationTokenSource = new();
 
-        public void Initialize() => CountTime().Forget();
+        public IObservable<int> GameTime => _gameTime;
 
-        private async UniTask CountTime()
+        public void Initialize() => CountTime(_cancellationTokenSource.Token).Forget();
+
+        private async UniTask CountTime(CancellationToken cancellationToken)
         {
-            while (true)
+            try
             {
-                await UniTask.Delay(NumericConstants.One * 1000);
-                _gameTime.Value++;
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    await UniTask.Delay(NumericConstants.One * 1000, cancellationToken: cancellationToken);
+                    _gameTime.Value++;
+                }
             }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        public void Dispose()
+        {
+            if (!_cancellationTokenSource.IsCancellationRequested)
+            {
+                _cancellationTokenSource.Cancel();
+            }
+
+            _cancellationTokenSource.Dispose();
         }
     }
 }

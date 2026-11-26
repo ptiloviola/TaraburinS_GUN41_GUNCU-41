@@ -29,6 +29,12 @@ namespace Models.Interfaces
         (float min, float max) GetNextBuildingPositionRange();
 
         /// <summary>
+        /// Get the horizontal gap between current building and next building
+        /// </summary>
+        /// <returns>Right border of current building and left border of next building</returns>
+        (float min, float max) GetGapBetweenBuildingsRange();
+
+        /// <summary>
         /// Calculate position from which stick should be built
         /// </summary>
         /// <returns>Stick position on current building</returns>

@@ -118,7 +118,11 @@ namespace Presenters
 
             _camera.transform
                 .DOMove(CalculateNewCameraPosition(), NumericConstants.Half)
-                .OnComplete(() => _messageBroker.Publish(new SetInputActiveStateMessage { IsActive = true }))
+                .OnComplete(() =>
+                {
+                    _messageBroker.Publish(new SetInputActiveStateMessage { IsActive = true });
+                    _messageBroker.Publish(new CameraMoveCompletedMessage());
+                })
                 .Play();
             
             Vector3 CalculateNewCameraPosition() =>
