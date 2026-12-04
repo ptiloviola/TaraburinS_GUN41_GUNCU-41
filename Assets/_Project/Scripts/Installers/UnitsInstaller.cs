@@ -10,8 +10,10 @@ namespace WolfPack.Installers
 {
     public sealed class UnitsInstaller : MonoInstaller
     {
-        [Header("Configs")]
+        [Header("Settings")]
         [SerializeField] private WolfUnitConfig _wolfUnitConfig;
+        [SerializeField] private PackSpawnSettings _packSpawnSettings;
+        [SerializeField] private WorldTargetsSettings _worldTargetsSettings;
 
         [Header("Unit Prefabs & Containers")]
         [SerializeField] private WolfUnitFacade _wolfPrefab;
@@ -23,19 +25,15 @@ namespace WolfPack.Installers
         [SerializeField] private AttackTargetView _attackTargetPrefab;
         [SerializeField] private ResourcePointView _resourcePointPrefab;
         [SerializeField] private Transform _targetsPoolContainer;
-        [SerializeField] private Vector2 _targetsSpawnHalfExtents = new Vector2(22f, 22f);
-        [SerializeField] private int _initialAttackTargets = 2;
-        [SerializeField] private int _initialResourcePoints = 2;
 
-        [Header("Initial Pack Setup")]
+        [Header("Spawn Anchor")]
         [SerializeField] private Transform _spawnCenterTransform;
-        [SerializeField] private float _spawnSpreadRadius = 5f;
-        [SerializeField] private int _initialPackSize = 8;
-        [SerializeField] private int _prewarmCount = 15;
 
         public override void InstallBindings()
         {
             if (_wolfUnitConfig == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires {nameof(WolfUnitConfig)}.");
+            if (_packSpawnSettings == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires {nameof(PackSpawnSettings)}.");
+            if (_worldTargetsSettings == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires {nameof(WorldTargetsSettings)}.");
             if (_wolfPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Wolf Prefab.");
             if (_wolfPoolContainer == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Wolf Pool Container.");
             if (_orderMarkerPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Order Marker Prefab.");
@@ -47,6 +45,8 @@ namespace WolfPack.Installers
             Vector3 spawnCenter = _spawnCenterTransform != null ? _spawnCenterTransform.position : Vector3.zero;
 
             Container.Bind<WolfUnitConfig>().FromInstance(_wolfUnitConfig).AsSingle();
+            Container.Bind<PackSpawnSettings>().FromInstance(_packSpawnSettings).AsSingle();
+            Container.Bind<WorldTargetsSettings>().FromInstance(_worldTargetsSettings).AsSingle();
 
             Container.Bind<ComponentPool<WolfUnitFacade>>()
                 .AsSingle()
@@ -66,14 +66,12 @@ namespace WolfPack.Installers
 
             Container.BindInterfacesAndSelfTo<WolfSpawnerService>()
                 .AsSingle()
-                .WithArguments(spawnCenter, _spawnSpreadRadius, _initialPackSize, _prewarmCount);
+                .WithArguments(spawnCenter);
 
-            Container.BindInterfacesAndSelfTo<WorldTargetsSpawnerService>()
-                .AsSingle()
-                .WithArguments(_targetsSpawnHalfExtents, _initialAttackTargets, _initialResourcePoints);
-
+            Container.BindInterfacesAndSelfTo<WorldTargetsSpawnerService>().AsSingle();
             Container.BindInterfacesAndSelfTo<SelectionService>().AsSingle();
             Container.BindInterfacesAndSelfTo<UnitCommandService>().AsSingle();
+            Container.BindInterfacesTo<ControlGroupsService>().AsSingle();
         }
     }
 }

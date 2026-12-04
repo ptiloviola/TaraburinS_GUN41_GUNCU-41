@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Movement;
@@ -18,21 +19,38 @@ namespace WolfPack.Units
 
         private static int _nextRngSeed = 1000;
 
+        private readonly Queue<WolfOrder> _orderQueue = new Queue<WolfOrder>();
+        private readonly List<MovingGroupAgent> _singleAgentBuffer = new List<MovingGroupAgent>(1);
+
         private WolfUnitConfig _config;
         private ObjectsMover _objectsMover;
+        private WolfSpawnerService _spawnerService;
+        private WorldTargetsSpawnerService _targetsSpawnerService;
         private WolfStateContext _context;
         private WolfStateMachine _stateMachine;
         private WolfIdleState _idleState;
+        private WolfEatState _eatState;
         private bool _isInitialized;
 
         public MovingGroupAgent GroupAgent => _groupAgent;
         public Vector3 Position => transform.position;
+        public bool IsCurrentlyEating => _stateMachine != null && _stateMachine.CurrentState == _eatState && _eatState.IsEatingInPlace;
+        public bool IsBusyWithCommand => _stateMachine != null
+                                         && _stateMachine.CurrentState != null
+                                         && !(_stateMachine.CurrentState is WolfIdleState)
+                                         && !(_stateMachine.CurrentState is WolfPatrolState);
 
         [Inject]
-        public void Construct(WolfUnitConfig config, ObjectsMover objectsMover)
+        public void Construct(
+            WolfUnitConfig config,
+            ObjectsMover objectsMover,
+            WolfSpawnerService spawnerService,
+            WorldTargetsSpawnerService targetsSpawnerService)
         {
             _config = config != null ? config : throw new ArgumentNullException(nameof(config));
             _objectsMover = objectsMover != null ? objectsMover : throw new ArgumentNullException(nameof(objectsMover));
+            _spawnerService = spawnerService ?? throw new ArgumentNullException(nameof(spawnerService));
+            _targetsSpawnerService = targetsSpawnerService ?? throw new ArgumentNullException(nameof(targetsSpawnerService));
             EnsureInitialized();
         }
 
@@ -58,20 +76,30 @@ namespace WolfPack.Units
             }
 
             int seed = ++_nextRngSeed;
-            _context = new WolfStateContext(_config, _moveAgent, _groupAgent, _animatorView, transform, seed);
+            _context = new WolfStateContext(
+                _config,
+                _moveAgent,
+                _groupAgent,
+                _animatorView,
+                transform,
+                seed,
+                FindNearbyEatingNeighbor,
+                FindNearestEnemy,
+                HandleOrderCompleted);
+
             _stateMachine = new WolfStateMachine();
 
             _idleState = new WolfIdleState(_context, _stateMachine);
             WolfPatrolState patrolState = new WolfPatrolState(_context, _stateMachine, _idleState);
-            WolfMoveCommandState moveCommandState = new WolfMoveCommandState(_context, _stateMachine, _idleState);
+            WolfMoveCommandState moveCommandState = new WolfMoveCommandState(_context, _stateMachine, _idleState, HandleAttackMoveEnemySpotted);
             WolfAttackState attackState = new WolfAttackState(_context, _stateMachine, _idleState);
-            WolfEatState eatState = new WolfEatState(_context, _stateMachine, _idleState);
+            _eatState = new WolfEatState(_context, _stateMachine, _idleState);
 
             _stateMachine.RegisterState(_idleState);
             _stateMachine.RegisterState(patrolState);
             _stateMachine.RegisterState(moveCommandState);
             _stateMachine.RegisterState(attackState);
-            _stateMachine.RegisterState(eatState);
+            _stateMachine.RegisterState(_eatState);
 
             _isInitialized = true;
         }
@@ -80,6 +108,7 @@ namespace WolfPack.Units
         {
             EnsureInitialized();
 
+            _orderQueue.Clear();
             _moveAgent.WarpTo(transform.position);
             _groupAgent.ResetGroupState();
             _animatorView.ResetAnimator();
@@ -88,6 +117,7 @@ namespace WolfPack.Units
             _context.PatrolOrigin = transform.position;
             _context.InteractionTarget = null;
             _context.ShouldSprint = false;
+            _context.IsAttackMoveActive = false;
 
             _idleState.SetAutoReturnToPatrol(true);
             _stateMachine.ChangeState<WolfPatrolState>();
@@ -95,6 +125,7 @@ namespace WolfPack.Units
 
         public void OnDespawned()
         {
+            _orderQueue.Clear();
             _stateMachine?.Stop();
             _objectsMover?.CancelAgentMovement(_groupAgent);
             SetSelected(false);
@@ -102,6 +133,7 @@ namespace WolfPack.Units
             if (_context != null)
             {
                 _context.InteractionTarget = null;
+                _context.IsAttackMoveActive = false;
             }
         }
 
@@ -118,11 +150,36 @@ namespace WolfPack.Units
             }
         }
 
-        public void EnterMoveCommandState(Vector3 destination, bool isSprint)
+        public void ReactToSnarl(Vector3 aggressorPosition, bool roarBack)
+        {
+            if (IsCurrentlyEating)
+            {
+                _eatState.TriggerSnarlReaction(aggressorPosition, roarBack);
+            }
+        }
+
+        public void ClearOrderQueue()
+        {
+            _orderQueue.Clear();
+        }
+
+        public void EnqueueOrder(WolfOrder order)
+        {
+            if (!IsBusyWithCommand && _orderQueue.Count == 0)
+            {
+                ExecuteSingleOrder(order);
+                return;
+            }
+
+            _orderQueue.Enqueue(order);
+        }
+
+        public void EnterMoveCommandState(Vector3 destination, bool isSprint, bool isAttackMove = false)
         {
             _context.CommandTargetPosition = destination;
             _context.InteractionTarget = null;
             _context.ShouldSprint = isSprint;
+            _context.IsAttackMoveActive = isAttackMove;
 
             _stateMachine.ChangeState<WolfMoveCommandState>();
         }
@@ -138,6 +195,7 @@ namespace WolfPack.Units
             _context.InteractionTarget = target;
             _context.AssignedSlotPosition = assignedSlotPosition;
             _context.ShouldSprint = isSprint;
+            _context.IsAttackMoveActive = false;
             _stateMachine.ChangeState<WolfAttackState>();
         }
 
@@ -152,23 +210,110 @@ namespace WolfPack.Units
             _context.InteractionTarget = resourceTarget;
             _context.AssignedSlotPosition = assignedSlotPosition;
             _context.ShouldSprint = isSprint;
+            _context.IsAttackMoveActive = false;
             _stateMachine.ChangeState<WolfEatState>();
         }
 
         public void CommandPatrol()
         {
+            _orderQueue.Clear();
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.PatrolOrigin = transform.position;
             _context.InteractionTarget = null;
+            _context.IsAttackMoveActive = false;
             _stateMachine.ChangeState<WolfPatrolState>();
         }
 
         public void CommandStop()
         {
+            _orderQueue.Clear();
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = null;
+            _context.IsAttackMoveActive = false;
             _idleState.SetAutoReturnToPatrol(false);
             _stateMachine.ChangeState<WolfIdleState>();
+        }
+
+        private void HandleOrderCompleted()
+        {
+            while (_orderQueue.Count > 0)
+            {
+                WolfOrder next = _orderQueue.Dequeue();
+                if (ExecuteSingleOrder(next))
+                {
+                    return;
+                }
+            }
+
+            _idleState.SetAutoReturnToPatrol(false);
+            _stateMachine.ChangeState<WolfIdleState>();
+        }
+
+        private bool ExecuteSingleOrder(WolfOrder order)
+        {
+            if (order.Kind == WolfOrderKind.AttackTarget)
+            {
+                if (order.AttackTarget == null || order.AttackTarget.IsDepleted)
+                {
+                    return false;
+                }
+
+                CommandAttack(order.AttackTarget, order.Position, order.IsSprint);
+                return true;
+            }
+
+            if (order.Kind == WolfOrderKind.EatResource)
+            {
+                if (order.ResourceTarget == null || order.ResourceTarget.IsDepleted)
+                {
+                    return false;
+                }
+
+                CommandEat(order.ResourceTarget, order.Position, order.IsSprint);
+                return true;
+            }
+
+            bool isAttackMove = order.Kind == WolfOrderKind.AttackMove;
+            EnterMoveCommandState(order.Position, order.IsSprint, isAttackMove);
+            _singleAgentBuffer.Clear();
+            _singleAgentBuffer.Add(_groupAgent);
+            _objectsMover.MoveGroup(_singleAgentBuffer, order.Position);
+            return true;
+        }
+
+        private void HandleAttackMoveEnemySpotted(AttackTargetView enemy, Vector3 resumeDestination, bool isSprint)
+        {
+            // Push resume AttackMove order to the front of the queue so the wolf continues after killing the target
+            WolfOrder[] remaining = _orderQueue.ToArray();
+            _orderQueue.Clear();
+            _orderQueue.Enqueue(WolfOrder.AttackMove(resumeDestination, isSprint));
+            for (int i = 0; i < remaining.Length; i++)
+            {
+                _orderQueue.Enqueue(remaining[i]);
+            }
+
+            Vector3 dirFromEnemy = (transform.position - enemy.Position);
+            dirFromEnemy.y = 0f;
+            if (dirFromEnemy.sqrMagnitude < 0.01f)
+            {
+                dirFromEnemy = Vector3.forward;
+            }
+
+            Vector3 slotPos = Algorithms.SampleNavMeshOrFallback(
+                enemy.Position + dirFromEnemy.normalized * enemy.InteractionRadius,
+                enemy.Position);
+
+            CommandAttack(enemy, slotPos, true);
+        }
+
+        private WolfUnitFacade FindNearbyEatingNeighbor(float maxDistance)
+        {
+            return _spawnerService.FindNearbyEatingWolf(this, maxDistance);
+        }
+
+        private AttackTargetView FindNearestEnemy(Vector3 fromPosition, float maxRange)
+        {
+            return _targetsSpawnerService.FindNearestAttackTarget(fromPosition, maxRange);
         }
     }
 }

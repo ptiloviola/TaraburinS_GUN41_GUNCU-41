@@ -148,6 +148,13 @@ namespace WolfPack.Units.States
             Context.MoveAgent.SetUpdateRotation(true);
             Context.AnimatorView.SetClampHorizontalMotion(false);
             Context.InteractionTarget = null;
+
+            if (Context.OnOrderCompleted != null)
+            {
+                Context.OnOrderCompleted();
+                return;
+            }
+
             _idleState.SetAutoReturnToPatrol(true);
             StateMachine.ChangeState<WolfIdleState>();
         }

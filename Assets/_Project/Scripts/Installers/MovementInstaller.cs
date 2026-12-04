@@ -29,7 +29,10 @@ namespace WolfPack.Installers
             IReadOnlyList<IGroupMovementStrategy> strategies = new IGroupMovementStrategy[]
             {
                 new SwarmMovementStrategy(),
-                new PlatoonMovementStrategy()
+                new PlatoonMovementStrategy(),
+                new WedgeFormationStrategy(),
+                new LineFormationStrategy(),
+                new CircleFormationStrategy()
             };
 
             Container.Bind<IReadOnlyList<IGroupMovementStrategy>>().FromInstance(strategies).AsSingle();

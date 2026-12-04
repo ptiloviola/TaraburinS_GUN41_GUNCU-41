@@ -31,11 +31,20 @@ namespace WolfPack.Units
         [Min(1f)] public float EatAmountPerSecond;
         [Min(0.8f)] public float RingSlotSpacing;
 
+        [Header("Social & Combat AI")]
+        [Min(0.5f)] public float SnarlTriggerDistance;
+        [Range(0f, 1f)] public float SnarlChancePerCheck;
+        [Min(0.3f)] public float SnarlCheckInterval;
+        [Min(0.3f)] public float SnarlDuration;
+        [Min(1f)] public float SnarlCooldown;
+        [Min(2f)] public float AttackMoveAggroRadius;
+
         [Header("Animation")]
         [Min(0.01f)] public float DefaultCrossFadeDuration;
+        [Min(0.05f)] public float MaxAttackLungeDistance;
     }
 
-    [CreateAssetMenu(fileName = "WolfUnitConfig", menuName = "WolfPack/Configs/Wolf Unit Config")]
+    [CreateAssetMenu(fileName = "WolfUnitSettings", menuName = "WolfPack/Settings/Wolf Unit Settings")]
     public sealed class WolfUnitConfig : ScriptableObject
     {
         [SerializeField] private string _unitId = "wolf_standard";
@@ -59,8 +68,15 @@ namespace WolfPack.Units
             EatLoopDuration = 3.5f,
             EatEndDuration = 0.5f,
             EatAmountPerSecond = 10f,
-            RingSlotSpacing = 1.6f,
-            DefaultCrossFadeDuration = 0.18f
+            RingSlotSpacing = 1.85f,
+            SnarlTriggerDistance = 2.3f,
+            SnarlChancePerCheck = 0.28f,
+            SnarlCheckInterval = 1.2f,
+            SnarlDuration = 0.95f,
+            SnarlCooldown = 4.0f,
+            AttackMoveAggroRadius = 9.0f,
+            DefaultCrossFadeDuration = 0.18f,
+            MaxAttackLungeDistance = 0.45f
         };
 
         public string UnitId => _unitId;

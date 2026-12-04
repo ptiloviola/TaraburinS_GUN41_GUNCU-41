@@ -25,6 +25,8 @@ namespace WolfPack.UI.Views
 
         [Header("Command Controls")]
         [SerializeField] private Button _toggleModeButton;
+        [SerializeField] private Button _attackMoveButton;
+        [SerializeField] private TMP_Text _attackMoveButtonText;
         [SerializeField] private Button _selectAllButton;
         [SerializeField] private Button _patrolButton;
         [SerializeField] private Button _stopButton;
@@ -36,6 +38,7 @@ namespace WolfPack.UI.Views
         public event Action OnSpawnAttackTargetClicked;
         public event Action OnSpawnResourcePointClicked;
         public event Action OnToggleModeClicked;
+        public event Action OnAttackMoveClicked;
         public event Action OnSelectAllClicked;
         public event Action OnPatrolClicked;
         public event Action OnStopClicked;
@@ -49,6 +52,7 @@ namespace WolfPack.UI.Views
             BindButton(_spawnAttackTargetButton, HandleSpawnAttackTarget);
             BindButton(_spawnResourcePointButton, HandleSpawnResourcePoint);
             BindButton(_toggleModeButton, HandleToggleMode);
+            BindButton(_attackMoveButton, HandleAttackMove);
             BindButton(_selectAllButton, HandleSelectAll);
             BindButton(_patrolButton, HandlePatrol);
             BindButton(_stopButton, HandleStop);
@@ -63,6 +67,7 @@ namespace WolfPack.UI.Views
             UnbindButton(_spawnAttackTargetButton, HandleSpawnAttackTarget);
             UnbindButton(_spawnResourcePointButton, HandleSpawnResourcePoint);
             UnbindButton(_toggleModeButton, HandleToggleMode);
+            UnbindButton(_attackMoveButton, HandleAttackMove);
             UnbindButton(_selectAllButton, HandleSelectAll);
             UnbindButton(_patrolButton, HandlePatrol);
             UnbindButton(_stopButton, HandleStop);
@@ -96,7 +101,15 @@ namespace WolfPack.UI.Views
         {
             if (_movementModeText != null)
             {
-                _movementModeText.text = $"Режим: {modeDisplayName}";
+                _movementModeText.text = $"Формация: {modeDisplayName}";
+            }
+        }
+
+        public void SetAttackMoveArmed(bool armed)
+        {
+            if (_attackMoveButtonText != null)
+            {
+                _attackMoveButtonText.text = armed ? "Attack-Move: АКТИВЕН (ПКМ)" : "Attack-Move (F)";
             }
         }
 
@@ -107,6 +120,7 @@ namespace WolfPack.UI.Views
         private void HandleSpawnAttackTarget() => OnSpawnAttackTargetClicked?.Invoke();
         private void HandleSpawnResourcePoint() => OnSpawnResourcePointClicked?.Invoke();
         private void HandleToggleMode() => OnToggleModeClicked?.Invoke();
+        private void HandleAttackMove() => OnAttackMoveClicked?.Invoke();
         private void HandleSelectAll() => OnSelectAllClicked?.Invoke();
         private void HandlePatrol() => OnPatrolClicked?.Invoke();
         private void HandleStop() => OnStopClicked?.Invoke();

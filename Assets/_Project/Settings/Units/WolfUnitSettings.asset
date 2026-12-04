@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 11f9acc2f292ac648a255ed5c3c8b51b, type: 3}
-  m_Name: WolfUnitConfig
+  m_Name: WolfUnitSettings
   m_EditorClassIdentifier: 
   _unitId: wolf_standard
   _balance:
@@ -32,5 +32,12 @@ MonoBehaviour:
     EatLoopDuration: 3.5
     EatEndDuration: 0.5
     EatAmountPerSecond: 10
-    RingSlotSpacing: 1.6
+    RingSlotSpacing: 1.85
+    SnarlTriggerDistance: 2.3
+    SnarlChancePerCheck: 0.28
+    SnarlCheckInterval: 1.2
+    SnarlDuration: 0.95
+    SnarlCooldown: 4
+    AttackMoveAggroRadius: 9
     DefaultCrossFadeDuration: 0.18
+    MaxAttackLungeDistance: 0.45

@@ -26,8 +26,12 @@ namespace WolfPack.Editor
     {
         private const string WolfFbxPath = "Assets/_Project/Models/toon-wolf-animated/source/Wolf.fbx";
         private const string AnimatorControllerPath = "Assets/_Project/Animations/WolfAnimatorController.controller";
-        private const string GroupConfigPath = "Assets/_Project/Configs/Movement/GroupMovementConfig.asset";
-        private const string WolfConfigPath = "Assets/_Project/Configs/Units/WolfUnitConfig.asset";
+        private const string GroupSettingsPath = "Assets/_Project/Settings/Movement/GroupMovementSettings.asset";
+        private const string WolfSettingsPath = "Assets/_Project/Settings/Units/WolfUnitSettings.asset";
+        private const string WorldTargetsSettingsPath = "Assets/_Project/Settings/World/WorldTargetsSettings.asset";
+        private const string PackSpawnSettingsPath = "Assets/_Project/Settings/Spawning/PackSpawnSettings.asset";
+        private const string CameraSettingsPath = "Assets/_Project/Settings/Camera/RtsCameraSettings.asset";
+        private const string InputSettingsPath = "Assets/_Project/Settings/Input/InputSettings.asset";
         private const string WolfPrefabPath = "Assets/_Project/Prefabs/Units/WolfUnit.prefab";
         private const string OrderMarkerPrefabPath = "Assets/_Project/Prefabs/WorldTargets/OrderMarker.prefab";
         private const string AttackTargetPrefabPath = "Assets/_Project/Prefabs/WorldTargets/AttackTarget.prefab";
@@ -63,6 +67,8 @@ namespace WolfPack.Editor
             "Eat_St",
             "Eat",
             "Eat_Ed",
+            "Ex_Roar",
+            "Notice",
             "Appear"
         };
 
@@ -72,17 +78,29 @@ namespace WolfPack.Editor
             EnsureDirectories();
             ConfigureWolfFbxClips();
             AnimatorController controller = CreateOrUpdateAnimatorController();
-            GroupMovementConfig groupConfig = CreateOrLoadAsset<GroupMovementConfig>(GroupConfigPath);
-            WolfUnitConfig wolfConfig = CreateOrLoadAsset<WolfUnitConfig>(WolfConfigPath);
-            EnsureWolfConfigDefaults(wolfConfig);
+
+            GroupMovementConfig groupSettings = CreateOrLoadAsset<GroupMovementConfig>(GroupSettingsPath);
+            WolfUnitConfig wolfSettings = CreateOrLoadAsset<WolfUnitConfig>(WolfSettingsPath);
+            WorldTargetsSettings worldTargetsSettings = CreateOrLoadAsset<WorldTargetsSettings>(WorldTargetsSettingsPath);
+            PackSpawnSettings packSpawnSettings = CreateOrLoadAsset<PackSpawnSettings>(PackSpawnSettingsPath);
+            RtsCameraSettings cameraSettings = CreateOrLoadAsset<RtsCameraSettings>(CameraSettingsPath);
+            InputSettings inputSettings = CreateOrLoadAsset<InputSettings>(InputSettingsPath);
+
+            EnsureWolfConfigDefaults(wolfSettings);
+            EnsureGroupConfigDefaults(groupSettings);
+
             WolfUnitFacade wolfPrefab = CreateOrUpdateWolfPrefab(controller);
             OrderMarkerView orderMarkerPrefab = CreateOrUpdateOrderMarkerPrefab();
             AttackTargetView attackTargetPrefab = CreateOrUpdateAttackTargetPrefab();
             ResourcePointView resourcePointPrefab = CreateOrUpdateResourcePointPrefab();
 
             BuildTestScene(
-                groupConfig,
-                wolfConfig,
+                groupSettings,
+                wolfSettings,
+                worldTargetsSettings,
+                packSpawnSettings,
+                cameraSettings,
+                inputSettings,
                 wolfPrefab,
                 orderMarkerPrefab,
                 attackTargetPrefab,
@@ -98,9 +116,13 @@ namespace WolfPack.Editor
             string[] folders =
             {
                 "Assets/_Project/Animations",
-                "Assets/_Project/Configs",
-                "Assets/_Project/Configs/Movement",
-                "Assets/_Project/Configs/Units",
+                "Assets/_Project/Settings",
+                "Assets/_Project/Settings/Movement",
+                "Assets/_Project/Settings/Units",
+                "Assets/_Project/Settings/World",
+                "Assets/_Project/Settings/Spawning",
+                "Assets/_Project/Settings/Camera",
+                "Assets/_Project/Settings/Input",
                 "Assets/_Project/Prefabs",
                 "Assets/_Project/Prefabs/Units",
                 "Assets/_Project/Prefabs/WorldTargets",
@@ -400,8 +422,12 @@ namespace WolfPack.Editor
         }
 
         private static void BuildTestScene(
-            GroupMovementConfig groupConfig,
-            WolfUnitConfig wolfConfig,
+            GroupMovementConfig groupSettings,
+            WolfUnitConfig wolfSettings,
+            WorldTargetsSettings worldTargetsSettings,
+            PackSpawnSettings packSpawnSettings,
+            RtsCameraSettings cameraSettings,
+            InputSettings inputSettings,
             WolfUnitFacade wolfPrefab,
             OrderMarkerView orderMarkerPrefab,
             AttackTargetView attackTargetPrefab,
@@ -486,13 +512,17 @@ namespace WolfPack.Editor
 
             InfrastructureInstaller infraInstaller = contextGo.AddComponent<InfrastructureInstaller>();
             SetSerializedReference(infraInstaller, "_sceneCamera", mainCam);
+            SetSerializedReference(infraInstaller, "_cameraSettings", cameraSettings);
+            SetSerializedReference(infraInstaller, "_inputSettings", inputSettings);
 
             MovementInstaller movementInstaller = contextGo.AddComponent<MovementInstaller>();
-            SetSerializedReference(movementInstaller, "_movementConfig", groupConfig);
+            SetSerializedReference(movementInstaller, "_movementConfig", groupSettings);
             SetSerializedReference(movementInstaller, "_movingGroupManager", groupManager);
 
             UnitsInstaller unitsInstaller = contextGo.AddComponent<UnitsInstaller>();
-            SetSerializedReference(unitsInstaller, "_wolfUnitConfig", wolfConfig);
+            SetSerializedReference(unitsInstaller, "_wolfUnitConfig", wolfSettings);
+            SetSerializedReference(unitsInstaller, "_packSpawnSettings", packSpawnSettings);
+            SetSerializedReference(unitsInstaller, "_worldTargetsSettings", worldTargetsSettings);
             SetSerializedReference(unitsInstaller, "_wolfPrefab", wolfPrefab);
             SetSerializedReference(unitsInstaller, "_wolfPoolContainer", wolfPoolContainer.transform);
             SetSerializedReference(unitsInstaller, "_orderMarkerPrefab", orderMarkerPrefab);
@@ -606,8 +636,8 @@ namespace WolfPack.Editor
             TMP_Text poolStatsText = CreateLabel(panelGo.transform, "Волки (Пул): Активно 0 | В пуле 0", 18f, FontStyles.Bold, Color.white, uiFont);
             TMP_Text targetsStatsText = CreateLabel(panelGo.transform, "Объекты: Целей 0 | Еды 0", 16f, FontStyles.Normal, new Color(0.95f, 0.86f, 0.55f, 1f), uiFont);
             TMP_Text selectedText = CreateLabel(panelGo.transform, "Выделено: 0", 16f, FontStyles.Normal, new Color(0.55f, 0.96f, 0.65f, 1f), uiFont);
-            TMP_Text modeText = CreateLabel(panelGo.transform, "Режим: Рой (Swarm)", 16f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), uiFont);
-            CreateLabel(panelGo.transform, "ЛКМ/Рамка: Выделить | ПКМ: Шаг / 2x ПКМ: Бег | WASD: Камера", 13f, FontStyles.Normal, new Color(0.75f, 0.8f, 0.86f, 1f), uiFont);
+            TMP_Text modeText = CreateLabel(panelGo.transform, "Формация: Рой (Swarm)", 16f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), uiFont);
+            CreateLabel(panelGo.transform, "ПКМ: Шаг / 2x Бег | Shift+ПКМ: Очередь | F: Attack-Move | Ctrl+1..3: Отряды", 12.5f, FontStyles.Normal, new Color(0.75f, 0.8f, 0.86f, 1f), uiFont);
 
             CreateSectionHeader(panelGo.transform, "ПУЛ ВОЛКОВ", uiFont);
             Transform wolfRow1 = CreateButtonRow(panelGo.transform);
@@ -623,8 +653,10 @@ namespace WolfPack.Editor
             Button spawnAttackBtn = CreateButton(targetsRow, "+ Цель атаки", new Color(0.62f, 0.2f, 0.2f, 1f), uiFont);
             Button spawnResourceBtn = CreateButton(targetsRow, "+ Еда / Ресурс", new Color(0.62f, 0.48f, 0.14f, 1f), uiFont);
 
-            CreateSectionHeader(panelGo.transform, "КОМАНДЫ ГРУППЕ", uiFont);
-            Button toggleModeBtn = CreateButton(panelGo.transform, "Переключить режим: Рой / Взвод", new Color(0.2f, 0.36f, 0.56f, 1f), uiFont);
+            CreateSectionHeader(panelGo.transform, "RTS-КОМАНДЫ И ФОРМАЦИИ", uiFont);
+            Button toggleModeBtn = CreateButton(panelGo.transform, "Сменить формацию (Рой/Взвод/Клин/Шеренга/Круг)", new Color(0.2f, 0.36f, 0.56f, 1f), uiFont);
+            Button attackMoveBtn = CreateButton(panelGo.transform, "Attack-Move (F)", new Color(0.66f, 0.34f, 0.14f, 1f), uiFont);
+            TMP_Text attackMoveBtnText = attackMoveBtn.GetComponentInChildren<TMP_Text>();
             Button selectAllBtn = CreateButton(panelGo.transform, "Выделить всех (Space)", new Color(0.24f, 0.34f, 0.46f, 1f), uiFont);
 
             Transform cmdRow = CreateButtonRow(panelGo.transform);
@@ -643,6 +675,8 @@ namespace WolfPack.Editor
             SetSerializedReference(hudView, "_spawnAttackTargetButton", spawnAttackBtn);
             SetSerializedReference(hudView, "_spawnResourcePointButton", spawnResourceBtn);
             SetSerializedReference(hudView, "_toggleModeButton", toggleModeBtn);
+            SetSerializedReference(hudView, "_attackMoveButton", attackMoveBtn);
+            SetSerializedReference(hudView, "_attackMoveButtonText", attackMoveBtnText);
             SetSerializedReference(hudView, "_selectAllButton", selectAllBtn);
             SetSerializedReference(hudView, "_patrolButton", patrolBtn);
             SetSerializedReference(hudView, "_stopButton", stopBtn);
@@ -917,7 +951,31 @@ namespace WolfPack.Editor
 
             SetFloatIfZero(balance, "AttackDamagePerHit", 12f);
             SetFloatIfZero(balance, "EatAmountPerSecond", 10f);
-            SetFloatIfZero(balance, "RingSlotSpacing", 1.6f);
+            SetFloatIfZero(balance, "RingSlotSpacing", 1.85f);
+            SetFloatIfZero(balance, "SnarlTriggerDistance", 2.3f);
+            SetFloatIfZero(balance, "SnarlChancePerCheck", 0.28f);
+            SetFloatIfZero(balance, "SnarlCheckInterval", 1.2f);
+            SetFloatIfZero(balance, "SnarlDuration", 0.95f);
+            SetFloatIfZero(balance, "SnarlCooldown", 4.0f);
+            SetFloatIfZero(balance, "AttackMoveAggroRadius", 9.0f);
+            SetFloatIfZero(balance, "MaxAttackLungeDistance", 0.45f);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(config);
+        }
+
+        private static void EnsureGroupConfigDefaults(GroupMovementConfig config)
+        {
+            SerializedObject so = new SerializedObject(config);
+            SerializedProperty balance = so.FindProperty("_balance");
+            if (balance == null)
+            {
+                return;
+            }
+
+            SetFloatIfZero(balance, "MinWolfSeparationDistance", 1.55f);
+            SetFloatIfZero(balance, "CrowdSeparationStrength", 5.5f);
+            SetFloatIfZero(balance, "FormationUnitSpacing", 2.0f);
+            SetFloatIfZero(balance, "CircleFormationBaseRadius", 2.6f);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(config);
         }

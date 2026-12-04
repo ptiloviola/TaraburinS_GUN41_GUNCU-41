@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f674637602c96124f83402a6295403bb, type: 3}
-  m_Name: GroupMovementConfig
+  m_Name: GroupMovementSettings
   m_EditorClassIdentifier: 
   _configId: default_group_movement
   _balance:
@@ -22,3 +22,7 @@ MonoBehaviour:
     ObstacleProbeDistance: 2.5
     ObstacleDetourOffset: 2
     DefaultMoveSpeed: 5.5
+    MinWolfSeparationDistance: 1.55
+    CrowdSeparationStrength: 5.5
+    FormationUnitSpacing: 2
+    CircleFormationBaseRadius: 2.6

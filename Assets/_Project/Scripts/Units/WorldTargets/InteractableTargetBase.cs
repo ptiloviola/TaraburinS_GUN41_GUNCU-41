@@ -19,13 +19,22 @@ namespace WolfPack.Units.WorldTargets
         public float InteractionRadius => _interactionRadius;
         public bool IsDepleted => _currentHealth <= 0f || !gameObject.activeInHierarchy;
 
-        public void Initialize(Camera sceneCamera, Action<InteractableTargetBase> onDepletedCallback)
+        public void Initialize(
+            Camera sceneCamera,
+            float maxHealth,
+            float interactionRadius,
+            Action<InteractableTargetBase> onDepletedCallback)
         {
+            _maxHealth = Mathf.Max(1f, maxHealth);
+            _interactionRadius = Mathf.Max(0.5f, interactionRadius);
+            _currentHealth = _maxHealth;
             _onDepletedCallback = onDepletedCallback ?? throw new ArgumentNullException(nameof(onDepletedCallback));
             if (_healthBarView != null)
             {
                 _healthBarView.SetCamera(sceneCamera);
             }
+
+            UpdateHealthBar();
         }
 
         public void OnSpawned()

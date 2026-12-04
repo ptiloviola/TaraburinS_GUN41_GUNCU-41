@@ -49,6 +49,7 @@ namespace WolfPack.UI.Presenters
             _hudView.OnSpawnAttackTargetClicked += HandleSpawnAttackTarget;
             _hudView.OnSpawnResourcePointClicked += HandleSpawnResourcePoint;
             _hudView.OnToggleModeClicked += HandleToggleMode;
+            _hudView.OnAttackMoveClicked += HandleAttackMove;
             _hudView.OnSelectAllClicked += HandleSelectAll;
             _hudView.OnPatrolClicked += HandlePatrol;
             _hudView.OnStopClicked += HandleStop;
@@ -59,11 +60,13 @@ namespace WolfPack.UI.Presenters
             _selectionService.OnSelectionBoxUpdated += HandleSelectionBoxUpdated;
             _objectsMover.OnMovementModeChanged += HandleMovementModeChanged;
             _commandService.OnHoverContextChanged += HandleHoverContextChanged;
+            _commandService.OnAttackMoveArmedChanged += HandleAttackMoveArmedChanged;
 
             _hudView.SetPoolStats(_spawnerService.ActiveCount, _spawnerService.PooledCount);
             _hudView.SetTargetsStats(_targetsSpawnerService.ActiveAttackTargets, _targetsSpawnerService.ActiveResourcePoints);
             _hudView.SetSelectedCount(_selectionService.SelectedCount);
             _hudView.SetMovementMode(_objectsMover.ActiveStrategy.DisplayName);
+            _hudView.SetAttackMoveArmed(_commandService.IsAttackMoveArmed);
         }
 
         public void Dispose()
@@ -75,6 +78,7 @@ namespace WolfPack.UI.Presenters
             _hudView.OnSpawnAttackTargetClicked -= HandleSpawnAttackTarget;
             _hudView.OnSpawnResourcePointClicked -= HandleSpawnResourcePoint;
             _hudView.OnToggleModeClicked -= HandleToggleMode;
+            _hudView.OnAttackMoveClicked -= HandleAttackMove;
             _hudView.OnSelectAllClicked -= HandleSelectAll;
             _hudView.OnPatrolClicked -= HandlePatrol;
             _hudView.OnStopClicked -= HandleStop;
@@ -85,6 +89,7 @@ namespace WolfPack.UI.Presenters
             _selectionService.OnSelectionBoxUpdated -= HandleSelectionBoxUpdated;
             _objectsMover.OnMovementModeChanged -= HandleMovementModeChanged;
             _commandService.OnHoverContextChanged -= HandleHoverContextChanged;
+            _commandService.OnAttackMoveArmedChanged -= HandleAttackMoveArmedChanged;
         }
 
         private void HandleSpawnOne() => _spawnerService.SpawnWolves(1);
@@ -94,6 +99,7 @@ namespace WolfPack.UI.Presenters
         private void HandleSpawnAttackTarget() => _targetsSpawnerService.SpawnRandomAttackTarget();
         private void HandleSpawnResourcePoint() => _targetsSpawnerService.SpawnRandomResourcePoint();
         private void HandleToggleMode() => _objectsMover.CycleMovementStrategy();
+        private void HandleAttackMove() => _commandService.ToggleAttackMoveArmed();
         private void HandleSelectAll() => _selectionService.SelectAll();
         private void HandlePatrol() => _commandService.CommandSelectedPatrol();
         private void HandleStop() => _commandService.CommandSelectedStop();
@@ -104,5 +110,6 @@ namespace WolfPack.UI.Presenters
         private void HandleSelectionBoxUpdated(bool visible, Rect rect) => _selectionBoxView.SetBox(visible, rect);
         private void HandleMovementModeChanged(string modeName) => _hudView.SetMovementMode(modeName);
         private void HandleHoverContextChanged(ContextCommandPreview preview) => _contextTooltipView.SetPreview(preview);
+        private void HandleAttackMoveArmedChanged(bool armed) => _hudView.SetAttackMoveArmed(armed);
     }
 }

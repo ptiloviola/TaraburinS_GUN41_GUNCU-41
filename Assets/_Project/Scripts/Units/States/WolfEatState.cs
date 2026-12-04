@@ -13,13 +13,19 @@ namespace WolfPack.Units.States
         {
             Approaching,
             Starting,
-            EatingLoop
+            EatingLoop,
+            Snarling
         }
 
         private readonly WolfIdleState _idleState;
         private EatPhase _phase;
         private float _phaseTimer;
         private float _repathTimer;
+        private float _snarlCheckTimer;
+        private float _snarlCooldownTimer;
+        private Vector3 _snarlLookPosition;
+
+        public bool IsEatingInPlace => _phase == EatPhase.EatingLoop || _phase == EatPhase.Snarling;
 
         public WolfEatState(
             WolfStateContext context,
@@ -36,10 +42,12 @@ namespace WolfPack.Units.States
             _phase = EatPhase.Approaching;
             _phaseTimer = 0f;
             _repathTimer = RepathInterval;
+            _snarlCheckTimer = balance.SnarlCheckInterval;
+            _snarlCooldownTimer = 0f;
 
             if (Context.InteractionTarget == null || Context.InteractionTarget.IsDepleted)
             {
-                TransitionToIdle();
+                FinishOrReturnToIdle();
                 return;
             }
 
@@ -60,6 +68,23 @@ namespace WolfPack.Units.States
             Context.AnimatorView.SetClampHorizontalMotion(false);
         }
 
+        public void TriggerSnarlReaction(Vector3 aggressorPosition, bool roarBack)
+        {
+            if (_phase != EatPhase.EatingLoop || _snarlCooldownTimer > 0f)
+            {
+                return;
+            }
+
+            WolfBalanceData balance = Context.Config.Balance;
+            _phase = EatPhase.Snarling;
+            _phaseTimer = balance.SnarlDuration * 0.85f;
+            _snarlCooldownTimer = balance.SnarlCooldown;
+            _snarlLookPosition = aggressorPosition;
+
+            int animHash = roarBack ? GameConstants.AnimatorStates.ExRoar : GameConstants.AnimatorStates.Notice;
+            Context.AnimatorView.CrossFade(animHash, balance.DefaultCrossFadeDuration, true);
+        }
+
         public override void Tick(float deltaTime)
         {
             WolfBalanceData balance = Context.Config.Balance;
@@ -67,8 +92,13 @@ namespace WolfPack.Units.States
 
             if (targetGone)
             {
-                TransitionToIdle();
+                FinishOrReturnToIdle();
                 return;
+            }
+
+            if (_snarlCooldownTimer > 0f)
+            {
+                _snarlCooldownTimer -= deltaTime;
             }
 
             if (_phase == EatPhase.Approaching)
@@ -105,6 +135,19 @@ namespace WolfPack.Units.States
                 return;
             }
 
+            if (_phase == EatPhase.Snarling)
+            {
+                Context.RotateTowards(_snarlLookPosition, deltaTime, FacingTurnSpeed * 1.25f);
+                _phaseTimer -= deltaTime;
+                if (_phaseTimer <= 0f)
+                {
+                    _phase = EatPhase.EatingLoop;
+                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.EatLoop, balance.DefaultCrossFadeDuration);
+                }
+
+                return;
+            }
+
             Context.RotateTowards(Context.InteractionTarget.Position, deltaTime, FacingTurnSpeed);
 
             if (_phase == EatPhase.Starting)
@@ -119,18 +162,48 @@ namespace WolfPack.Units.States
                 return;
             }
 
+            // EatingLoop: drain resource & periodically check for close neighbors to snarl at
             Context.InteractionTarget.ApplyInteraction(balance.EatAmountPerSecond * deltaTime);
             if (Context.InteractionTarget.IsDepleted)
             {
-                TransitionToIdle();
+                FinishOrReturnToIdle();
+                return;
+            }
+
+            if (_snarlCooldownTimer <= 0f && Context.FindNearbyEatingNeighbor != null)
+            {
+                _snarlCheckTimer -= deltaTime;
+                if (_snarlCheckTimer <= 0f)
+                {
+                    _snarlCheckTimer = balance.SnarlCheckInterval;
+                    WolfUnitFacade neighbor = Context.FindNearbyEatingNeighbor(balance.SnarlTriggerDistance);
+                    if (neighbor != null && Context.Rng.NextDouble() < balance.SnarlChancePerCheck)
+                    {
+                        _phase = EatPhase.Snarling;
+                        _phaseTimer = balance.SnarlDuration;
+                        _snarlCooldownTimer = balance.SnarlCooldown;
+                        _snarlLookPosition = neighbor.Position;
+
+                        Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.ExRoar, balance.DefaultCrossFadeDuration, true);
+                        bool neighborRoarsBack = Context.Rng.NextDouble() < 0.45;
+                        neighbor.ReactToSnarl(Context.RootTransform.position, neighborRoarsBack);
+                    }
+                }
             }
         }
 
-        private void TransitionToIdle()
+        private void FinishOrReturnToIdle()
         {
             Context.MoveAgent.SetUpdateRotation(true);
             Context.AnimatorView.SetClampHorizontalMotion(false);
             Context.InteractionTarget = null;
+
+            if (Context.OnOrderCompleted != null)
+            {
+                Context.OnOrderCompleted();
+                return;
+            }
+
             _idleState.SetAutoReturnToPatrol(true);
             StateMachine.ChangeState<WolfIdleState>();
         }

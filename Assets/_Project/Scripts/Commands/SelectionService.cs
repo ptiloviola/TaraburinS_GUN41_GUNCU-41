@@ -11,6 +11,7 @@ namespace WolfPack.Commands
     public sealed class SelectionService : IInitializable, ITickable, IDisposable
     {
         private readonly IInputService _inputService;
+        private readonly InputSettings _inputSettings;
         private readonly WolfSpawnerService _spawnerService;
         private readonly Camera _camera;
         private readonly List<WolfUnitFacade> _selectedWolves = new List<WolfUnitFacade>();
@@ -26,10 +27,12 @@ namespace WolfPack.Commands
 
         public SelectionService(
             IInputService inputService,
+            InputSettings inputSettings,
             WolfSpawnerService spawnerService,
             Camera camera)
         {
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
+            _inputSettings = inputSettings != null ? inputSettings : throw new ArgumentNullException(nameof(inputSettings));
             _spawnerService = spawnerService != null ? spawnerService : throw new ArgumentNullException(nameof(spawnerService));
             _camera = camera != null ? camera : throw new ArgumentNullException(nameof(camera));
         }
@@ -59,7 +62,7 @@ namespace WolfPack.Commands
 
             Vector2 currentPos = _inputService.PointerScreenPosition;
             float dragDistance = Vector2.Distance(_dragStartScreenPos, currentPos);
-            bool showBox = dragDistance >= GameConstants.Selection.DragThresholdPixels;
+            bool showBox = dragDistance >= _inputSettings.Balance.DragThresholdPixels;
             OnSelectionBoxUpdated?.Invoke(showBox, BuildScreenRect(_dragStartScreenPos, currentPos));
         }
 
@@ -70,6 +73,24 @@ namespace WolfPack.Commands
             for (int i = 0; i < activeWolves.Count; i++)
             {
                 AddToSelectionInternal(activeWolves[i]);
+            }
+
+            OnSelectionChanged?.Invoke(_selectedWolves.Count);
+        }
+
+        public void SetSelection(IReadOnlyList<WolfUnitFacade> wolves)
+        {
+            ClearSelectionInternal();
+            if (wolves != null)
+            {
+                for (int i = 0; i < wolves.Count; i++)
+                {
+                    WolfUnitFacade wolf = wolves[i];
+                    if (wolf != null && wolf.gameObject.activeInHierarchy)
+                    {
+                        AddToSelectionInternal(wolf);
+                    }
+                }
             }
 
             OnSelectionChanged?.Invoke(_selectedWolves.Count);
@@ -105,7 +126,7 @@ namespace WolfPack.Commands
             bool additive = _inputService.IsAdditiveModifierHeld;
             float dragDistance = Vector2.Distance(_dragStartScreenPos, screenPosition);
 
-            if (dragDistance >= GameConstants.Selection.DragThresholdPixels)
+            if (dragDistance >= _inputSettings.Balance.DragThresholdPixels)
             {
                 SelectInBox(BuildScreenRect(_dragStartScreenPos, screenPosition), additive);
             }
@@ -123,7 +144,7 @@ namespace WolfPack.Commands
             }
 
             Ray ray = _camera.ScreenPointToRay(screenPosition);
-            if (Physics.Raycast(ray, out RaycastHit hit, GameConstants.Physics.RaycastMaxDistance))
+            if (Physics.Raycast(ray, out RaycastHit hit, _inputSettings.Balance.RaycastMaxDistance))
             {
                 WolfUnitFacade wolf = hit.collider.GetComponentInParent<WolfUnitFacade>();
                 if (wolf != null)

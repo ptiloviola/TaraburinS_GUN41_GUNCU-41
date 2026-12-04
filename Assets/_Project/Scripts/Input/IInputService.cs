@@ -10,10 +10,13 @@ namespace WolfPack.Input
         event Action<Vector2> OnSecondaryCommand;
         event Action OnPatrolHotkeyPressed;
         event Action OnSelectAllHotkeyPressed;
+        event Action OnAttackMoveHotkeyPressed;
+        event Action<int> OnControlGroupHotkeyPressed;
 
         Vector2 PointerScreenPosition { get; }
         bool IsPrimaryPointerHeld { get; }
         bool IsAdditiveModifierHeld { get; }
+        bool IsControlModifierHeld { get; }
         Vector2 CameraMoveInput { get; }
         float CameraZoomDelta { get; }
     }

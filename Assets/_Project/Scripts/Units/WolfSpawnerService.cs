@@ -10,17 +10,13 @@ namespace WolfPack.Units
 {
     public sealed class WolfSpawnerService : IInitializable, ITickable
     {
-        private const float MinWolfSeparationDistance = 1.55f;
-        private const float CrowdSeparationStrength = 5.5f;
-
         private readonly ComponentPool<WolfUnitFacade> _wolfPool;
         private readonly ComponentPool<OrderMarkerView> _markerPool;
+        private readonly PackSpawnSettings _spawnSettings;
+        private readonly GroupMovementConfig _movementConfig;
         private readonly List<WolfUnitFacade> _activeWolves = new List<WolfUnitFacade>();
         private readonly List<MoveAgent> _activeMoveAgentsBuffer = new List<MoveAgent>();
         private readonly Vector3 _spawnCenter;
-        private readonly float _spawnSpreadRadius;
-        private readonly int _initialPackSize;
-        private readonly int _prewarmCount;
         private readonly System.Random _rng = new System.Random(42);
         private int _nextPriorityOffset;
 
@@ -34,24 +30,23 @@ namespace WolfPack.Units
         public WolfSpawnerService(
             ComponentPool<WolfUnitFacade> wolfPool,
             ComponentPool<OrderMarkerView> markerPool,
-            Vector3 spawnCenter,
-            float spawnSpreadRadius,
-            int initialPackSize,
-            int prewarmCount)
+            PackSpawnSettings spawnSettings,
+            GroupMovementConfig movementConfig,
+            Vector3 spawnCenter)
         {
             _wolfPool = wolfPool ?? throw new ArgumentNullException(nameof(wolfPool));
             _markerPool = markerPool ?? throw new ArgumentNullException(nameof(markerPool));
+            _spawnSettings = spawnSettings != null ? spawnSettings : throw new ArgumentNullException(nameof(spawnSettings));
+            _movementConfig = movementConfig != null ? movementConfig : throw new ArgumentNullException(nameof(movementConfig));
             _spawnCenter = spawnCenter;
-            _spawnSpreadRadius = Mathf.Max(1f, spawnSpreadRadius);
-            _initialPackSize = Mathf.Max(0, initialPackSize);
-            _prewarmCount = Mathf.Max(initialPackSize, prewarmCount);
         }
 
         public void Initialize()
         {
-            _wolfPool.Prewarm(_prewarmCount);
-            _markerPool.Prewarm(4);
-            SpawnWolves(_initialPackSize);
+            PackSpawnBalanceData balance = _spawnSettings.Balance;
+            _wolfPool.Prewarm(Mathf.Max(balance.InitialPackSize, balance.PrewarmCount));
+            _markerPool.Prewarm(balance.MarkerPrewarmCount);
+            SpawnWolves(balance.InitialPackSize);
         }
 
         public void Tick()
@@ -66,10 +61,11 @@ namespace WolfPack.Units
                 _activeMoveAgentsBuffer.Add(wolf.GroupAgent.MoveAgent);
             }
 
+            GroupMovementBalanceData moveBalance = _movementConfig.Balance;
             Algorithms.ApplyCrowdSeparation(
                 _activeMoveAgentsBuffer,
-                MinWolfSeparationDistance,
-                CrowdSeparationStrength,
+                moveBalance.MinWolfSeparationDistance,
+                moveBalance.CrowdSeparationStrength,
                 dt);
         }
 
@@ -124,7 +120,31 @@ namespace WolfPack.Units
                 OnWolfDespawned?.Invoke(wolf);
             }
 
-            SpawnWolves(_initialPackSize);
+            SpawnWolves(_spawnSettings.Balance.InitialPackSize);
+        }
+
+        public WolfUnitFacade FindNearbyEatingWolf(WolfUnitFacade requester, float maxDistance)
+        {
+            float maxDistSqr = maxDistance * maxDistance;
+            Vector3 reqPos = requester.Position;
+
+            for (int i = 0; i < _activeWolves.Count; i++)
+            {
+                WolfUnitFacade other = _activeWolves[i];
+                if (other == null || other == requester || !other.IsCurrentlyEating)
+                {
+                    continue;
+                }
+
+                Vector3 delta = other.Position - reqPos;
+                delta.y = 0f;
+                if (delta.sqrMagnitude <= maxDistSqr)
+                {
+                    return other;
+                }
+            }
+
+            return null;
         }
 
         public void SpawnOrderMarker(Vector3 worldPosition)
@@ -142,7 +162,7 @@ namespace WolfPack.Units
         private Vector3 GetRandomSpawnPosition()
         {
             double angle = _rng.NextDouble() * Math.PI * 2.0;
-            float dist = (float)Math.Sqrt(_rng.NextDouble()) * _spawnSpreadRadius;
+            float dist = (float)Math.Sqrt(_rng.NextDouble()) * _spawnSettings.Balance.SpawnSpreadRadius;
             Vector3 candidate = _spawnCenter + new Vector3(Mathf.Cos((float)angle) * dist, 0f, Mathf.Sin((float)angle) * dist);
             return Algorithms.SampleNavMeshOrFallback(candidate, _spawnCenter);
         }

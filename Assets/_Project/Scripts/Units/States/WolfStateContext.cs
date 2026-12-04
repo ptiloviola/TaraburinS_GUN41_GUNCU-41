@@ -13,12 +13,16 @@ namespace WolfPack.Units.States
         public WolfAnimatorView AnimatorView { get; }
         public Transform RootTransform { get; }
         public System.Random Rng { get; }
+        public Func<float, WolfUnitFacade> FindNearbyEatingNeighbor { get; }
+        public Func<Vector3, float, AttackTargetView> FindNearestEnemy { get; }
+        public Action OnOrderCompleted { get; }
 
         public Vector3 PatrolOrigin { get; set; }
         public Vector3 CommandTargetPosition { get; set; }
         public Vector3 AssignedSlotPosition { get; set; }
         public InteractableTargetBase InteractionTarget { get; set; }
         public bool ShouldSprint { get; set; }
+        public bool IsAttackMoveActive { get; set; }
 
         public WolfStateContext(
             WolfUnitConfig config,
@@ -26,7 +30,10 @@ namespace WolfPack.Units.States
             MovingGroupAgent groupAgent,
             WolfAnimatorView animatorView,
             Transform rootTransform,
-            int rngSeed)
+            int rngSeed,
+            Func<float, WolfUnitFacade> findNearbyEatingNeighbor,
+            Func<Vector3, float, AttackTargetView> findNearestEnemy,
+            Action onOrderCompleted)
         {
             Config = config != null ? config : throw new ArgumentNullException(nameof(config));
             MoveAgent = moveAgent != null ? moveAgent : throw new ArgumentNullException(nameof(moveAgent));
@@ -34,6 +41,9 @@ namespace WolfPack.Units.States
             AnimatorView = animatorView != null ? animatorView : throw new ArgumentNullException(nameof(animatorView));
             RootTransform = rootTransform != null ? rootTransform : throw new ArgumentNullException(nameof(rootTransform));
             Rng = new System.Random(rngSeed);
+            FindNearbyEatingNeighbor = findNearbyEatingNeighbor;
+            FindNearestEnemy = findNearestEnemy;
+            OnOrderCompleted = onOrderCompleted;
         }
 
         public float NextRandomRange(float min, float max)

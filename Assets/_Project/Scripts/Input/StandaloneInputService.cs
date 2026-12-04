@@ -12,20 +12,28 @@ namespace WolfPack.Input
         private InputAction _primaryPressAction;
         private InputAction _secondaryCommandAction;
         private InputAction _additiveModifierAction;
+        private InputAction _controlModifierAction;
         private InputAction _cameraMoveAction;
         private InputAction _cameraZoomAction;
         private InputAction _patrolHotkeyAction;
         private InputAction _selectAllHotkeyAction;
+        private InputAction _attackMoveHotkeyAction;
+        private InputAction _group1Action;
+        private InputAction _group2Action;
+        private InputAction _group3Action;
 
         public event Action<Vector2> OnPrimaryPointerDown;
         public event Action<Vector2> OnPrimaryPointerUp;
         public event Action<Vector2> OnSecondaryCommand;
         public event Action OnPatrolHotkeyPressed;
         public event Action OnSelectAllHotkeyPressed;
+        public event Action OnAttackMoveHotkeyPressed;
+        public event Action<int> OnControlGroupHotkeyPressed;
 
         public Vector2 PointerScreenPosition => _pointerPositionAction.ReadValue<Vector2>();
         public bool IsPrimaryPointerHeld => _primaryPressAction.IsPressed();
         public bool IsAdditiveModifierHeld => _additiveModifierAction.IsPressed();
+        public bool IsControlModifierHeld => _controlModifierAction.IsPressed();
         public Vector2 CameraMoveInput => _cameraMoveAction.ReadValue<Vector2>();
         public float CameraZoomDelta => _cameraZoomAction.ReadValue<Vector2>().y;
 
@@ -45,6 +53,10 @@ namespace WolfPack.Input
             _additiveModifierAction = new InputAction("AdditiveModifier", InputActionType.Button);
             _additiveModifierAction.AddBinding("<Keyboard>/leftShift");
             _additiveModifierAction.AddBinding("<Keyboard>/rightShift");
+
+            _controlModifierAction = new InputAction("ControlModifier", InputActionType.Button);
+            _controlModifierAction.AddBinding("<Keyboard>/leftCtrl");
+            _controlModifierAction.AddBinding("<Keyboard>/rightCtrl");
 
             _cameraMoveAction = new InputAction("CameraMove", InputActionType.Value);
             _cameraMoveAction.AddCompositeBinding("2DVector")
@@ -66,6 +78,16 @@ namespace WolfPack.Input
             _selectAllHotkeyAction = new InputAction("SelectAllHotkey", InputActionType.Button, "<Keyboard>/space");
             _selectAllHotkeyAction.performed += HandleSelectAllHotkey;
 
+            _attackMoveHotkeyAction = new InputAction("AttackMoveHotkey", InputActionType.Button, "<Keyboard>/f");
+            _attackMoveHotkeyAction.performed += HandleAttackMoveHotkey;
+
+            _group1Action = new InputAction("ControlGroup1", InputActionType.Button, "<Keyboard>/1");
+            _group1Action.performed += HandleGroup1;
+            _group2Action = new InputAction("ControlGroup2", InputActionType.Button, "<Keyboard>/2");
+            _group2Action.performed += HandleGroup2;
+            _group3Action = new InputAction("ControlGroup3", InputActionType.Button, "<Keyboard>/3");
+            _group3Action.performed += HandleGroup3;
+
             EnableAll();
         }
 
@@ -77,38 +99,32 @@ namespace WolfPack.Input
                 _primaryPressAction.canceled -= HandlePrimaryCanceled;
             }
 
-            if (_secondaryCommandAction != null)
-            {
-                _secondaryCommandAction.performed -= HandleSecondaryPerformed;
-            }
-
-            if (_patrolHotkeyAction != null)
-            {
-                _patrolHotkeyAction.performed -= HandlePatrolHotkey;
-            }
-
-            if (_selectAllHotkeyAction != null)
-            {
-                _selectAllHotkeyAction.performed -= HandleSelectAllHotkey;
-            }
+            if (_secondaryCommandAction != null) _secondaryCommandAction.performed -= HandleSecondaryPerformed;
+            if (_patrolHotkeyAction != null) _patrolHotkeyAction.performed -= HandlePatrolHotkey;
+            if (_selectAllHotkeyAction != null) _selectAllHotkeyAction.performed -= HandleSelectAllHotkey;
+            if (_attackMoveHotkeyAction != null) _attackMoveHotkeyAction.performed -= HandleAttackMoveHotkey;
+            if (_group1Action != null) _group1Action.performed -= HandleGroup1;
+            if (_group2Action != null) _group2Action.performed -= HandleGroup2;
+            if (_group3Action != null) _group3Action.performed -= HandleGroup3;
 
             DisposeAction(ref _pointerPositionAction);
             DisposeAction(ref _primaryPressAction);
             DisposeAction(ref _secondaryCommandAction);
             DisposeAction(ref _additiveModifierAction);
+            DisposeAction(ref _controlModifierAction);
             DisposeAction(ref _cameraMoveAction);
             DisposeAction(ref _cameraZoomAction);
             DisposeAction(ref _patrolHotkeyAction);
             DisposeAction(ref _selectAllHotkeyAction);
+            DisposeAction(ref _attackMoveHotkeyAction);
+            DisposeAction(ref _group1Action);
+            DisposeAction(ref _group2Action);
+            DisposeAction(ref _group3Action);
         }
 
         private void HandlePrimaryStarted(InputAction.CallbackContext _)
         {
-            if (IsPointerOverUi())
-            {
-                return;
-            }
-
+            if (IsPointerOverUi()) return;
             OnPrimaryPointerDown?.Invoke(PointerScreenPosition);
         }
 
@@ -119,23 +135,16 @@ namespace WolfPack.Input
 
         private void HandleSecondaryPerformed(InputAction.CallbackContext _)
         {
-            if (IsPointerOverUi())
-            {
-                return;
-            }
-
+            if (IsPointerOverUi()) return;
             OnSecondaryCommand?.Invoke(PointerScreenPosition);
         }
 
-        private void HandlePatrolHotkey(InputAction.CallbackContext _)
-        {
-            OnPatrolHotkeyPressed?.Invoke();
-        }
-
-        private void HandleSelectAllHotkey(InputAction.CallbackContext _)
-        {
-            OnSelectAllHotkeyPressed?.Invoke();
-        }
+        private void HandlePatrolHotkey(InputAction.CallbackContext _) => OnPatrolHotkeyPressed?.Invoke();
+        private void HandleSelectAllHotkey(InputAction.CallbackContext _) => OnSelectAllHotkeyPressed?.Invoke();
+        private void HandleAttackMoveHotkey(InputAction.CallbackContext _) => OnAttackMoveHotkeyPressed?.Invoke();
+        private void HandleGroup1(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(1);
+        private void HandleGroup2(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(2);
+        private void HandleGroup3(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(3);
 
         private static bool IsPointerOverUi()
         {
@@ -148,19 +157,20 @@ namespace WolfPack.Input
             _primaryPressAction.Enable();
             _secondaryCommandAction.Enable();
             _additiveModifierAction.Enable();
+            _controlModifierAction.Enable();
             _cameraMoveAction.Enable();
             _cameraZoomAction.Enable();
             _patrolHotkeyAction.Enable();
             _selectAllHotkeyAction.Enable();
+            _attackMoveHotkeyAction.Enable();
+            _group1Action.Enable();
+            _group2Action.Enable();
+            _group3Action.Enable();
         }
 
         private static void DisposeAction(ref InputAction action)
         {
-            if (action == null)
-            {
-                return;
-            }
-
+            if (action == null) return;
             action.Disable();
             action.Dispose();
             action = null;

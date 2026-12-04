@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b56eb00ffb97ecb42bd67e0dc67e4813, type: 3}
+  m_Name: PackSpawnSettings
+  m_EditorClassIdentifier: 
+  _settingsId: default_pack_spawn
+  _balance:
+    SpawnSpreadRadius: 5
+    InitialPackSize: 8
+    PrewarmCount: 15
+    MarkerPrewarmCount: 8

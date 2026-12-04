@@ -6,28 +6,24 @@ namespace WolfPack.Input
 {
     public sealed class RtsCameraController : MonoBehaviour
     {
-        [SerializeField] private float _panSpeed = 18f;
-        [SerializeField] private float _zoomSpeed = 0.08f;
-        [SerializeField] private float _minHeight = 8f;
-        [SerializeField] private float _maxHeight = 32f;
-        [SerializeField] private Vector2 _boundsX = new Vector2(-30f, 30f);
-        [SerializeField] private Vector2 _boundsZ = new Vector2(-30f, 30f);
-
         private IInputService _inputService;
+        private RtsCameraSettings _settings;
 
         [Inject]
-        public void Construct(IInputService inputService)
+        public void Construct(IInputService inputService, RtsCameraSettings settings)
         {
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
+            _settings = settings != null ? settings : throw new ArgumentNullException(nameof(settings));
         }
 
         private void Update()
         {
-            if (_inputService == null)
+            if (_inputService == null || _settings == null)
             {
                 return;
             }
 
+            RtsCameraBalanceData balance = _settings.Balance;
             float dt = Time.unscaledDeltaTime;
             Vector2 moveInput = _inputService.CameraMoveInput;
             float zoomDelta = _inputService.CameraZoomDelta;
@@ -44,18 +40,18 @@ namespace WolfPack.Input
                 right.y = 0f;
                 right.Normalize();
 
-                Vector3 delta = (forward * moveInput.y + right * moveInput.x) * (_panSpeed * dt);
+                Vector3 delta = (forward * moveInput.y + right * moveInput.x) * (balance.PanSpeed * dt);
                 position += delta;
             }
 
             if (Mathf.Abs(zoomDelta) > 0.01f)
             {
-                position.y -= zoomDelta * _zoomSpeed;
+                position.y -= zoomDelta * balance.ZoomSpeed;
             }
 
-            position.x = Mathf.Clamp(position.x, _boundsX.x, _boundsX.y);
-            position.y = Mathf.Clamp(position.y, _minHeight, _maxHeight);
-            position.z = Mathf.Clamp(position.z, _boundsZ.x, _boundsZ.y);
+            position.x = Mathf.Clamp(position.x, balance.BoundsX.x, balance.BoundsX.y);
+            position.y = Mathf.Clamp(position.y, balance.MinHeight, balance.MaxHeight);
+            position.z = Mathf.Clamp(position.z, balance.BoundsZ.x, balance.BoundsZ.y);
 
             transform.position = position;
         }

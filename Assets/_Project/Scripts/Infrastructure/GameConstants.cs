@@ -26,6 +26,8 @@ namespace WolfPack.Infrastructure
             public static readonly int EatLoop = Animator.StringToHash("Eat");
             public static readonly int EatEnd = Animator.StringToHash("Eat_Ed");
 
+            public static readonly int ExRoar = Animator.StringToHash("Ex_Roar");
+            public static readonly int Notice = Animator.StringToHash("Notice");
             public static readonly int Appear = Animator.StringToHash("Appear");
         }
 
