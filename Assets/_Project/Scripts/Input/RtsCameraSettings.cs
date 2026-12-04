@@ -7,6 +7,7 @@ namespace WolfPack.Input
     public struct RtsCameraBalanceData
     {
         [Min(1f)] public float PanSpeed;
+        [Min(0.005f)] public float DragPanSpeed;
         [Min(0.01f)] public float ZoomSpeed;
         [Min(2f)] public float MinHeight;
         [Min(5f)] public float MaxHeight;
@@ -21,6 +22,7 @@ namespace WolfPack.Input
         [SerializeField] private RtsCameraBalanceData _balance = new RtsCameraBalanceData
         {
             PanSpeed = 18f,
+            DragPanSpeed = 0.055f,
             ZoomSpeed = 0.08f,
             MinHeight = 8f,
             MaxHeight = 32f,

@@ -6,6 +6,9 @@ namespace WolfPack.Input
 {
     public sealed class RtsCameraController : MonoBehaviour
     {
+        private const float DefaultDragPanSpeed = 0.055f;
+        private const float ReferenceCameraHeight = 20f;
+
         private IInputService _inputService;
         private RtsCameraSettings _settings;
 
@@ -29,19 +32,30 @@ namespace WolfPack.Input
             float zoomDelta = _inputService.CameraZoomDelta;
 
             Vector3 position = transform.position;
+            Vector3 forward = transform.forward;
+            forward.y = 0f;
+            forward.Normalize();
+
+            Vector3 right = transform.right;
+            right.y = 0f;
+            right.Normalize();
 
             if (moveInput.sqrMagnitude > 0.001f)
             {
-                Vector3 forward = transform.forward;
-                forward.y = 0f;
-                forward.Normalize();
-
-                Vector3 right = transform.right;
-                right.y = 0f;
-                right.Normalize();
-
                 Vector3 delta = (forward * moveInput.y + right * moveInput.x) * (balance.PanSpeed * dt);
                 position += delta;
+            }
+
+            if (_inputService.IsCameraDragHeld)
+            {
+                Vector2 pointerDelta = _inputService.PointerDelta;
+                if (pointerDelta.sqrMagnitude > 0.0001f)
+                {
+                    float dragSpeed = balance.DragPanSpeed > 0.001f ? balance.DragPanSpeed : DefaultDragPanSpeed;
+                    float heightFactor = Mathf.Max(0.4f, position.y / ReferenceCameraHeight);
+                    Vector3 dragMove = (-right * pointerDelta.x - forward * pointerDelta.y) * (dragSpeed * heightFactor);
+                    position += dragMove;
+                }
             }
 
             if (Mathf.Abs(zoomDelta) > 0.01f)

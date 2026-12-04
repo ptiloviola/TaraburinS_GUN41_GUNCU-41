@@ -9,8 +9,10 @@ namespace WolfPack.Input
     public sealed class StandaloneInputService : IInputService, IInitializable, IDisposable
     {
         private InputAction _pointerPositionAction;
+        private InputAction _pointerDeltaAction;
         private InputAction _primaryPressAction;
         private InputAction _secondaryCommandAction;
+        private InputAction _cameraDragAction;
         private InputAction _additiveModifierAction;
         private InputAction _controlModifierAction;
         private InputAction _cameraMoveAction;
@@ -32,8 +34,10 @@ namespace WolfPack.Input
         public event Action<int> OnControlGroupHotkeyPressed;
 
         public Vector2 PointerScreenPosition => _pointerPositionAction.ReadValue<Vector2>();
+        public Vector2 PointerDelta => _pointerDeltaAction.ReadValue<Vector2>();
         public bool IsPrimaryPointerHeld => _primaryPressAction.IsPressed();
         public bool IsSecondaryPointerHeld => _secondaryCommandAction.IsPressed();
+        public bool IsCameraDragHeld => _cameraDragAction.IsPressed();
         public bool IsAdditiveModifierHeld => _additiveModifierAction.IsPressed();
         public bool IsControlModifierHeld => _controlModifierAction.IsPressed();
         public Vector2 CameraMoveInput => _cameraMoveAction.ReadValue<Vector2>();
@@ -42,6 +46,7 @@ namespace WolfPack.Input
         public void Initialize()
         {
             _pointerPositionAction = new InputAction("PointerPosition", InputActionType.Value, "<Pointer>/position");
+            _pointerDeltaAction = new InputAction("PointerDelta", InputActionType.Value, "<Pointer>/delta");
 
             _primaryPressAction = new InputAction("PrimaryPress", InputActionType.Button);
             _primaryPressAction.AddBinding("<Mouse>/leftButton");
@@ -52,6 +57,8 @@ namespace WolfPack.Input
             _secondaryCommandAction = new InputAction("SecondaryCommand", InputActionType.Button, "<Mouse>/rightButton");
             _secondaryCommandAction.started += HandleSecondaryStarted;
             _secondaryCommandAction.canceled += HandleSecondaryCanceled;
+
+            _cameraDragAction = new InputAction("CameraDrag", InputActionType.Button, "<Mouse>/middleButton");
 
             _additiveModifierAction = new InputAction("AdditiveModifier", InputActionType.Button);
             _additiveModifierAction.AddBinding("<Keyboard>/leftShift");
@@ -115,8 +122,10 @@ namespace WolfPack.Input
             if (_group3Action != null) _group3Action.performed -= HandleGroup3;
 
             DisposeAction(ref _pointerPositionAction);
+            DisposeAction(ref _pointerDeltaAction);
             DisposeAction(ref _primaryPressAction);
             DisposeAction(ref _secondaryCommandAction);
+            DisposeAction(ref _cameraDragAction);
             DisposeAction(ref _additiveModifierAction);
             DisposeAction(ref _controlModifierAction);
             DisposeAction(ref _cameraMoveAction);
@@ -166,8 +175,10 @@ namespace WolfPack.Input
         private void EnableAll()
         {
             _pointerPositionAction.Enable();
+            _pointerDeltaAction.Enable();
             _primaryPressAction.Enable();
             _secondaryCommandAction.Enable();
+            _cameraDragAction.Enable();
             _additiveModifierAction.Enable();
             _controlModifierAction.Enable();
             _cameraMoveAction.Enable();
