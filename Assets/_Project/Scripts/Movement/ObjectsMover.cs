@@ -32,7 +32,22 @@ namespace WolfPack.Movement
             _activeStrategyIndex = 0;
         }
 
-        public void MoveGroup(IReadOnlyList<MovingGroupAgent> agents, Vector3 destination)
+        public void CalculatePreviewSlots(
+            IReadOnlyList<MovingGroupAgent> agents,
+            Vector3 destination,
+            Vector3? customForward,
+            List<Vector3> results)
+        {
+            results.Clear();
+            if (agents == null || agents.Count == 0)
+            {
+                return;
+            }
+
+            ActiveStrategy.CalculateDestinationSlots(agents, destination, customForward, _config.Balance, results);
+        }
+
+        public void MoveGroup(IReadOnlyList<MovingGroupAgent> agents, Vector3 destination, Vector3? customForward = null)
         {
             if (agents == null || agents.Count == 0)
             {
@@ -40,7 +55,7 @@ namespace WolfPack.Movement
             }
 
             IGroupMovementStrategy strategy = ActiveStrategy;
-            strategy.AssignDestinations(agents, destination, _config.Balance);
+            strategy.AssignDestinations(agents, destination, customForward, _config.Balance);
             _groupManager.AddGroup(agents, strategy.UsesChainStopping);
         }
 

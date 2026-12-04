@@ -6,15 +6,19 @@ namespace WolfPack.Movement
     public sealed class WedgeFormationStrategy : IGroupMovementStrategy
     {
         private readonly List<MoveAgent> _moveAgentsBuffer = new List<MoveAgent>();
+        private readonly List<Vector3> _destinationsBuffer = new List<Vector3>();
 
         public string DisplayName => "Клин (Wedge)";
         public bool UsesChainStopping => false;
 
-        public void AssignDestinations(
+        public void CalculateDestinationSlots(
             IReadOnlyList<MovingGroupAgent> agents,
             Vector3 targetPoint,
-            GroupMovementBalanceData balance)
+            Vector3? customForward,
+            GroupMovementBalanceData balance,
+            List<Vector3> results)
         {
+            results.Clear();
             _moveAgentsBuffer.Clear();
             for (int i = 0; i < agents.Count; i++)
             {
@@ -22,11 +26,8 @@ namespace WolfPack.Movement
             }
 
             Vector3 centroid = Algorithms.CalculateGroupCentroid(_moveAgentsBuffer);
-            Vector3 forward = targetPoint - centroid;
-            forward.y = 0f;
-            forward = forward.sqrMagnitude > 0.01f ? forward.normalized : Vector3.forward;
+            Vector3 forward = ResolveForward(centroid, targetPoint, customForward);
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
-
             float spacing = Mathf.Max(1.2f, balance.FormationUnitSpacing);
 
             for (int i = 0; i < agents.Count; i++)
@@ -43,8 +44,23 @@ namespace WolfPack.Movement
                     localOffset = -forward * (rank * spacing * 0.9f) + right * (side * rank * spacing * 0.75f);
                 }
 
-                Vector3 destination = Algorithms.SampleNavMeshOrFallback(targetPoint + localOffset, targetPoint);
+                results.Add(Algorithms.SampleNavMeshOrFallback(targetPoint + localOffset, targetPoint));
+            }
+        }
+
+        public void AssignDestinations(
+            IReadOnlyList<MovingGroupAgent> agents,
+            Vector3 targetPoint,
+            Vector3? customForward,
+            GroupMovementBalanceData balance)
+        {
+            CalculateDestinationSlots(agents, targetPoint, customForward, balance, _destinationsBuffer);
+            Vector3 centroid = Algorithms.CalculateGroupCentroid(_moveAgentsBuffer);
+
+            for (int i = 0; i < agents.Count; i++)
+            {
                 MoveAgent moveAgent = agents[i].MoveAgent;
+                Vector3 destination = _destinationsBuffer[i];
 
                 if (Algorithms.TryCalculateCornerRoundedWaypoint(
                         moveAgent.Position,
@@ -63,6 +79,13 @@ namespace WolfPack.Movement
                     moveAgent.SetDestination(destination);
                 }
             }
+        }
+
+        private static Vector3 ResolveForward(Vector3 centroid, Vector3 targetPoint, Vector3? customForward)
+        {
+            Vector3 dir = customForward ?? (targetPoint - centroid);
+            dir.y = 0f;
+            return dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward;
         }
     }
 }

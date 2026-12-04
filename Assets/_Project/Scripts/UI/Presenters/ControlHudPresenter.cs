@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using WolfPack.Commands;
 using WolfPack.Movement;
@@ -14,6 +15,8 @@ namespace WolfPack.UI.Presenters
         private readonly ControlHudView _hudView;
         private readonly SelectionBoxView _selectionBoxView;
         private readonly ContextTooltipView _contextTooltipView;
+        private readonly FormationPreviewView _formationPreviewView;
+        private readonly OrderQueueLineView _orderQueueLineView;
         private readonly WolfSpawnerService _spawnerService;
         private readonly WorldTargetsSpawnerService _targetsSpawnerService;
         private readonly SelectionService _selectionService;
@@ -24,6 +27,8 @@ namespace WolfPack.UI.Presenters
             ControlHudView hudView,
             SelectionBoxView selectionBoxView,
             ContextTooltipView contextTooltipView,
+            FormationPreviewView formationPreviewView,
+            OrderQueueLineView orderQueueLineView,
             WolfSpawnerService spawnerService,
             WorldTargetsSpawnerService targetsSpawnerService,
             SelectionService selectionService,
@@ -33,6 +38,8 @@ namespace WolfPack.UI.Presenters
             _hudView = hudView != null ? hudView : throw new ArgumentNullException(nameof(hudView));
             _selectionBoxView = selectionBoxView != null ? selectionBoxView : throw new ArgumentNullException(nameof(selectionBoxView));
             _contextTooltipView = contextTooltipView != null ? contextTooltipView : throw new ArgumentNullException(nameof(contextTooltipView));
+            _formationPreviewView = formationPreviewView != null ? formationPreviewView : throw new ArgumentNullException(nameof(formationPreviewView));
+            _orderQueueLineView = orderQueueLineView != null ? orderQueueLineView : throw new ArgumentNullException(nameof(orderQueueLineView));
             _spawnerService = spawnerService ?? throw new ArgumentNullException(nameof(spawnerService));
             _targetsSpawnerService = targetsSpawnerService ?? throw new ArgumentNullException(nameof(targetsSpawnerService));
             _selectionService = selectionService ?? throw new ArgumentNullException(nameof(selectionService));
@@ -61,6 +68,8 @@ namespace WolfPack.UI.Presenters
             _objectsMover.OnMovementModeChanged += HandleMovementModeChanged;
             _commandService.OnHoverContextChanged += HandleHoverContextChanged;
             _commandService.OnAttackMoveArmedChanged += HandleAttackMoveArmedChanged;
+            _commandService.OnFormationPreviewUpdated += HandleFormationPreviewUpdated;
+            _commandService.OnOrderQueuePathUpdated += HandleOrderQueuePathUpdated;
 
             _hudView.SetPoolStats(_spawnerService.ActiveCount, _spawnerService.PooledCount);
             _hudView.SetTargetsStats(_targetsSpawnerService.ActiveAttackTargets, _targetsSpawnerService.ActiveResourcePoints);
@@ -90,6 +99,8 @@ namespace WolfPack.UI.Presenters
             _objectsMover.OnMovementModeChanged -= HandleMovementModeChanged;
             _commandService.OnHoverContextChanged -= HandleHoverContextChanged;
             _commandService.OnAttackMoveArmedChanged -= HandleAttackMoveArmedChanged;
+            _commandService.OnFormationPreviewUpdated -= HandleFormationPreviewUpdated;
+            _commandService.OnOrderQueuePathUpdated -= HandleOrderQueuePathUpdated;
         }
 
         private void HandleSpawnOne() => _spawnerService.SpawnWolves(1);
@@ -111,5 +122,22 @@ namespace WolfPack.UI.Presenters
         private void HandleMovementModeChanged(string modeName) => _hudView.SetMovementMode(modeName);
         private void HandleHoverContextChanged(ContextCommandPreview preview) => _contextTooltipView.SetPreview(preview);
         private void HandleAttackMoveArmedChanged(bool armed) => _hudView.SetAttackMoveArmed(armed);
+        private void HandleOrderQueuePathUpdated(IReadOnlyList<Vector3> points) => _orderQueueLineView.SetPath(points);
+
+        private void HandleFormationPreviewUpdated(
+            bool visible,
+            IReadOnlyList<Vector3> slots,
+            Vector3 anchor,
+            Vector3 forward)
+        {
+            if (visible)
+            {
+                _formationPreviewView.Show(slots, anchor, forward);
+            }
+            else
+            {
+                _formationPreviewView.Hide();
+            }
+        }
     }
 }

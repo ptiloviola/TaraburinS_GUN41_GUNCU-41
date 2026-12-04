@@ -85,17 +85,24 @@ namespace WolfPack.Units
                 seed,
                 FindNearbyEatingNeighbor,
                 FindNearestEnemy,
-                HandleOrderCompleted);
+                HandleOrderCompleted,
+                HandleEnemyKilled);
+
+            _animatorView.InitializeRandomization(_context.Rng);
 
             _stateMachine = new WolfStateMachine();
 
             _idleState = new WolfIdleState(_context, _stateMachine);
+            WolfAppearState appearState = new WolfAppearState(_context, _stateMachine);
+            WolfHowlState howlState = new WolfHowlState(_context, _stateMachine, _idleState);
             WolfPatrolState patrolState = new WolfPatrolState(_context, _stateMachine, _idleState);
             WolfMoveCommandState moveCommandState = new WolfMoveCommandState(_context, _stateMachine, _idleState, HandleAttackMoveEnemySpotted);
             WolfAttackState attackState = new WolfAttackState(_context, _stateMachine, _idleState);
             _eatState = new WolfEatState(_context, _stateMachine, _idleState);
 
             _stateMachine.RegisterState(_idleState);
+            _stateMachine.RegisterState(appearState);
+            _stateMachine.RegisterState(howlState);
             _stateMachine.RegisterState(patrolState);
             _stateMachine.RegisterState(moveCommandState);
             _stateMachine.RegisterState(attackState);
@@ -119,8 +126,7 @@ namespace WolfPack.Units
             _context.ShouldSprint = false;
             _context.IsAttackMoveActive = false;
 
-            _idleState.SetAutoReturnToPatrol(true);
-            _stateMachine.ChangeState<WolfPatrolState>();
+            _stateMachine.ChangeState<WolfAppearState>();
         }
 
         public void OnDespawned()
@@ -231,6 +237,60 @@ namespace WolfPack.Units
             _context.InteractionTarget = null;
             _context.IsAttackMoveActive = false;
             _idleState.SetAutoReturnToPatrol(false);
+            _stateMachine.ChangeState<WolfIdleState>();
+        }
+
+        public void CopyPlannedPathPoints(List<Vector3> results)
+        {
+            results.Clear();
+            if (!IsBusyWithCommand && _orderQueue.Count == 0)
+            {
+                return;
+            }
+
+            results.Add(transform.position);
+
+            if (_context.InteractionTarget != null && !_context.InteractionTarget.IsDepleted)
+            {
+                results.Add(_context.InteractionTarget.Position);
+            }
+            else if (_moveAgent.HasActiveDestination)
+            {
+                results.Add(_moveAgent.FinalDestination);
+            }
+
+            foreach (WolfOrder order in _orderQueue)
+            {
+                if (order.Kind == WolfOrderKind.AttackTarget && order.AttackTarget != null)
+                {
+                    results.Add(order.AttackTarget.Position);
+                }
+                else if (order.Kind == WolfOrderKind.EatResource && order.ResourceTarget != null)
+                {
+                    results.Add(order.ResourceTarget.Position);
+                }
+                else
+                {
+                    results.Add(order.Position);
+                }
+            }
+        }
+
+        private void HandleEnemyKilled()
+        {
+            if (_orderQueue.Count > 0)
+            {
+                HandleOrderCompleted();
+                return;
+            }
+
+            if (_context.Rng.NextDouble() < _config.Balance.VictoryHowlChance)
+            {
+                _stateMachine.ChangeState<WolfHowlState>();
+                return;
+            }
+
+            _idleState.SetAutoReturnToPatrol(true);
             _stateMachine.ChangeState<WolfIdleState>();
         }
 

@@ -11,9 +11,25 @@ namespace WolfPack.Movement
         public string DisplayName => "Круг (Circle)";
         public bool UsesChainStopping => false;
 
+        public void CalculateDestinationSlots(
+            IReadOnlyList<MovingGroupAgent> agents,
+            Vector3 targetPoint,
+            Vector3? customForward,
+            GroupMovementBalanceData balance,
+            List<Vector3> results)
+        {
+            Algorithms.CalculateRingSlotsAroundTarget(
+                targetPoint,
+                agents.Count,
+                Mathf.Max(1.8f, balance.CircleFormationBaseRadius),
+                Mathf.Max(1.4f, balance.FormationUnitSpacing),
+                results);
+        }
+
         public void AssignDestinations(
             IReadOnlyList<MovingGroupAgent> agents,
             Vector3 targetPoint,
+            Vector3? customForward,
             GroupMovementBalanceData balance)
         {
             _moveAgentsBuffer.Clear();
@@ -23,12 +39,7 @@ namespace WolfPack.Movement
             }
 
             Vector3 centroid = Algorithms.CalculateGroupCentroid(_moveAgentsBuffer);
-            Algorithms.CalculateRingSlotsAroundTarget(
-                targetPoint,
-                agents.Count,
-                Mathf.Max(1.8f, balance.CircleFormationBaseRadius),
-                Mathf.Max(1.4f, balance.FormationUnitSpacing),
-                _slotsBuffer);
+            CalculateDestinationSlots(agents, targetPoint, customForward, balance, _slotsBuffer);
 
             for (int i = 0; i < agents.Count; i++)
             {

@@ -11,10 +11,12 @@ namespace WolfPack.Movement
         public string DisplayName => "Взвод (Platoon)";
         public bool UsesChainStopping => false;
 
-        public void AssignDestinations(
+        public void CalculateDestinationSlots(
             IReadOnlyList<MovingGroupAgent> agents,
             Vector3 targetPoint,
-            GroupMovementBalanceData balance)
+            Vector3? customForward,
+            GroupMovementBalanceData balance,
+            List<Vector3> results)
         {
             _moveAgentsBuffer.Clear();
             for (int i = 0; i < agents.Count; i++)
@@ -22,12 +24,21 @@ namespace WolfPack.Movement
                 _moveAgentsBuffer.Add(agents[i].MoveAgent);
             }
 
-            Vector3 centroid = Algorithms.CalculateGroupCentroid(_moveAgentsBuffer);
             Algorithms.CalculatePlatoonDestinations(
                 _moveAgentsBuffer,
                 targetPoint,
                 balance.MaxPlatoonOffsetRadius,
-                _destinationsBuffer);
+                results);
+        }
+
+        public void AssignDestinations(
+            IReadOnlyList<MovingGroupAgent> agents,
+            Vector3 targetPoint,
+            Vector3? customForward,
+            GroupMovementBalanceData balance)
+        {
+            CalculateDestinationSlots(agents, targetPoint, customForward, balance, _destinationsBuffer);
+            Vector3 centroid = Algorithms.CalculateGroupCentroid(_moveAgentsBuffer);
 
             for (int i = 0; i < agents.Count; i++)
             {

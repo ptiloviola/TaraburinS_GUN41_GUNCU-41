@@ -41,3 +41,6 @@ MonoBehaviour:
     AttackMoveAggroRadius: 9
     DefaultCrossFadeDuration: 0.18
     MaxAttackLungeDistance: 0.45
+    AppearDuration: 0.7
+    VictoryHowlChance: 0.45
+    VictoryHowlDuration: 1.85

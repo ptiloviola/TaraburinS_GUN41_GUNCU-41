@@ -42,6 +42,9 @@ namespace WolfPack.Units
         [Header("Animation")]
         [Min(0.01f)] public float DefaultCrossFadeDuration;
         [Min(0.05f)] public float MaxAttackLungeDistance;
+        [Min(0.1f)] public float AppearDuration;
+        [Range(0f, 1f)] public float VictoryHowlChance;
+        [Min(0.5f)] public float VictoryHowlDuration;
     }
 
     [CreateAssetMenu(fileName = "WolfUnitSettings", menuName = "WolfPack/Settings/Wolf Unit Settings")]
@@ -76,7 +79,10 @@ namespace WolfPack.Units
             SnarlCooldown = 4.0f,
             AttackMoveAggroRadius = 9.0f,
             DefaultCrossFadeDuration = 0.18f,
-            MaxAttackLungeDistance = 0.45f
+            MaxAttackLungeDistance = 0.45f,
+            AppearDuration = 0.7f,
+            VictoryHowlChance = 0.45f,
+            VictoryHowlDuration = 1.85f
         };
 
         public string UnitId => _unitId;

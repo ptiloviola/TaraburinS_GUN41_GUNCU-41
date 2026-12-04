@@ -7,7 +7,8 @@ namespace WolfPack.Input
     {
         event Action<Vector2> OnPrimaryPointerDown;
         event Action<Vector2> OnPrimaryPointerUp;
-        event Action<Vector2> OnSecondaryCommand;
+        event Action<Vector2> OnSecondaryPointerDown;
+        event Action<Vector2> OnSecondaryPointerUp;
         event Action OnPatrolHotkeyPressed;
         event Action OnSelectAllHotkeyPressed;
         event Action OnAttackMoveHotkeyPressed;
@@ -15,6 +16,7 @@ namespace WolfPack.Input
 
         Vector2 PointerScreenPosition { get; }
         bool IsPrimaryPointerHeld { get; }
+        bool IsSecondaryPointerHeld { get; }
         bool IsAdditiveModifierHeld { get; }
         bool IsControlModifierHeld { get; }
         Vector2 CameraMoveInput { get; }

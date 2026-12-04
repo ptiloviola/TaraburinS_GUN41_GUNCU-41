@@ -24,7 +24,8 @@ namespace WolfPack.Input
 
         public event Action<Vector2> OnPrimaryPointerDown;
         public event Action<Vector2> OnPrimaryPointerUp;
-        public event Action<Vector2> OnSecondaryCommand;
+        public event Action<Vector2> OnSecondaryPointerDown;
+        public event Action<Vector2> OnSecondaryPointerUp;
         public event Action OnPatrolHotkeyPressed;
         public event Action OnSelectAllHotkeyPressed;
         public event Action OnAttackMoveHotkeyPressed;
@@ -32,6 +33,7 @@ namespace WolfPack.Input
 
         public Vector2 PointerScreenPosition => _pointerPositionAction.ReadValue<Vector2>();
         public bool IsPrimaryPointerHeld => _primaryPressAction.IsPressed();
+        public bool IsSecondaryPointerHeld => _secondaryCommandAction.IsPressed();
         public bool IsAdditiveModifierHeld => _additiveModifierAction.IsPressed();
         public bool IsControlModifierHeld => _controlModifierAction.IsPressed();
         public Vector2 CameraMoveInput => _cameraMoveAction.ReadValue<Vector2>();
@@ -48,7 +50,8 @@ namespace WolfPack.Input
             _primaryPressAction.canceled += HandlePrimaryCanceled;
 
             _secondaryCommandAction = new InputAction("SecondaryCommand", InputActionType.Button, "<Mouse>/rightButton");
-            _secondaryCommandAction.performed += HandleSecondaryPerformed;
+            _secondaryCommandAction.started += HandleSecondaryStarted;
+            _secondaryCommandAction.canceled += HandleSecondaryCanceled;
 
             _additiveModifierAction = new InputAction("AdditiveModifier", InputActionType.Button);
             _additiveModifierAction.AddBinding("<Keyboard>/leftShift");
@@ -99,7 +102,11 @@ namespace WolfPack.Input
                 _primaryPressAction.canceled -= HandlePrimaryCanceled;
             }
 
-            if (_secondaryCommandAction != null) _secondaryCommandAction.performed -= HandleSecondaryPerformed;
+            if (_secondaryCommandAction != null)
+            {
+                _secondaryCommandAction.started -= HandleSecondaryStarted;
+                _secondaryCommandAction.canceled -= HandleSecondaryCanceled;
+            }
             if (_patrolHotkeyAction != null) _patrolHotkeyAction.performed -= HandlePatrolHotkey;
             if (_selectAllHotkeyAction != null) _selectAllHotkeyAction.performed -= HandleSelectAllHotkey;
             if (_attackMoveHotkeyAction != null) _attackMoveHotkeyAction.performed -= HandleAttackMoveHotkey;
@@ -133,10 +140,15 @@ namespace WolfPack.Input
             OnPrimaryPointerUp?.Invoke(PointerScreenPosition);
         }
 
-        private void HandleSecondaryPerformed(InputAction.CallbackContext _)
+        private void HandleSecondaryStarted(InputAction.CallbackContext _)
         {
             if (IsPointerOverUi()) return;
-            OnSecondaryCommand?.Invoke(PointerScreenPosition);
+            OnSecondaryPointerDown?.Invoke(PointerScreenPosition);
+        }
+
+        private void HandleSecondaryCanceled(InputAction.CallbackContext _)
+        {
+            OnSecondaryPointerUp?.Invoke(PointerScreenPosition);
         }
 
         private void HandlePatrolHotkey(InputAction.CallbackContext _) => OnPatrolHotkeyPressed?.Invoke();

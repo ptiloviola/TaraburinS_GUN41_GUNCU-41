@@ -125,7 +125,7 @@ namespace WolfPack.Units.States
             Context.InteractionTarget.ApplyInteraction(balance.AttackDamagePerHit);
             if (Context.InteractionTarget.IsDepleted)
             {
-                TransitionToIdle();
+                TransitionAfterKill();
                 return;
             }
 
@@ -141,6 +141,21 @@ namespace WolfPack.Units.States
             _useLongAttackNext = !_useLongAttackNext;
             _phaseTimer = balance.AttackCycleDuration;
             Context.AnimatorView.CrossFade(strikeHash, balance.DefaultCrossFadeDuration, true);
+        }
+
+        private void TransitionAfterKill()
+        {
+            Context.MoveAgent.SetUpdateRotation(true);
+            Context.AnimatorView.SetClampHorizontalMotion(false);
+            Context.InteractionTarget = null;
+
+            if (Context.OnEnemyKilled != null)
+            {
+                Context.OnEnemyKilled();
+                return;
+            }
+
+            TransitionToIdle();
         }
 
         private void TransitionToIdle()

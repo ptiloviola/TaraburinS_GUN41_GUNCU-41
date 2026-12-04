@@ -34,6 +34,7 @@ namespace WolfPack.Editor
         private const string InputSettingsPath = "Assets/_Project/Settings/Input/InputSettings.asset";
         private const string WolfPrefabPath = "Assets/_Project/Prefabs/Units/WolfUnit.prefab";
         private const string OrderMarkerPrefabPath = "Assets/_Project/Prefabs/WorldTargets/OrderMarker.prefab";
+        private const string FormationSlotPrefabPath = "Assets/_Project/Prefabs/WorldTargets/FormationSlotMarker.prefab";
         private const string AttackTargetPrefabPath = "Assets/_Project/Prefabs/WorldTargets/AttackTarget.prefab";
         private const string ResourcePointPrefabPath = "Assets/_Project/Prefabs/WorldTargets/ResourcePoint.prefab";
         private const string TestScenePath = "Assets/_Project/Scenes/WolfPackTestScene.unity";
@@ -91,6 +92,7 @@ namespace WolfPack.Editor
 
             WolfUnitFacade wolfPrefab = CreateOrUpdateWolfPrefab(controller);
             OrderMarkerView orderMarkerPrefab = CreateOrUpdateOrderMarkerPrefab();
+            GameObject formationSlotPrefab = CreateOrUpdateFormationSlotPrefab();
             AttackTargetView attackTargetPrefab = CreateOrUpdateAttackTargetPrefab();
             ResourcePointView resourcePointPrefab = CreateOrUpdateResourcePointPrefab();
 
@@ -103,6 +105,7 @@ namespace WolfPack.Editor
                 inputSettings,
                 wolfPrefab,
                 orderMarkerPrefab,
+                formationSlotPrefab,
                 attackTargetPrefab,
                 resourcePointPrefab);
 
@@ -317,6 +320,24 @@ namespace WolfPack.Editor
             }
         }
 
+        private static GameObject CreateOrUpdateFormationSlotPrefab()
+        {
+            Material slotMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_FormationSlot.mat", new Color(0.3f, 0.95f, 0.9f, 1f));
+            GameObject root = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            root.name = "FormationSlotMarker";
+            try
+            {
+                UnityEngine.Object.DestroyImmediate(root.GetComponent<Collider>());
+                root.transform.localScale = new Vector3(0.95f, 0.03f, 0.95f);
+                root.GetComponent<Renderer>().sharedMaterial = slotMat;
+                return PrefabUtility.SaveAsPrefabAsset(root, FormationSlotPrefabPath);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
         private static AttackTargetView CreateOrUpdateAttackTargetPrefab()
         {
             Material attackMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_AttackTarget.mat", new Color(0.85f, 0.18f, 0.18f, 1f));
@@ -430,6 +451,7 @@ namespace WolfPack.Editor
             InputSettings inputSettings,
             WolfUnitFacade wolfPrefab,
             OrderMarkerView orderMarkerPrefab,
+            GameObject formationSlotPrefab,
             AttackTargetView attackTargetPrefab,
             ResourcePointView resourcePointPrefab)
         {
@@ -502,9 +524,12 @@ namespace WolfPack.Editor
             eventSystemGo.AddComponent<EventSystem>();
             eventSystemGo.AddComponent<InputSystemUIInputModule>();
 
-            // 5. Strict MVP HUD Canvas
+            // 5. Strict MVP HUD Canvas & Tactical Visuals
             TMP_FontAsset cyrillicFont = CreateOrLoadCyrillicFontAsset();
             (ControlHudView hudView, SelectionBoxView selectionBoxView, ContextTooltipView tooltipView) = CreateHudCanvas(cyrillicFont);
+
+            FormationPreviewView formationPreviewView = CreateFormationPreview(systemsRoot.transform, formationSlotPrefab);
+            OrderQueueLineView orderQueueLineView = CreateOrderQueueLine(systemsRoot.transform);
 
             // 6. Zenject SceneContext + Modular Installers
             GameObject contextGo = new GameObject("SceneContext");
@@ -536,6 +561,8 @@ namespace WolfPack.Editor
             SetSerializedReference(hudInstaller, "_controlHudView", hudView);
             SetSerializedReference(hudInstaller, "_selectionBoxView", selectionBoxView);
             SetSerializedReference(hudInstaller, "_contextTooltipView", tooltipView);
+            SetSerializedReference(hudInstaller, "_formationPreviewView", formationPreviewView);
+            SetSerializedReference(hudInstaller, "_orderQueueLineView", orderQueueLineView);
 
             sceneContext.Installers = new MonoInstaller[]
             {
@@ -959,8 +986,46 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "SnarlCooldown", 4.0f);
             SetFloatIfZero(balance, "AttackMoveAggroRadius", 9.0f);
             SetFloatIfZero(balance, "MaxAttackLungeDistance", 0.45f);
+            SetFloatIfZero(balance, "AppearDuration", 0.7f);
+            SetFloatIfZero(balance, "VictoryHowlChance", 0.45f);
+            SetFloatIfZero(balance, "VictoryHowlDuration", 1.85f);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(config);
+        }
+
+        private static FormationPreviewView CreateFormationPreview(Transform parent, GameObject slotMarkerPrefab)
+        {
+            GameObject go = new GameObject("FormationPreview");
+            go.transform.SetParent(parent, false);
+
+            LineRenderer arrow = go.AddComponent<LineRenderer>();
+            arrow.startWidth = 0.18f;
+            arrow.endWidth = 0.05f;
+            arrow.useWorldSpace = true;
+            arrow.sharedMaterial = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_FormationArrow.mat", new Color(0.25f, 0.95f, 1f, 1f));
+            arrow.enabled = false;
+
+            FormationPreviewView view = go.AddComponent<FormationPreviewView>();
+            SetSerializedReference(view, "_slotMarkerPrefab", slotMarkerPrefab);
+            SetSerializedReference(view, "_facingArrowLine", arrow);
+            return view;
+        }
+
+        private static OrderQueueLineView CreateOrderQueueLine(Transform parent)
+        {
+            GameObject go = new GameObject("OrderQueueLine");
+            go.transform.SetParent(parent, false);
+
+            LineRenderer line = go.AddComponent<LineRenderer>();
+            line.startWidth = 0.14f;
+            line.endWidth = 0.14f;
+            line.useWorldSpace = true;
+            line.sharedMaterial = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_QueueLine.mat", new Color(1f, 0.85f, 0.25f, 1f));
+            line.enabled = false;
+
+            OrderQueueLineView view = go.AddComponent<OrderQueueLineView>();
+            SetSerializedReference(view, "_lineRenderer", line);
+            return view;
         }
 
         private static void EnsureGroupConfigDefaults(GroupMovementConfig config)

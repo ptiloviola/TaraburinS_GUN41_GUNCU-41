@@ -10,9 +10,33 @@ namespace WolfPack.Movement
         public string DisplayName => "Рой (Swarm)";
         public bool UsesChainStopping => true;
 
+        public void CalculateDestinationSlots(
+            IReadOnlyList<MovingGroupAgent> agents,
+            Vector3 targetPoint,
+            Vector3? customForward,
+            GroupMovementBalanceData balance,
+            List<Vector3> results)
+        {
+            results.Clear();
+            Vector3 snapped = Algorithms.SampleNavMeshOrFallback(targetPoint, targetPoint);
+            if (agents.Count == 1)
+            {
+                results.Add(snapped);
+                return;
+            }
+
+            Algorithms.CalculateRingSlotsAroundTarget(
+                snapped,
+                agents.Count,
+                1.2f,
+                Mathf.Max(1.3f, balance.MinWolfSeparationDistance),
+                results);
+        }
+
         public void AssignDestinations(
             IReadOnlyList<MovingGroupAgent> agents,
             Vector3 targetPoint,
+            Vector3? customForward,
             GroupMovementBalanceData balance)
         {
             _moveAgentsBuffer.Clear();

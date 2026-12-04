@@ -27,12 +27,20 @@ namespace WolfPack.Commands
         private readonly Camera _camera;
         private readonly List<MovingGroupAgent> _groupAgentsBuffer = new List<MovingGroupAgent>();
         private readonly List<Vector3> _slotsBuffer = new List<Vector3>();
+        private readonly List<Vector3> _previewSlotsBuffer = new List<Vector3>();
+        private readonly List<Vector3> _queuePathBuffer = new List<Vector3>();
 
         private float _lastMoveCommandTime = -10f;
         private bool _isAttackMoveArmed;
+        private bool _isSecondaryDragging;
+        private bool _secondaryDragOnGround;
+        private Vector2 _secondaryDownScreenPos;
+        private Vector3 _secondaryDownWorldPoint;
 
         public event Action<ContextCommandPreview> OnHoverContextChanged;
         public event Action<bool> OnAttackMoveArmedChanged;
+        public event Action<bool, IReadOnlyList<Vector3>, Vector3, Vector3> OnFormationPreviewUpdated;
+        public event Action<IReadOnlyList<Vector3>> OnOrderQueuePathUpdated;
 
         public bool IsAttackMoveArmed => _isAttackMoveArmed;
 
@@ -56,21 +64,25 @@ namespace WolfPack.Commands
 
         public void Initialize()
         {
-            _inputService.OnSecondaryCommand += HandleContextCommand;
+            _inputService.OnSecondaryPointerDown += HandleSecondaryPointerDown;
+            _inputService.OnSecondaryPointerUp += HandleSecondaryPointerUp;
             _inputService.OnPatrolHotkeyPressed += CommandSelectedPatrol;
             _inputService.OnAttackMoveHotkeyPressed += ToggleAttackMoveArmed;
         }
 
         public void Dispose()
         {
-            _inputService.OnSecondaryCommand -= HandleContextCommand;
+            _inputService.OnSecondaryPointerDown -= HandleSecondaryPointerDown;
+            _inputService.OnSecondaryPointerUp -= HandleSecondaryPointerUp;
             _inputService.OnPatrolHotkeyPressed -= CommandSelectedPatrol;
             _inputService.OnAttackMoveHotkeyPressed -= ToggleAttackMoveArmed;
         }
 
         public void Tick()
         {
+            UpdateSecondaryDragPreview();
             UpdateHoverPreview();
+            UpdateOrderQueuePath();
         }
 
         public void ToggleAttackMoveArmed()
@@ -119,6 +131,132 @@ namespace WolfPack.Commands
             OnAttackMoveArmedChanged?.Invoke(_isAttackMoveArmed);
         }
 
+        private void HandleSecondaryPointerDown(Vector2 screenPosition)
+        {
+            if (_selectionService.SelectedCount == 0)
+            {
+                return;
+            }
+
+            _isSecondaryDragging = true;
+            _secondaryDownScreenPos = screenPosition;
+            _secondaryDragOnGround = false;
+
+            Ray ray = _camera.ScreenPointToRay(screenPosition);
+            if (Physics.Raycast(ray, out RaycastHit hit, _inputSettings.Balance.RaycastMaxDistance))
+            {
+                bool hitTarget = hit.collider.GetComponentInParent<AttackTargetView>() != null
+                                 || hit.collider.GetComponentInParent<ResourcePointView>() != null;
+                if (!hitTarget)
+                {
+                    _secondaryDragOnGround = true;
+                    _secondaryDownWorldPoint = hit.point;
+                }
+            }
+        }
+
+        private void UpdateSecondaryDragPreview()
+        {
+            if (!_isSecondaryDragging || !_secondaryDragOnGround || _selectionService.SelectedCount == 0)
+            {
+                return;
+            }
+
+            Vector2 currentScreenPos = _inputService.PointerScreenPosition;
+            float dragPixels = Vector2.Distance(_secondaryDownScreenPos, currentScreenPos);
+            if (dragPixels < _inputSettings.Balance.DragThresholdPixels)
+            {
+                OnFormationPreviewUpdated?.Invoke(false, null, Vector3.zero, Vector3.zero);
+                return;
+            }
+
+            Vector3? customForward = ComputeDragForward(currentScreenPos);
+            FillGroupAgentsBuffer(_selectionService.SelectedWolves);
+            _objectsMover.CalculatePreviewSlots(_groupAgentsBuffer, _secondaryDownWorldPoint, customForward, _previewSlotsBuffer);
+            OnFormationPreviewUpdated?.Invoke(true, _previewSlotsBuffer, _secondaryDownWorldPoint, customForward ?? Vector3.forward);
+        }
+
+        private void HandleSecondaryPointerUp(Vector2 screenPosition)
+        {
+            if (!_isSecondaryDragging)
+            {
+                return;
+            }
+
+            _isSecondaryDragging = false;
+            OnFormationPreviewUpdated?.Invoke(false, null, Vector3.zero, Vector3.zero);
+
+            IReadOnlyList<WolfUnitFacade> selected = _selectionService.SelectedWolves;
+            if (selected.Count == 0)
+            {
+                return;
+            }
+
+            float dragPixels = Vector2.Distance(_secondaryDownScreenPos, screenPosition);
+            if (_secondaryDragOnGround && dragPixels >= _inputSettings.Balance.DragThresholdPixels)
+            {
+                Vector3? customForward = ComputeDragForward(screenPosition);
+                bool queueOrder = _inputService.IsAdditiveModifierHeld;
+                IssueMoveOrder(selected, _secondaryDownWorldPoint, false, _isAttackMoveArmed, queueOrder, customForward);
+                _spawnerService.SpawnOrderMarker(_secondaryDownWorldPoint);
+                SetAttackMoveArmed(false);
+                return;
+            }
+
+            HandleContextClick(_secondaryDownScreenPos, selected);
+        }
+
+        private void HandleContextClick(Vector2 screenPosition, IReadOnlyList<WolfUnitFacade> selected)
+        {
+            Ray ray = _camera.ScreenPointToRay(screenPosition);
+            if (!Physics.Raycast(ray, out RaycastHit hit, _inputSettings.Balance.RaycastMaxDistance))
+            {
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            bool isDoubleClickSprint = (now - _lastMoveCommandTime) <= _inputSettings.Balance.DoubleClickWindowSeconds;
+            _lastMoveCommandTime = isDoubleClickSprint ? -10f : now;
+
+            bool queueOrder = _inputService.IsAdditiveModifierHeld;
+
+            AttackTargetView attackTarget = hit.collider.GetComponentInParent<AttackTargetView>();
+            if (attackTarget != null && !attackTarget.IsDepleted)
+            {
+                IssueAttackOrder(selected, attackTarget, isDoubleClickSprint, queueOrder);
+                _spawnerService.SpawnOrderMarker(attackTarget.Position);
+                SetAttackMoveArmed(false);
+                return;
+            }
+
+            ResourcePointView resourcePoint = hit.collider.GetComponentInParent<ResourcePointView>();
+            if (resourcePoint != null && !resourcePoint.IsDepleted)
+            {
+                IssueEatOrder(selected, resourcePoint, isDoubleClickSprint, queueOrder);
+                _spawnerService.SpawnOrderMarker(resourcePoint.Position);
+                SetAttackMoveArmed(false);
+                return;
+            }
+
+            IssueMoveOrder(selected, hit.point, isDoubleClickSprint, _isAttackMoveArmed, queueOrder, null);
+            _spawnerService.SpawnOrderMarker(hit.point);
+            SetAttackMoveArmed(false);
+        }
+
+        private void UpdateOrderQueuePath()
+        {
+            IReadOnlyList<WolfUnitFacade> selected = _selectionService.SelectedWolves;
+            if (selected.Count == 0)
+            {
+                _queuePathBuffer.Clear();
+                OnOrderQueuePathUpdated?.Invoke(_queuePathBuffer);
+                return;
+            }
+
+            selected[0].CopyPlannedPathPoints(_queuePathBuffer);
+            OnOrderQueuePathUpdated?.Invoke(_queuePathBuffer);
+        }
+
         private void UpdateHoverPreview()
         {
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
@@ -128,6 +266,13 @@ namespace WolfPack.Commands
             }
 
             Vector2 pointerPos = _inputService.PointerScreenPosition;
+            if (_isSecondaryDragging && _secondaryDragOnGround
+                && Vector2.Distance(_secondaryDownScreenPos, pointerPos) >= _inputSettings.Balance.DragThresholdPixels)
+            {
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, $"Ориентация строя: {_objectsMover.ActiveStrategy.DisplayName}", MoveColor, pointerPos));
+                return;
+            }
+
             Ray ray = _camera.ScreenPointToRay(pointerPos);
             if (!Physics.Raycast(ray, out RaycastHit hit, _inputSettings.Balance.RaycastMaxDistance))
             {
@@ -178,7 +323,7 @@ namespace WolfPack.Commands
                 }
                 else
                 {
-                    OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, $"Перемещение (ПКМ / 2x Бег){queueSuffix}", MoveColor, pointerPos));
+                    OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, $"Перемещение (ПКМ / 2x Бег / Тянуть строй){queueSuffix}", MoveColor, pointerPos));
                 }
 
                 return;
@@ -187,47 +332,28 @@ namespace WolfPack.Commands
             OnHoverContextChanged?.Invoke(ContextCommandPreview.Hidden);
         }
 
-        private void HandleContextCommand(Vector2 screenPosition)
+        private Vector3? ComputeDragForward(Vector2 currentScreenPos)
         {
-            IReadOnlyList<WolfUnitFacade> selected = _selectionService.SelectedWolves;
-            if (selected.Count == 0)
+            Ray ray = _camera.ScreenPointToRay(currentScreenPos);
+            Plane groundPlane = new Plane(Vector3.up, _secondaryDownWorldPoint);
+            if (!groundPlane.Raycast(ray, out float enter))
             {
-                return;
+                return null;
             }
 
-            Ray ray = _camera.ScreenPointToRay(screenPosition);
-            if (!Physics.Raycast(ray, out RaycastHit hit, _inputSettings.Balance.RaycastMaxDistance))
+            Vector3 dragWorldPoint = ray.GetPoint(enter);
+            Vector3 dir = dragWorldPoint - _secondaryDownWorldPoint;
+            dir.y = 0f;
+            return dir.sqrMagnitude > 0.04f ? dir.normalized : (Vector3?)null;
+        }
+
+        private void FillGroupAgentsBuffer(IReadOnlyList<WolfUnitFacade> wolves)
+        {
+            _groupAgentsBuffer.Clear();
+            for (int i = 0; i < wolves.Count; i++)
             {
-                return;
+                _groupAgentsBuffer.Add(wolves[i].GroupAgent);
             }
-
-            float now = Time.unscaledTime;
-            bool isDoubleClickSprint = (now - _lastMoveCommandTime) <= _inputSettings.Balance.DoubleClickWindowSeconds;
-            _lastMoveCommandTime = isDoubleClickSprint ? -10f : now;
-
-            bool queueOrder = _inputService.IsAdditiveModifierHeld;
-
-            AttackTargetView attackTarget = hit.collider.GetComponentInParent<AttackTargetView>();
-            if (attackTarget != null && !attackTarget.IsDepleted)
-            {
-                IssueAttackOrder(selected, attackTarget, isDoubleClickSprint, queueOrder);
-                _spawnerService.SpawnOrderMarker(attackTarget.Position);
-                SetAttackMoveArmed(false);
-                return;
-            }
-
-            ResourcePointView resourcePoint = hit.collider.GetComponentInParent<ResourcePointView>();
-            if (resourcePoint != null && !resourcePoint.IsDepleted)
-            {
-                IssueEatOrder(selected, resourcePoint, isDoubleClickSprint, queueOrder);
-                _spawnerService.SpawnOrderMarker(resourcePoint.Position);
-                SetAttackMoveArmed(false);
-                return;
-            }
-
-            IssueMoveOrder(selected, hit.point, isDoubleClickSprint, _isAttackMoveArmed, queueOrder);
-            _spawnerService.SpawnOrderMarker(hit.point);
-            SetAttackMoveArmed(false);
         }
 
         private void IssueMoveOrder(
@@ -235,7 +361,8 @@ namespace WolfPack.Commands
             Vector3 destination,
             bool isSprint,
             bool isAttackMove,
-            bool queueOrder)
+            bool queueOrder,
+            Vector3? customForward)
         {
             if (queueOrder)
             {
@@ -259,7 +386,7 @@ namespace WolfPack.Commands
                 _groupAgentsBuffer.Add(wolves[i].GroupAgent);
             }
 
-            _objectsMover.MoveGroup(_groupAgentsBuffer, destination);
+            _objectsMover.MoveGroup(_groupAgentsBuffer, destination, customForward);
         }
 
         private void IssueAttackOrder(

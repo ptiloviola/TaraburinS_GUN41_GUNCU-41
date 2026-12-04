@@ -16,6 +16,7 @@ namespace WolfPack.Units.States
         public Func<float, WolfUnitFacade> FindNearbyEatingNeighbor { get; }
         public Func<Vector3, float, AttackTargetView> FindNearestEnemy { get; }
         public Action OnOrderCompleted { get; }
+        public Action OnEnemyKilled { get; }
 
         public Vector3 PatrolOrigin { get; set; }
         public Vector3 CommandTargetPosition { get; set; }
@@ -33,7 +34,8 @@ namespace WolfPack.Units.States
             int rngSeed,
             Func<float, WolfUnitFacade> findNearbyEatingNeighbor,
             Func<Vector3, float, AttackTargetView> findNearestEnemy,
-            Action onOrderCompleted)
+            Action onOrderCompleted,
+            Action onEnemyKilled)
         {
             Config = config != null ? config : throw new ArgumentNullException(nameof(config));
             MoveAgent = moveAgent != null ? moveAgent : throw new ArgumentNullException(nameof(moveAgent));
@@ -44,6 +46,7 @@ namespace WolfPack.Units.States
             FindNearbyEatingNeighbor = findNearbyEatingNeighbor;
             FindNearestEnemy = findNearestEnemy;
             OnOrderCompleted = onOrderCompleted;
+            OnEnemyKilled = onEnemyKilled;
         }
 
         public float NextRandomRange(float min, float max)
