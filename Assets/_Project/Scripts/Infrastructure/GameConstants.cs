@@ -1,0 +1,43 @@
+using UnityEngine;
+
+namespace WolfPack.Infrastructure
+{
+    public static class GameConstants
+    {
+        public static class AnimatorStates
+        {
+            public static readonly int Wait = Animator.StringToHash("A Wait");
+            public static readonly int WaitRandomA = Animator.StringToHash("Wait_Random_A");
+            public static readonly int WaitRandomB = Animator.StringToHash("Wait_Random_B");
+            public static readonly int WaitRandomC = Animator.StringToHash("Wait_Random_C");
+            public static readonly int WaitRandomD = Animator.StringToHash("Wait_Random_D");
+            public static readonly int Howling = Animator.StringToHash("Howling");
+
+            public static readonly int MoveWalk = Animator.StringToHash("Move_Walk");
+            public static readonly int MoveTrot = Animator.StringToHash("Move_Trot");
+            public static readonly int MoveRun = Animator.StringToHash("Move_Run");
+
+            public static readonly int AttackStart = Animator.StringToHash("Attack_Attack_St");
+            public static readonly int AttackShort = Animator.StringToHash("Attack_Attack_Short");
+            public static readonly int AttackLong = Animator.StringToHash("Attack_Attack_Long");
+            public static readonly int AttackEnd = Animator.StringToHash("Attack_Attack_Ed");
+
+            public static readonly int EatStart = Animator.StringToHash("Eat_St");
+            public static readonly int EatLoop = Animator.StringToHash("Eat");
+            public static readonly int EatEnd = Animator.StringToHash("Eat_Ed");
+
+            public static readonly int Appear = Animator.StringToHash("Appear");
+        }
+
+        public static class Physics
+        {
+            public const float RaycastMaxDistance = 500f;
+            public const float NavMeshSampleDistance = 6f;
+        }
+
+        public static class Selection
+        {
+            public const float DragThresholdPixels = 10f;
+        }
+    }
+}
