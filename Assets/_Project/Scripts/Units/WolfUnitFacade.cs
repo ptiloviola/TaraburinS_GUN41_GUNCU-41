@@ -118,19 +118,16 @@ namespace WolfPack.Units
             }
         }
 
-        public void EnterMoveCommandState(Vector3 destination)
+        public void EnterMoveCommandState(Vector3 destination, bool isSprint)
         {
             _context.CommandTargetPosition = destination;
             _context.InteractionTarget = null;
-
-            float distanceSqr = (destination - transform.position).sqrMagnitude;
-            float sprintThreshold = _config.Balance.SprintDistanceThreshold;
-            _context.ShouldSprint = distanceSqr >= sprintThreshold * sprintThreshold;
+            _context.ShouldSprint = isSprint;
 
             _stateMachine.ChangeState<WolfMoveCommandState>();
         }
 
-        public void CommandAttack(AttackTargetView target, Vector3 assignedSlotPosition)
+        public void CommandAttack(AttackTargetView target, Vector3 assignedSlotPosition, bool isSprint)
         {
             if (target == null)
             {
@@ -140,10 +137,11 @@ namespace WolfPack.Units
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = target;
             _context.AssignedSlotPosition = assignedSlotPosition;
+            _context.ShouldSprint = isSprint;
             _stateMachine.ChangeState<WolfAttackState>();
         }
 
-        public void CommandEat(ResourcePointView resourceTarget, Vector3 assignedSlotPosition)
+        public void CommandEat(ResourcePointView resourceTarget, Vector3 assignedSlotPosition, bool isSprint)
         {
             if (resourceTarget == null)
             {
@@ -153,6 +151,7 @@ namespace WolfPack.Units
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = resourceTarget;
             _context.AssignedSlotPosition = assignedSlotPosition;
+            _context.ShouldSprint = isSprint;
             _stateMachine.ChangeState<WolfEatState>();
         }
 

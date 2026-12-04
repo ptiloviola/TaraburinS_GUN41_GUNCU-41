@@ -234,5 +234,71 @@ namespace WolfPack.Movement
                 ringIndex++;
             }
         }
+
+        public static void ApplyCrowdSeparation(
+            IReadOnlyList<MoveAgent> agents,
+            float minSeparationDistance,
+            float separationStrength,
+            float deltaTime)
+        {
+            int count = agents.Count;
+            if (count < 2 || minSeparationDistance <= 0.01f)
+            {
+                return;
+            }
+
+            float minDistSqr = minSeparationDistance * minSeparationDistance;
+            float maxStep = minSeparationDistance * 0.35f;
+
+            for (int i = 0; i < count; i++)
+            {
+                MoveAgent agentA = agents[i];
+                if (agentA == null || !agentA.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                Vector3 posA = agentA.Position;
+
+                for (int j = i + 1; j < count; j++)
+                {
+                    MoveAgent agentB = agents[j];
+                    if (agentB == null || !agentB.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+
+                    Vector3 delta = posA - agentB.Position;
+                    delta.y = 0f;
+                    float sqrMag = delta.sqrMagnitude;
+
+                    if (sqrMag >= minDistSqr)
+                    {
+                        continue;
+                    }
+
+                    Vector3 dir;
+                    float dist;
+                    if (sqrMag < 0.0001f)
+                    {
+                        float angle = (i * 1.618f + j) * Mathf.PI;
+                        dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                        dist = 0.01f;
+                    }
+                    else
+                    {
+                        dist = Mathf.Sqrt(sqrMag);
+                        dir = delta / dist;
+                    }
+
+                    float overlap = minSeparationDistance - dist;
+                    float pushAmount = Mathf.Min(overlap * 0.5f * separationStrength * deltaTime, maxStep);
+                    Vector3 push = dir * pushAmount;
+
+                    agentA.ApplySeparationOffset(push);
+                    agentB.ApplySeparationOffset(-push);
+                }
+            }
+        }
     }
 }

@@ -19,10 +19,10 @@ namespace WolfPack.Units.States
         public override void Enter()
         {
             WolfBalanceData balance = Context.Config.Balance;
-            float speed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.CommandTrotSpeed;
+            float speed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
             int animHash = Context.ShouldSprint
                 ? GameConstants.AnimatorStates.MoveRun
-                : GameConstants.AnimatorStates.MoveTrot;
+                : GameConstants.AnimatorStates.MoveWalk;
 
             Context.MoveAgent.SetSpeed(speed);
             Context.AnimatorView.CrossFade(animHash, balance.DefaultCrossFadeDuration);

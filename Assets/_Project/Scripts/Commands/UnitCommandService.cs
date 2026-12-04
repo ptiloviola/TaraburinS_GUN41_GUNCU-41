@@ -13,6 +13,8 @@ namespace WolfPack.Commands
 {
     public sealed class UnitCommandService : IInitializable, ITickable, IDisposable
     {
+        private const float DoubleClickWindowSeconds = 0.4f;
+
         private static readonly Color AttackColor = new Color(1f, 0.35f, 0.35f, 1f);
         private static readonly Color EatColor = new Color(1f, 0.85f, 0.3f, 1f);
         private static readonly Color MoveColor = new Color(0.55f, 0.92f, 1f, 1f);
@@ -26,6 +28,8 @@ namespace WolfPack.Commands
         private readonly Camera _camera;
         private readonly List<MovingGroupAgent> _groupAgentsBuffer = new List<MovingGroupAgent>();
         private readonly List<Vector3> _slotsBuffer = new List<Vector3>();
+
+        private float _lastMoveCommandTime = -10f;
 
         public event Action<ContextCommandPreview> OnHoverContextChanged;
 
@@ -141,7 +145,7 @@ namespace WolfPack.Commands
 
             if (hasSelection)
             {
-                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, "Перемещение (ПКМ)", MoveColor, pointerPos));
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, "Перемещение (ПКМ / 2x Бег)", MoveColor, pointerPos));
                 return;
             }
 
@@ -162,10 +166,14 @@ namespace WolfPack.Commands
                 return;
             }
 
+            float now = Time.unscaledTime;
+            bool isDoubleClickSprint = (now - _lastMoveCommandTime) <= DoubleClickWindowSeconds;
+            _lastMoveCommandTime = isDoubleClickSprint ? -10f : now;
+
             AttackTargetView attackTarget = hit.collider.GetComponentInParent<AttackTargetView>();
             if (attackTarget != null && !attackTarget.IsDepleted)
             {
-                IssueAttackOrder(selected, attackTarget);
+                IssueAttackOrder(selected, attackTarget, isDoubleClickSprint);
                 _spawnerService.SpawnOrderMarker(attackTarget.Position);
                 return;
             }
@@ -173,28 +181,28 @@ namespace WolfPack.Commands
             ResourcePointView resourcePoint = hit.collider.GetComponentInParent<ResourcePointView>();
             if (resourcePoint != null && !resourcePoint.IsDepleted)
             {
-                IssueEatOrder(selected, resourcePoint);
+                IssueEatOrder(selected, resourcePoint, isDoubleClickSprint);
                 _spawnerService.SpawnOrderMarker(resourcePoint.Position);
                 return;
             }
 
-            IssueMoveOrder(selected, hit.point);
+            IssueMoveOrder(selected, hit.point, isDoubleClickSprint);
             _spawnerService.SpawnOrderMarker(hit.point);
         }
 
-        private void IssueMoveOrder(IReadOnlyList<WolfUnitFacade> wolves, Vector3 destination)
+        private void IssueMoveOrder(IReadOnlyList<WolfUnitFacade> wolves, Vector3 destination, bool isSprint)
         {
             _groupAgentsBuffer.Clear();
             for (int i = 0; i < wolves.Count; i++)
             {
-                wolves[i].EnterMoveCommandState(destination);
+                wolves[i].EnterMoveCommandState(destination, isSprint);
                 _groupAgentsBuffer.Add(wolves[i].GroupAgent);
             }
 
             _objectsMover.MoveGroup(_groupAgentsBuffer, destination);
         }
 
-        private void IssueAttackOrder(IReadOnlyList<WolfUnitFacade> wolves, AttackTargetView target)
+        private void IssueAttackOrder(IReadOnlyList<WolfUnitFacade> wolves, AttackTargetView target, bool isSprint)
         {
             Algorithms.CalculateRingSlotsAroundTarget(
                 target.Position,
@@ -205,11 +213,11 @@ namespace WolfPack.Commands
 
             for (int i = 0; i < wolves.Count; i++)
             {
-                wolves[i].CommandAttack(target, _slotsBuffer[i]);
+                wolves[i].CommandAttack(target, _slotsBuffer[i], isSprint);
             }
         }
 
-        private void IssueEatOrder(IReadOnlyList<WolfUnitFacade> wolves, ResourcePointView resource)
+        private void IssueEatOrder(IReadOnlyList<WolfUnitFacade> wolves, ResourcePointView resource, bool isSprint)
         {
             Algorithms.CalculateRingSlotsAroundTarget(
                 resource.Position,
@@ -220,7 +228,7 @@ namespace WolfPack.Commands
 
             for (int i = 0; i < wolves.Count; i++)
             {
-                wolves[i].CommandEat(resource, _slotsBuffer[i]);
+                wolves[i].CommandEat(resource, _slotsBuffer[i], isSprint);
             }
         }
     }

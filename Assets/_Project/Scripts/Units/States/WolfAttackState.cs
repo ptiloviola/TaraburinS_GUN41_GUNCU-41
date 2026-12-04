@@ -5,8 +5,9 @@ namespace WolfPack.Units.States
 {
     public sealed class WolfAttackState : WolfStateBase
     {
-        private const float SlotArrivalThreshold = 0.45f;
+        private const float SlotArrivalThreshold = 0.65f;
         private const float FacingTurnSpeed = 12f;
+        private const float RepathInterval = 0.5f;
 
         private enum AttackPhase
         {
@@ -18,6 +19,7 @@ namespace WolfPack.Units.States
         private readonly WolfIdleState _idleState;
         private AttackPhase _phase;
         private float _phaseTimer;
+        private float _repathTimer;
         private bool _useLongAttackNext;
 
         public WolfAttackState(
@@ -34,6 +36,7 @@ namespace WolfPack.Units.States
             WolfBalanceData balance = Context.Config.Balance;
             _phase = AttackPhase.Approaching;
             _phaseTimer = 0f;
+            _repathTimer = RepathInterval;
             _useLongAttackNext = false;
 
             if (Context.InteractionTarget == null || Context.InteractionTarget.IsDepleted)
@@ -42,10 +45,15 @@ namespace WolfPack.Units.States
                 return;
             }
 
+            float speed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
+            int moveAnimHash = Context.ShouldSprint
+                ? GameConstants.AnimatorStates.MoveRun
+                : GameConstants.AnimatorStates.MoveWalk;
+
             Context.MoveAgent.SetUpdateRotation(true);
-            Context.MoveAgent.SetSpeed(balance.SprintRunSpeed);
+            Context.MoveAgent.SetSpeed(speed);
             Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
-            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.MoveRun, balance.DefaultCrossFadeDuration);
+            Context.AnimatorView.CrossFade(moveAnimHash, balance.DefaultCrossFadeDuration);
         }
 
         public override void Exit()
@@ -70,15 +78,30 @@ namespace WolfPack.Units.States
                 Vector3 toSlot = Context.AssignedSlotPosition - Context.MoveAgent.Position;
                 toSlot.y = 0f;
 
-                if (toSlot.sqrMagnitude <= SlotArrivalThreshold * SlotArrivalThreshold
-                    || Context.MoveAgent.HasReachedDestination(SlotArrivalThreshold))
+                Vector3 toTarget = targetPos - Context.MoveAgent.Position;
+                toTarget.y = 0f;
+                float maxAttackDistance = Context.InteractionTarget.InteractionRadius + 0.65f;
+
+                bool reachedSlot = toSlot.sqrMagnitude <= SlotArrivalThreshold * SlotArrivalThreshold;
+                bool closeEnoughAndStopped = toTarget.sqrMagnitude <= maxAttackDistance * maxAttackDistance
+                                             && Context.MoveAgent.CurrentSpeed < 0.15f;
+
+                if (reachedSlot || closeEnoughAndStopped)
                 {
                     Context.MoveAgent.Stop();
                     Context.MoveAgent.SetUpdateRotation(false);
-                    Context.AnimatorView.SetClampHorizontalMotion(true);
+                    Context.AnimatorView.SetClampHorizontalMotion(true, 0.45f);
                     _phase = AttackPhase.WindUp;
                     _phaseTimer = balance.AttackStartDuration;
                     Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.AttackStart, balance.DefaultCrossFadeDuration, true);
+                    return;
+                }
+
+                _repathTimer -= deltaTime;
+                if (_repathTimer <= 0f)
+                {
+                    _repathTimer = RepathInterval;
+                    Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
                 }
 
                 return;
@@ -123,6 +146,7 @@ namespace WolfPack.Units.States
         private void TransitionToIdle()
         {
             Context.MoveAgent.SetUpdateRotation(true);
+            Context.AnimatorView.SetClampHorizontalMotion(false);
             Context.InteractionTarget = null;
             _idleState.SetAutoReturnToPatrol(true);
             StateMachine.ChangeState<WolfIdleState>();

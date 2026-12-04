@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 using WolfPack.Input;
 using WolfPack.Installers;
@@ -32,6 +33,8 @@ namespace WolfPack.Editor
         private const string AttackTargetPrefabPath = "Assets/_Project/Prefabs/WorldTargets/AttackTarget.prefab";
         private const string ResourcePointPrefabPath = "Assets/_Project/Prefabs/WorldTargets/ResourcePoint.prefab";
         private const string TestScenePath = "Assets/_Project/Scenes/WolfPackTestScene.unity";
+        private const string SourceTtfFontPath = "Assets/TextMesh Pro/Fonts/LiberationSans.ttf";
+        private const string CyrillicFontAssetPath = "Assets/_Project/Fonts/WolfPack_Cyrillic_SDF.asset";
 
         private static readonly string[] LoopingClipShortNames =
         {
@@ -101,7 +104,8 @@ namespace WolfPack.Editor
                 "Assets/_Project/Prefabs",
                 "Assets/_Project/Prefabs/Units",
                 "Assets/_Project/Prefabs/WorldTargets",
-                "Assets/_Project/Materials"
+                "Assets/_Project/Materials",
+                "Assets/_Project/Fonts"
             };
 
             for (int i = 0; i < folders.Length; i++)
@@ -204,7 +208,7 @@ namespace WolfPack.Editor
             try
             {
                 NavMeshAgent agent = root.AddComponent<NavMeshAgent>();
-                agent.radius = 0.55f;
+                agent.radius = 0.72f;
                 agent.height = 1.2f;
                 agent.speed = 4.5f;
                 agent.angularSpeed = 420f;
@@ -318,7 +322,7 @@ namespace WolfPack.Editor
 
                 AttackTargetView targetView = root.AddComponent<AttackTargetView>();
                 SetSerializedFloat(targetView, "_maxHealth", 120f);
-                SetSerializedFloat(targetView, "_interactionRadius", 2.2f);
+                SetSerializedFloat(targetView, "_interactionRadius", 2.4f);
                 SetSerializedReference(targetView, "_healthBarView", healthBar);
 
                 GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, AttackTargetPrefabPath);
@@ -357,7 +361,7 @@ namespace WolfPack.Editor
 
                 ResourcePointView resourceView = root.AddComponent<ResourcePointView>();
                 SetSerializedFloat(resourceView, "_maxHealth", 100f);
-                SetSerializedFloat(resourceView, "_interactionRadius", 2.1f);
+                SetSerializedFloat(resourceView, "_interactionRadius", 2.35f);
                 SetSerializedReference(resourceView, "_healthBarView", healthBar);
 
                 GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, ResourcePointPrefabPath);
@@ -473,7 +477,8 @@ namespace WolfPack.Editor
             eventSystemGo.AddComponent<InputSystemUIInputModule>();
 
             // 5. Strict MVP HUD Canvas
-            (ControlHudView hudView, SelectionBoxView selectionBoxView, ContextTooltipView tooltipView) = CreateHudCanvas();
+            TMP_FontAsset cyrillicFont = CreateOrLoadCyrillicFontAsset();
+            (ControlHudView hudView, SelectionBoxView selectionBoxView, ContextTooltipView tooltipView) = CreateHudCanvas(cyrillicFont);
 
             // 6. Zenject SceneContext + Modular Installers
             GameObject contextGo = new GameObject("SceneContext");
@@ -513,7 +518,50 @@ namespace WolfPack.Editor
             EditorSceneManager.SaveScene(scene, TestScenePath);
         }
 
-        private static (ControlHudView, SelectionBoxView, ContextTooltipView) CreateHudCanvas()
+        private static TMP_FontAsset CreateOrLoadCyrillicFontAsset()
+        {
+            TMP_FontAsset existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(CyrillicFontAssetPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>(SourceTtfFontPath);
+            if (sourceFont == null)
+            {
+                Debug.LogWarning($"[WolfProjectSetupTool] Source TTF not found at '{SourceTtfFontPath}'. Falling back to default TMP font.");
+                return TMP_Settings.defaultFontAsset;
+            }
+
+            TMP_FontAsset dynamicFont = TMP_FontAsset.CreateFontAsset(
+                sourceFont,
+                48,
+                5,
+                GlyphRenderMode.SDFAA,
+                1024,
+                1024,
+                AtlasPopulationMode.Dynamic);
+
+            dynamicFont.name = "WolfPack_Cyrillic_SDF";
+            AssetDatabase.CreateAsset(dynamicFont, CyrillicFontAssetPath);
+
+            if (dynamicFont.atlasTexture != null)
+            {
+                dynamicFont.atlasTexture.name = "WolfPack_Cyrillic_SDF Atlas";
+                AssetDatabase.AddObjectToAsset(dynamicFont.atlasTexture, dynamicFont);
+            }
+
+            if (dynamicFont.material != null)
+            {
+                dynamicFont.material.name = "WolfPack_Cyrillic_SDF Material";
+                AssetDatabase.AddObjectToAsset(dynamicFont.material, dynamicFont);
+            }
+
+            EditorUtility.SetDirty(dynamicFont);
+            return dynamicFont;
+        }
+
+        private static (ControlHudView, SelectionBoxView, ContextTooltipView) CreateHudCanvas(TMP_FontAsset uiFont)
         {
             GameObject canvasGo = new GameObject("HUD_Canvas");
             Canvas canvas = canvasGo.AddComponent<Canvas>();
@@ -528,7 +576,7 @@ namespace WolfPack.Editor
             SelectionBoxView selectionBoxView = CreateSelectionBox(canvasGo, canvas);
 
             // 2. Context Hover Tooltip
-            ContextTooltipView tooltipView = CreateContextTooltip(canvasGo);
+            ContextTooltipView tooltipView = CreateContextTooltip(canvasGo, uiFont);
 
             // 3. Clean Auto-Sized Control Panel (ContentSizeFitter prevents any overflow)
             GameObject panelGo = new GameObject("ControlPanel");
@@ -555,33 +603,33 @@ namespace WolfPack.Editor
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            TMP_Text poolStatsText = CreateLabel(panelGo.transform, "Волки (Пул): Активно 0 | В пуле 0", 18f, FontStyles.Bold, Color.white);
-            TMP_Text targetsStatsText = CreateLabel(panelGo.transform, "Объекты: Целей 0 | Еды 0", 16f, FontStyles.Normal, new Color(0.95f, 0.86f, 0.55f, 1f));
-            TMP_Text selectedText = CreateLabel(panelGo.transform, "Выделено: 0", 16f, FontStyles.Normal, new Color(0.55f, 0.96f, 0.65f, 1f));
-            TMP_Text modeText = CreateLabel(panelGo.transform, "Режим: Рой (Swarm)", 16f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f));
-            CreateLabel(panelGo.transform, "ЛКМ/Рамка: Выделить | ПКМ: Команда | WASD+Колесо: Камера", 13f, FontStyles.Normal, new Color(0.75f, 0.8f, 0.86f, 1f));
+            TMP_Text poolStatsText = CreateLabel(panelGo.transform, "Волки (Пул): Активно 0 | В пуле 0", 18f, FontStyles.Bold, Color.white, uiFont);
+            TMP_Text targetsStatsText = CreateLabel(panelGo.transform, "Объекты: Целей 0 | Еды 0", 16f, FontStyles.Normal, new Color(0.95f, 0.86f, 0.55f, 1f), uiFont);
+            TMP_Text selectedText = CreateLabel(panelGo.transform, "Выделено: 0", 16f, FontStyles.Normal, new Color(0.55f, 0.96f, 0.65f, 1f), uiFont);
+            TMP_Text modeText = CreateLabel(panelGo.transform, "Режим: Рой (Swarm)", 16f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), uiFont);
+            CreateLabel(panelGo.transform, "ЛКМ/Рамка: Выделить | ПКМ: Шаг / 2x ПКМ: Бег | WASD: Камера", 13f, FontStyles.Normal, new Color(0.75f, 0.8f, 0.86f, 1f), uiFont);
 
-            CreateSectionHeader(panelGo.transform, "ПУЛ ВОЛКОВ");
+            CreateSectionHeader(panelGo.transform, "ПУЛ ВОЛКОВ", uiFont);
             Transform wolfRow1 = CreateButtonRow(panelGo.transform);
-            Button spawnOneBtn = CreateButton(wolfRow1, "+1 Волк", new Color(0.18f, 0.45f, 0.34f, 1f));
-            Button spawnFiveBtn = CreateButton(wolfRow1, "+5 Волков", new Color(0.18f, 0.45f, 0.34f, 1f));
+            Button spawnOneBtn = CreateButton(wolfRow1, "+1 Волк", new Color(0.18f, 0.45f, 0.34f, 1f), uiFont);
+            Button spawnFiveBtn = CreateButton(wolfRow1, "+5 Волков", new Color(0.18f, 0.45f, 0.34f, 1f), uiFont);
 
             Transform wolfRow2 = CreateButtonRow(panelGo.transform);
-            Button despawnBtn = CreateButton(wolfRow2, "Убрать в пул", new Color(0.52f, 0.24f, 0.24f, 1f));
-            Button resetBtn = CreateButton(wolfRow2, "Сброс стаи", new Color(0.32f, 0.36f, 0.44f, 1f));
+            Button despawnBtn = CreateButton(wolfRow2, "Убрать в пул", new Color(0.52f, 0.24f, 0.24f, 1f), uiFont);
+            Button resetBtn = CreateButton(wolfRow2, "Сброс стаи", new Color(0.32f, 0.36f, 0.44f, 1f), uiFont);
 
-            CreateSectionHeader(panelGo.transform, "ОБЪЕКТЫ СЦЕНЫ (RANDOM SPAWN)");
+            CreateSectionHeader(panelGo.transform, "ОБЪЕКТЫ СЦЕНЫ (RANDOM SPAWN)", uiFont);
             Transform targetsRow = CreateButtonRow(panelGo.transform);
-            Button spawnAttackBtn = CreateButton(targetsRow, "+ Цель атаки", new Color(0.62f, 0.2f, 0.2f, 1f));
-            Button spawnResourceBtn = CreateButton(targetsRow, "+ Еда / Ресурс", new Color(0.62f, 0.48f, 0.14f, 1f));
+            Button spawnAttackBtn = CreateButton(targetsRow, "+ Цель атаки", new Color(0.62f, 0.2f, 0.2f, 1f), uiFont);
+            Button spawnResourceBtn = CreateButton(targetsRow, "+ Еда / Ресурс", new Color(0.62f, 0.48f, 0.14f, 1f), uiFont);
 
-            CreateSectionHeader(panelGo.transform, "КОМАНДЫ ГРУППЕ");
-            Button toggleModeBtn = CreateButton(panelGo.transform, "Переключить режим: Рой / Взвод", new Color(0.2f, 0.36f, 0.56f, 1f));
-            Button selectAllBtn = CreateButton(panelGo.transform, "Выделить всех (Space)", new Color(0.24f, 0.34f, 0.46f, 1f));
+            CreateSectionHeader(panelGo.transform, "КОМАНДЫ ГРУППЕ", uiFont);
+            Button toggleModeBtn = CreateButton(panelGo.transform, "Переключить режим: Рой / Взвод", new Color(0.2f, 0.36f, 0.56f, 1f), uiFont);
+            Button selectAllBtn = CreateButton(panelGo.transform, "Выделить всех (Space)", new Color(0.24f, 0.34f, 0.46f, 1f), uiFont);
 
             Transform cmdRow = CreateButtonRow(panelGo.transform);
-            Button patrolBtn = CreateButton(cmdRow, "Патруль (P)", new Color(0.24f, 0.34f, 0.46f, 1f));
-            Button stopBtn = CreateButton(cmdRow, "Стоп / Idle", new Color(0.24f, 0.34f, 0.46f, 1f));
+            Button patrolBtn = CreateButton(cmdRow, "Патруль (P)", new Color(0.24f, 0.34f, 0.46f, 1f), uiFont);
+            Button stopBtn = CreateButton(cmdRow, "Стоп / Idle", new Color(0.24f, 0.34f, 0.46f, 1f), uiFont);
 
             ControlHudView hudView = canvasGo.AddComponent<ControlHudView>();
             SetSerializedReference(hudView, "_poolStatsText", poolStatsText);
@@ -649,7 +697,7 @@ namespace WolfPack.Editor
             img.raycastTarget = false;
         }
 
-        private static ContextTooltipView CreateContextTooltip(GameObject canvasGo)
+        private static ContextTooltipView CreateContextTooltip(GameObject canvasGo, TMP_FontAsset uiFont)
         {
             GameObject tipGo = new GameObject("ContextTooltip");
             tipGo.transform.SetParent(canvasGo.transform, false);
@@ -674,6 +722,7 @@ namespace WolfPack.Editor
             GameObject txtGo = new GameObject("Label");
             txtGo.transform.SetParent(tipGo.transform, false);
             TextMeshProUGUI tmp = txtGo.AddComponent<TextMeshProUGUI>();
+            if (uiFont != null) tmp.font = uiFont;
             tmp.fontSize = 15f;
             tmp.fontStyle = FontStyles.Bold;
             tmp.color = Color.white;
@@ -685,9 +734,9 @@ namespace WolfPack.Editor
             return view;
         }
 
-        private static void CreateSectionHeader(Transform parent, string title)
+        private static void CreateSectionHeader(Transform parent, string title, TMP_FontAsset uiFont)
         {
-            CreateLabel(parent, title, 12f, FontStyles.Bold, new Color(0.62f, 0.72f, 0.82f, 1f));
+            CreateLabel(parent, title, 12f, FontStyles.Bold, new Color(0.62f, 0.72f, 0.82f, 1f), uiFont);
         }
 
         private static Transform CreateButtonRow(Transform parent)
@@ -706,11 +755,12 @@ namespace WolfPack.Editor
             return row.transform;
         }
 
-        private static TMP_Text CreateLabel(Transform parent, string text, float fontSize, FontStyles style, Color color)
+        private static TMP_Text CreateLabel(Transform parent, string text, float fontSize, FontStyles style, Color color, TMP_FontAsset uiFont)
         {
             GameObject go = new GameObject("Label");
             go.transform.SetParent(parent, false);
             TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
+            if (uiFont != null) tmp.font = uiFont;
             tmp.text = text;
             tmp.fontSize = fontSize;
             tmp.fontStyle = style;
@@ -722,7 +772,7 @@ namespace WolfPack.Editor
             return tmp;
         }
 
-        private static Button CreateButton(Transform parent, string caption, Color backgroundColor)
+        private static Button CreateButton(Transform parent, string caption, Color backgroundColor, TMP_FontAsset uiFont)
         {
             GameObject go = new GameObject($"Btn_{caption}");
             go.transform.SetParent(parent, false);
@@ -743,6 +793,7 @@ namespace WolfPack.Editor
             rect.offsetMax = new Vector2(-6f, -2f);
 
             TextMeshProUGUI tmp = txtGo.AddComponent<TextMeshProUGUI>();
+            if (uiFont != null) tmp.font = uiFont;
             tmp.text = caption;
             tmp.fontSize = 15f;
             tmp.fontStyle = FontStyles.Bold;

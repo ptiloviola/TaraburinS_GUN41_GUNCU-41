@@ -48,7 +48,7 @@ NavMeshAgent:
   m_GameObject: {fileID: 2947106598329525475}
   m_Enabled: 1
   m_AgentTypeID: 0
-  m_Radius: 0.55
+  m_Radius: 0.72
   m_Speed: 4.5
   m_Acceleration: 16
   avoidancePriority: 50

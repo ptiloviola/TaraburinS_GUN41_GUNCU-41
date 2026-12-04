@@ -6,7 +6,7 @@ namespace WolfPack.Units
 {
     public sealed class WolfAnimatorView : MonoBehaviour
     {
-        private const float MaxAttackLungeDistance = 0.45f;
+        private const float DefaultMaxLungeDistance = 0.45f;
 
         [SerializeField] private Animator _animator;
 
@@ -15,7 +15,7 @@ namespace WolfPack.Units
         private Transform _trackedBodyBone;
         private int _currentStateHash;
         private bool _hasCurrentState;
-        private bool _clampHorizontalMotion;
+        private float _maxHorizontalOffset = DefaultMaxLungeDistance;
 
         private void Awake()
         {
@@ -46,7 +46,7 @@ namespace WolfPack.Units
 
             _modelTransform.localPosition = Vector3.zero;
 
-            if (!_clampHorizontalMotion || _trackedBodyBone == null)
+            if (_trackedBodyBone == null)
             {
                 return;
             }
@@ -55,22 +55,27 @@ namespace WolfPack.Units
             horizontalOffset.y = 0f;
 
             float sqrMag = horizontalOffset.sqrMagnitude;
-            float maxSqr = MaxAttackLungeDistance * MaxAttackLungeDistance;
+            float maxSqr = _maxHorizontalOffset * _maxHorizontalOffset;
             if (sqrMag > maxSqr)
             {
-                float mag = Mathf.Sqrt(sqrMag);
-                Vector3 excess = horizontalOffset * ((mag - MaxAttackLungeDistance) / mag);
-                _modelTransform.position -= excess;
+                if (_maxHorizontalOffset <= 0.001f)
+                {
+                    _modelTransform.position -= horizontalOffset;
+                }
+                else
+                {
+                    float mag = Mathf.Sqrt(sqrMag);
+                    Vector3 excess = horizontalOffset * ((mag - _maxHorizontalOffset) / mag);
+                    _modelTransform.position -= excess;
+                }
             }
         }
 
-        public void SetClampHorizontalMotion(bool enabled)
+        public void SetClampHorizontalMotion(bool enabled, float maxHorizontalOffset = DefaultMaxLungeDistance)
         {
-            _clampHorizontalMotion = enabled;
-            if (!enabled && _modelTransform != null)
-            {
-                _modelTransform.localPosition = Vector3.zero;
-            }
+            _maxHorizontalOffset = enabled
+                ? Mathf.Max(0f, maxHorizontalOffset)
+                : DefaultMaxLungeDistance;
         }
 
         public void CrossFade(int stateHash, float fadeDuration, bool forceRestart = false)
@@ -89,7 +94,7 @@ namespace WolfPack.Units
         {
             _hasCurrentState = false;
             _currentStateHash = 0;
-            _clampHorizontalMotion = false;
+            _maxHorizontalOffset = DefaultMaxLungeDistance;
 
             if (_modelTransform != null)
             {

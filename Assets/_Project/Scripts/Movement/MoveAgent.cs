@@ -128,6 +128,23 @@ namespace WolfPack.Movement
             }
         }
 
+        public void SetAvoidancePriority(int priority)
+        {
+            if (_navMeshAgent != null)
+            {
+                _navMeshAgent.avoidancePriority = Mathf.Clamp(priority, 0, 99);
+            }
+        }
+
+        public void ApplySeparationOffset(Vector3 worldOffset)
+        {
+            if (_navMeshAgent != null && _navMeshAgent.enabled && _navMeshAgent.isOnNavMesh)
+            {
+                worldOffset.y = 0f;
+                _navMeshAgent.Move(worldOffset);
+            }
+        }
+
         public void Stop()
         {
             _hasActiveDestination = false;

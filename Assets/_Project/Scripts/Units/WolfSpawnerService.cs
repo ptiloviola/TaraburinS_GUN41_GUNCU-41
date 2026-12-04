@@ -10,14 +10,19 @@ namespace WolfPack.Units
 {
     public sealed class WolfSpawnerService : IInitializable, ITickable
     {
+        private const float MinWolfSeparationDistance = 1.55f;
+        private const float CrowdSeparationStrength = 5.5f;
+
         private readonly ComponentPool<WolfUnitFacade> _wolfPool;
         private readonly ComponentPool<OrderMarkerView> _markerPool;
         private readonly List<WolfUnitFacade> _activeWolves = new List<WolfUnitFacade>();
+        private readonly List<MoveAgent> _activeMoveAgentsBuffer = new List<MoveAgent>();
         private readonly Vector3 _spawnCenter;
         private readonly float _spawnSpreadRadius;
         private readonly int _initialPackSize;
         private readonly int _prewarmCount;
         private readonly System.Random _rng = new System.Random(42);
+        private int _nextPriorityOffset;
 
         public event Action<int, int> OnPoolStatsChanged;
         public event Action<WolfUnitFacade> OnWolfDespawned;
@@ -52,10 +57,20 @@ namespace WolfPack.Units
         public void Tick()
         {
             float dt = Time.deltaTime;
+            _activeMoveAgentsBuffer.Clear();
+
             for (int i = 0; i < _activeWolves.Count; i++)
             {
-                _activeWolves[i].Tick(dt);
+                WolfUnitFacade wolf = _activeWolves[i];
+                wolf.Tick(dt);
+                _activeMoveAgentsBuffer.Add(wolf.GroupAgent.MoveAgent);
             }
+
+            Algorithms.ApplyCrowdSeparation(
+                _activeMoveAgentsBuffer,
+                MinWolfSeparationDistance,
+                CrowdSeparationStrength,
+                dt);
         }
 
         public void SpawnWolves(int count)
@@ -65,6 +80,7 @@ namespace WolfPack.Units
                 Vector3 pos = GetRandomSpawnPosition();
                 Quaternion rot = Quaternion.Euler(0f, (float)(_rng.NextDouble() * 360.0), 0f);
                 WolfUnitFacade wolf = _wolfPool.Spawn(pos, rot);
+                wolf.GroupAgent.MoveAgent.SetAvoidancePriority(30 + (_nextPriorityOffset++ % 40));
                 _activeWolves.Add(wolf);
             }
 

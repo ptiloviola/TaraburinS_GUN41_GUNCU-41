@@ -147,7 +147,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _maxHealth: 120
-  _interactionRadius: 2.2
+  _interactionRadius: 2.4
   _healthBarView: {fileID: 2924683232310730287}
 --- !u!1 &5250867948849160426
 GameObject:
