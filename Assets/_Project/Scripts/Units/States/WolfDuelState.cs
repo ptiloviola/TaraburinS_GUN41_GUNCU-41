@@ -88,6 +88,10 @@ namespace WolfPack.Units.States
                     ? GameConstants.AnimatorStates.AttackShort
                     : GameConstants.AnimatorStates.AttackLong;
                 Context.AnimatorView.CrossFade(clashHash, balance.DefaultCrossFadeDuration, true);
+
+                Vector3 clashMid = (Context.MoveAgent.Position + opponentPos) * 0.5f + Vector3.up * 0.72f;
+                Vector3 clashSpray = Vector3.Cross(Vector3.up, (opponentPos - Context.MoveAgent.Position).normalized) * (Context.IsDuelWinner ? 1f : -1f) + Vector3.up * 0.85f;
+                Context.Actions.SpawnBloodBurst(clashMid, clashSpray, 0.95f);
                 return;
             }
 
@@ -95,6 +99,10 @@ namespace WolfPack.Units.States
             {
                 _phase = DuelPhase.Resolve;
                 _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.24f, 0.38f);
+
+                Vector3 hitPoint = Vector3.Lerp(Context.MoveAgent.Position, opponentPos, 0.35f) + Vector3.up * 0.68f;
+                Vector3 hitSpray = (Context.MoveAgent.Position - opponentPos).normalized + Vector3.up * 0.8f;
+                Context.Actions.SpawnBloodBurst(hitPoint, hitSpray, Context.IsDuelWinner ? 0.9f : 1.45f);
 
                 float opponentPower = Context.DuelOpponent != null ? Context.DuelOpponent.CombatPowerMultiplier : 1f;
 

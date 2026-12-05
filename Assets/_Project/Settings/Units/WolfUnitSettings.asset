@@ -40,7 +40,7 @@ MonoBehaviour:
     RandomIdleVariantChance: 0.35
     AttackStartDuration: 0.45
     AttackCycleDuration: 1.1
-    AttackDamagePerHit: 12
+    AttackDamagePerHit: 21.692842
     EatStartDuration: 0.5
     EatAmountPerSecond: 7.5
     RingSlotSpacing: 1.85
@@ -53,28 +53,28 @@ MonoBehaviour:
     DominancePerKillBonus: 12
     DominancePerEatSecond: 2.4
     DominancePerLastBiteBonus: 6
-    DominancePerDuelWin: 14
+    DominancePerDuelWin: 40
     DominancePerDuelKillBonus: 28
     DominancePerDuelLoss: 9
-    DominanceDecayPerSecond: 1.2598462
+    DominanceDecayPerSecond: 0.2549136
     HungryDecaySatietyThreshold: 35
     HungryDominanceDecayMultiplier: 2.6
     RankSpeedBonusMax: 0.42
     RankDamageBonusMax: 1.1
     SatietyDamageBonusMax: 0.29540676
     DuelPowerInfluence: 1
-    MaxHealth: 200.47267
-    DuelLoserDamage: 55.884594
+    MaxHealth: 25
+    DuelLoserDamage: 73.832016
     DuelWinnerDamage: 10
-    HealthRegenWhenSatiatedPerSec: 3.5
+    HealthRegenWhenSatiatedPerSec: 5.9479737
     DeathAnimationDuration: 2
     KeepCorpsesAsObstaclesByDefault: 1
-    HungerAggressionMultiplier: 6
+    HungerAggressionMultiplier: 5.026758
     SatiatedIdleRestChance: 0.45
     SatiatedRestLieDownChance: 1
     SatietyPerEatSecond: 22
     SatietyPerAttackHit: 6
-    HungerDecayPerSecond: 1.35
+    HungerDecayPerSecond: 1.784038
     SatietyFullThreshold: 92
     DesperateHungerThreshold: 20
     RestDurationMin: 6
@@ -97,4 +97,5 @@ MonoBehaviour:
     MaxAttackLungeDistance: 0.45
     AppearDuration: 0.7
     VictoryHowlChance: 0.45
-    VictoryHowlDuration: 1.85
+    VictoryHowlDuration: 3.6865387
+    TrappedHowlDelaySeconds: 2

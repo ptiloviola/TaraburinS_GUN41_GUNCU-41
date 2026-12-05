@@ -17,6 +17,7 @@ using WolfPack.Installers;
 using WolfPack.Movement;
 using WolfPack.UI.Views;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 using WolfPack.Units.WorldTargets;
 using Zenject;
 
@@ -32,6 +33,7 @@ namespace WolfPack.Editor
         private const string WolfSettingsPath = "Assets/_Project/Settings/Units/WolfUnitSettings.asset";
         private const string WorldTargetsSettingsPath = "Assets/_Project/Settings/World/WorldTargetsSettings.asset";
         private const string PackSpawnSettingsPath = "Assets/_Project/Settings/Spawning/PackSpawnSettings.asset";
+        private const string PackVfxSettingsPath = "Assets/_Project/Settings/Vfx/PackVfxSettings.asset";
         private const string CameraSettingsPath = "Assets/_Project/Settings/Camera/RtsCameraSettings.asset";
         private const string InputSettingsPath = "Assets/_Project/Settings/Input/InputSettings.asset";
         private const string WolfPrefabPath = "Assets/_Project/Prefabs/Units/WolfUnit.prefab";
@@ -39,6 +41,8 @@ namespace WolfPack.Editor
         private const string FormationSlotPrefabPath = "Assets/_Project/Prefabs/WorldTargets/FormationSlotMarker.prefab";
         private const string AttackTargetPrefabPath = "Assets/_Project/Prefabs/WorldTargets/AttackTarget.prefab";
         private const string ResourcePointPrefabPath = "Assets/_Project/Prefabs/WorldTargets/ResourcePoint.prefab";
+        private const string ChunkBurstVfxPrefabPath = "Assets/_Project/Prefabs/Vfx/ChunkBurstVfx.prefab";
+        private const string GroundDecalPrefabPath = "Assets/_Project/Prefabs/Vfx/GroundDecal.prefab";
         private const string TestScenePath = "Assets/_Project/Scenes/WolfPackTestScene.unity";
         private const string SourceTtfFontPath = "Assets/TextMesh Pro/Fonts/LiberationSans.ttf";
         private const string CyrillicFontAssetPath = "Assets/_Project/Fonts/WolfPack_Cyrillic_SDF.asset";
@@ -103,6 +107,7 @@ namespace WolfPack.Editor
             WolfUnitConfig wolfSettings = CreateOrLoadAsset<WolfUnitConfig>(WolfSettingsPath);
             WorldTargetsSettings worldTargetsSettings = CreateOrLoadAsset<WorldTargetsSettings>(WorldTargetsSettingsPath);
             PackSpawnSettings packSpawnSettings = CreateOrLoadAsset<PackSpawnSettings>(PackSpawnSettingsPath);
+            PackVfxSettings packVfxSettings = CreateOrLoadAsset<PackVfxSettings>(PackVfxSettingsPath);
             RtsCameraSettings cameraSettings = CreateOrLoadAsset<RtsCameraSettings>(CameraSettingsPath);
             InputSettings inputSettings = CreateOrLoadAsset<InputSettings>(InputSettingsPath);
 
@@ -115,6 +120,8 @@ namespace WolfPack.Editor
             GameObject formationSlotPrefab = CreateOrUpdateFormationSlotPrefab();
             AttackTargetView attackTargetPrefab = CreateOrUpdateAttackTargetPrefab();
             ResourcePointView resourcePointPrefab = CreateOrUpdateResourcePointPrefab();
+            ChunkBurstVfxView chunkBurstVfxPrefab = CreateOrUpdateChunkBurstVfxPrefab();
+            GroundDecalView groundDecalPrefab = CreateOrUpdateGroundDecalPrefab();
 
             BuildTestScene(
                 groupSettings,
@@ -123,13 +130,16 @@ namespace WolfPack.Editor
                 wolfSettings,
                 worldTargetsSettings,
                 packSpawnSettings,
+                packVfxSettings,
                 cameraSettings,
                 inputSettings,
                 wolfPrefab,
                 orderMarkerPrefab,
                 formationSlotPrefab,
                 attackTargetPrefab,
-                resourcePointPrefab);
+                resourcePointPrefab,
+                chunkBurstVfxPrefab,
+                groundDecalPrefab);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -146,11 +156,13 @@ namespace WolfPack.Editor
                 "Assets/_Project/Settings/Units",
                 "Assets/_Project/Settings/World",
                 "Assets/_Project/Settings/Spawning",
+                "Assets/_Project/Settings/Vfx",
                 "Assets/_Project/Settings/Camera",
                 "Assets/_Project/Settings/Input",
                 "Assets/_Project/Prefabs",
                 "Assets/_Project/Prefabs/Units",
                 "Assets/_Project/Prefabs/WorldTargets",
+                "Assets/_Project/Prefabs/Vfx",
                 "Assets/_Project/Materials",
                 "Assets/_Project/Fonts"
             };
@@ -280,7 +292,7 @@ namespace WolfPack.Editor
                 throw new InvalidOperationException($"Wolf FBX prefab not found at '{WolfFbxPath}'.");
             }
 
-            Material selectionMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_SelectionRing.mat", new Color(0.15f, 0.95f, 0.35f, 1f));
+            Material selectionMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_SelectionRing.mat", new Color(0.08f, 0.72f, 0.34f, 1f), 0.2f);
 
             GameObject root = new GameObject("WolfUnit");
             try
@@ -302,9 +314,10 @@ namespace WolfPack.Editor
                 NavMeshObstacle corpseObstacle = root.AddComponent<NavMeshObstacle>();
                 corpseObstacle.shape = NavMeshObstacleShape.Capsule;
                 corpseObstacle.center = new Vector3(0f, 0.55f, 0f);
-                corpseObstacle.radius = 0.72f;
+                corpseObstacle.radius = 0.82f;
                 corpseObstacle.height = 1.1f;
                 corpseObstacle.carving = true;
+                corpseObstacle.carveOnlyStationary = false;
                 corpseObstacle.enabled = false;
 
                 MoveAgent moveAgent = root.AddComponent<MoveAgent>();
@@ -385,7 +398,7 @@ namespace WolfPack.Editor
 
         private static OrderMarkerView CreateOrUpdateOrderMarkerPrefab()
         {
-            Material markerMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_OrderMarker.mat", new Color(0.2f, 0.85f, 1f, 1f));
+            Material markerMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_OrderMarker.mat", new Color(0.10f, 0.56f, 0.92f, 1f), 0.3f);
             GameObject root = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             root.name = "OrderMarker";
             try
@@ -406,7 +419,7 @@ namespace WolfPack.Editor
 
         private static GameObject CreateOrUpdateFormationSlotPrefab()
         {
-            Material slotMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_FormationSlot.mat", new Color(0.3f, 0.95f, 0.9f, 1f));
+            Material slotMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_FormationSlot.mat", new Color(0.12f, 0.58f, 0.90f, 1f), 0.3f);
             GameObject root = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             root.name = "FormationSlotMarker";
             try
@@ -463,7 +476,7 @@ namespace WolfPack.Editor
 
         private static ResourcePointView CreateOrUpdateResourcePointPrefab()
         {
-            Material resourceMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_ResourcePoint.mat", new Color(0.92f, 0.75f, 0.2f, 1f));
+            Material resourceMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_ResourcePoint.mat", new Color(0.90f, 0.62f, 0.14f, 1f), 0.25f);
             Material barBgMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarBg.mat", new Color(0.12f, 0.12f, 0.14f, 1f));
             Material barFillMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarYellow.mat", new Color(0.98f, 0.82f, 0.18f, 1f));
 
@@ -533,24 +546,44 @@ namespace WolfPack.Editor
             WolfUnitConfig wolfSettings,
             WorldTargetsSettings worldTargetsSettings,
             PackSpawnSettings packSpawnSettings,
+            PackVfxSettings packVfxSettings,
             RtsCameraSettings cameraSettings,
             InputSettings inputSettings,
             WolfUnitFacade wolfPrefab,
             OrderMarkerView orderMarkerPrefab,
             GameObject formationSlotPrefab,
             AttackTargetView attackTargetPrefab,
-            ResourcePointView resourcePointPrefab)
+            ResourcePointView resourcePointPrefab,
+            ChunkBurstVfxView chunkBurstVfxPrefab,
+            GroundDecalView groundDecalPrefab)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-            Material groundMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_Ground.mat", new Color(0.32f, 0.48f, 0.28f, 1f));
-            Material hillMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_Hill.mat", new Color(0.38f, 0.52f, 0.30f, 1f));
-            Material obstacleMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_StaticObstacle.mat", new Color(0.45f, 0.45f, 0.48f, 1f));
-            Material dynamicObsMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_DynamicObstacle.mat", new Color(0.85f, 0.42f, 0.15f, 1f));
-            Material turnstileHubMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileHub.mat", new Color(0.22f, 0.26f, 0.32f, 1f));
-            Material turnstileBladeMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileBlade.mat", new Color(0.16f, 0.72f, 0.85f, 1f));
+            // Stylized December Winter / Snow & Ice Palette (world-space procedural Voronoi + fBM snow shader)
+            Material groundMat = CreateOrUpdateSnowMaterial(
+                "Assets/_Project/Materials/Mat_Ground.mat",
+                snowColor: new Color(0.87f, 0.91f, 0.96f, 1f),
+                driftTint: new Color(0.95f, 0.98f, 1.0f, 1f),
+                shadowTint: new Color(0.75f, 0.83f, 0.92f, 1f),
+                iceColor: new Color(0.64f, 0.80f, 0.92f, 1f),
+                iceCoverage: 0.22f,
+                bumpStrength: 0.26f);
+            Material hillMat = CreateOrUpdateSnowMaterial(
+                "Assets/_Project/Materials/Mat_Hill.mat",
+                snowColor: new Color(0.90f, 0.94f, 0.98f, 1f),
+                driftTint: new Color(0.97f, 0.99f, 1.0f, 1f),
+                shadowTint: new Color(0.79f, 0.86f, 0.94f, 1f),
+                iceColor: new Color(0.68f, 0.83f, 0.94f, 1f),
+                iceCoverage: 0.12f,
+                bumpStrength: 0.22f);
+            Material obstacleMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_StaticObstacle.mat", new Color(0.46f, 0.53f, 0.62f, 1f), 0.24f, 0.05f);
+            Material dynamicObsMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_DynamicObstacle.mat", new Color(0.76f, 0.33f, 0.21f, 1f), 0.28f, 0.08f);
+            Material turnstileHubMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileHub.mat", new Color(0.20f, 0.25f, 0.33f, 1f), 0.48f, 0.55f);
+            Material turnstileBladeMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileBlade.mat", new Color(0.24f, 0.68f, 0.88f, 1f), 0.68f, 0.10f);
 
-            // 1. Environment + Relief + NavMeshSurface
+            ConfigureWinterLightingAndAtmosphere();
+
+            // 1. Environment + Snow Relief + NavMeshSurface
             GameObject envRoot = new GameObject("Environment");
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground";
@@ -576,6 +609,14 @@ namespace WolfPack.Editor
                 turnstileHubMat,
                 turnstileBladeMat);
 
+            CreateSouthWestMaze(
+                envRoot.transform,
+                "Maze_SouthWest",
+                new Vector3(-22f, 0f, -22f));
+
+            CreateWinterPineRim(envRoot.transform);
+            CreateWinterSnowfall(envRoot.transform);
+
             NavMeshSurface navSurface = envRoot.AddComponent<NavMeshSurface>();
             navSurface.collectObjects = CollectObjects.Children;
             navSurface.BuildNavMesh();
@@ -591,6 +632,8 @@ namespace WolfPack.Editor
 
             mainCam.transform.position = new Vector3(0f, 21f, -21f);
             mainCam.transform.rotation = Quaternion.Euler(48f, 0f, 0f);
+            mainCam.clearFlags = CameraClearFlags.SolidColor;
+            mainCam.backgroundColor = new Color(0.70f, 0.78f, 0.88f, 1f);
             if (mainCam.GetComponent<RtsCameraController>() == null)
             {
                 mainCam.gameObject.AddComponent<RtsCameraController>();
@@ -610,6 +653,9 @@ namespace WolfPack.Editor
 
             GameObject targetsPoolContainer = new GameObject("WorldTargetsPoolContainer");
             targetsPoolContainer.transform.SetParent(systemsRoot.transform, false);
+
+            GameObject vfxPoolContainer = new GameObject("VfxPoolContainer");
+            vfxPoolContainer.transform.SetParent(systemsRoot.transform, false);
 
             GameObject spawnCenter = new GameObject("PackSpawnCenter");
             spawnCenter.transform.SetParent(systemsRoot.transform, false);
@@ -646,6 +692,7 @@ namespace WolfPack.Editor
             SetSerializedReference(unitsInstaller, "_wolfUnitConfig", wolfSettings);
             SetSerializedReference(unitsInstaller, "_packSpawnSettings", packSpawnSettings);
             SetSerializedReference(unitsInstaller, "_worldTargetsSettings", worldTargetsSettings);
+            SetSerializedReference(unitsInstaller, "_packVfxSettings", packVfxSettings);
             SetSerializedReference(unitsInstaller, "_wolfPrefab", wolfPrefab);
             SetSerializedReference(unitsInstaller, "_wolfPoolContainer", wolfPoolContainer.transform);
             SetSerializedReference(unitsInstaller, "_orderMarkerPrefab", orderMarkerPrefab);
@@ -653,6 +700,9 @@ namespace WolfPack.Editor
             SetSerializedReference(unitsInstaller, "_attackTargetPrefab", attackTargetPrefab);
             SetSerializedReference(unitsInstaller, "_resourcePointPrefab", resourcePointPrefab);
             SetSerializedReference(unitsInstaller, "_targetsPoolContainer", targetsPoolContainer.transform);
+            SetSerializedReference(unitsInstaller, "_chunkBurstVfxPrefab", chunkBurstVfxPrefab);
+            SetSerializedReference(unitsInstaller, "_groundDecalPrefab", groundDecalPrefab);
+            SetSerializedReference(unitsInstaller, "_vfxPoolContainer", vfxPoolContainer.transform);
             SetSerializedReference(unitsInstaller, "_spawnCenterTransform", spawnCenter.transform);
 
             HudInstaller hudInstaller = contextGo.AddComponent<HudInstaller>();
@@ -1052,8 +1102,8 @@ namespace WolfPack.Editor
             CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_East", gateCenter + new Vector3(11.0f, 1.5f, 10.0f), new Vector3(1.2f, 3f, 21.4f), wallMat);
             CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_North", gateCenter + new Vector3(0f, 1.5f, 20.0f), new Vector3(23.2f, 3f, 1.2f), wallMat);
 
-            // Visual floor accent + target pad inside the enclosed courtyard (ignored by NavMesh bake & no colliders)
-            Material courtyardFloorMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileCourtyard.mat", new Color(0.28f, 0.42f, 0.36f, 1f));
+            // Frozen ice-rink floor + target pad inside the enclosed courtyard (ignored by NavMesh bake & no colliders)
+            Material courtyardFloorMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileCourtyard.mat", new Color(0.64f, 0.82f, 0.93f, 1f), 0.74f, 0.08f);
             GameObject floorAccent = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floorAccent.name = "Courtyard_FloorAccent";
             floorAccent.transform.SetParent(arenaRoot.transform, false);
@@ -1109,6 +1159,385 @@ namespace WolfPack.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        private static void CreateSouthWestMaze(Transform parent, string objName, Vector3 mazeCenter)
+        {
+            Material mazeWallMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_MazeWall.mat", new Color(0.55f, 0.62f, 0.71f, 1f), 0.22f, 0.04f);
+            Material mazeFloorMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_MazeFloor.mat", new Color(0.73f, 0.81f, 0.89f, 1f), 0.48f, 0.04f);
+            Material mazeGoalMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_MazeGoalPad.mat", new Color(0.54f, 0.40f, 0.86f, 1f), 0.55f, 0.12f);
+
+            GameObject mazeRoot = new GameObject(objName);
+            mazeRoot.transform.SetParent(parent, false);
+            mazeRoot.transform.position = mazeCenter;
+
+            // Subtle floor pad showing the 20x20m maze footprint
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name = "Maze_Floor";
+            floor.transform.SetParent(mazeRoot.transform, false);
+            floor.transform.localPosition = new Vector3(0f, 0.015f, 0f);
+            floor.transform.localScale = new Vector3(20f, 0.02f, 20f);
+            UnityEngine.Object.DestroyImmediate(floor.GetComponent<Collider>());
+            floor.GetComponent<Renderer>().sharedMaterial = mazeFloorMat;
+            NavMeshModifier floorIgnore = floor.AddComponent<NavMeshModifier>();
+            floorIgnore.ignoreFromBuild = true;
+
+            // Glowing goal pad deep in the innermost South-West chamber (-7, -7 local => -29, -29 world)
+            GameObject goalPad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            goalPad.name = "Maze_GoalPad";
+            goalPad.transform.SetParent(mazeRoot.transform, false);
+            goalPad.transform.localPosition = new Vector3(-7.0f, 0.03f, -7.0f);
+            goalPad.transform.localScale = new Vector3(3.2f, 0.02f, 3.2f);
+            UnityEngine.Object.DestroyImmediate(goalPad.GetComponent<Collider>());
+            goalPad.GetComponent<Renderer>().sharedMaterial = mazeGoalMat;
+            NavMeshModifier padIgnore = goalPad.AddComponent<NavMeshModifier>();
+            padIgnore.ignoreFromBuild = true;
+
+            // Outer perimeter (only open at East-North entrance: local x=+10, z in [+4.9, +9.5], ~4.6m clear)
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_South", mazeCenter + new Vector3(0f, 1.3f, -10.0f), new Vector3(21.0f, 2.6f, 1.0f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_West", mazeCenter + new Vector3(-10.0f, 1.3f, 0f), new Vector3(1.0f, 2.6f, 21.0f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_North", mazeCenter + new Vector3(0f, 1.3f, 10.0f), new Vector3(21.0f, 2.6f, 1.0f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_East", mazeCenter + new Vector3(10.0f, 1.3f, -2.8f), new Vector3(1.0f, 2.6f, 15.4f), mazeWallMat);
+
+            // Winding multi-turn baffles with ~4.0-5.0m corridors (S-curve + double-switchback into inner chamber)
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_1", mazeCenter + new Vector3(2.5f, 1.3f, 4.4f), new Vector3(15.0f, 2.6f, 1.0f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_2", mazeCenter + new Vector3(-2.5f, 1.3f, -0.8f), new Vector3(15.0f, 2.6f, 1.0f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_3", mazeCenter + new Vector3(1.5f, 1.3f, -3.1f), new Vector3(1.0f, 2.6f, 5.2f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_4", mazeCenter + new Vector3(-4.2f, 1.3f, -7.4f), new Vector3(1.0f, 2.6f, 5.6f), mazeWallMat);
+        }
+
+        private static ChunkBurstVfxView CreateOrUpdateChunkBurstVfxPrefab()
+        {
+            Material vfxMat = CreateOrLoadParticleMaterial("Assets/_Project/Materials/Mat_ChunkVfx.mat");
+            Mesh cubeMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+
+            GameObject root = new GameObject("ChunkBurstVfx");
+            try
+            {
+                ParticleSystem chunksPs = CreateChunkParticleLayer(
+                    root.transform,
+                    "FlakeChunks",
+                    vfxMat,
+                    cubeMesh,
+                    minLifetime: 5.5f,
+                    maxLifetime: 9.0f,
+                    minSpeed: 2.2f,
+                    maxSpeed: 5.6f,
+                    gravity: 1.85f,
+                    coneAngle: 52f,
+                    minSizeX: 0.11f,
+                    maxSizeX: 0.24f,
+                    minSizeY: 0.03f,
+                    maxSizeY: 0.08f,
+                    minSizeZ: 0.10f,
+                    maxSizeZ: 0.22f);
+
+                ParticleSystem dropletsPs = CreateChunkParticleLayer(
+                    root.transform,
+                    "Droplets",
+                    vfxMat,
+                    cubeMesh,
+                    minLifetime: 3.5f,
+                    maxLifetime: 6.2f,
+                    minSpeed: 3.0f,
+                    maxSpeed: 6.8f,
+                    gravity: 2.2f,
+                    coneAngle: 62f,
+                    minSizeX: 0.05f,
+                    maxSizeX: 0.11f,
+                    minSizeY: 0.05f,
+                    maxSizeY: 0.11f,
+                    minSizeZ: 0.05f,
+                    maxSizeZ: 0.11f);
+
+                ChunkBurstVfxView view = root.AddComponent<ChunkBurstVfxView>();
+                SetSerializedReference(view, "_chunksSystem", chunksPs);
+                SetSerializedReference(view, "_dropletsSystem", dropletsPs);
+
+                GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, ChunkBurstVfxPrefabPath);
+                return savedPrefab.GetComponent<ChunkBurstVfxView>();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static ParticleSystem CreateChunkParticleLayer(
+            Transform parent,
+            string layerName,
+            Material mat,
+            Mesh mesh,
+            float minLifetime,
+            float maxLifetime,
+            float minSpeed,
+            float maxSpeed,
+            float gravity,
+            float coneAngle,
+            float minSizeX,
+            float maxSizeX,
+            float minSizeY,
+            float maxSizeY,
+            float minSizeZ,
+            float maxSizeZ)
+        {
+            GameObject go = new GameObject(layerName);
+            go.transform.SetParent(parent, false);
+
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = 1.0f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(minLifetime, maxLifetime);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(minSpeed, maxSpeed);
+            main.gravityModifier = gravity;
+            main.startSize3D = true;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(minSizeX, maxSizeX);
+            main.startSizeY = new ParticleSystem.MinMaxCurve(minSizeY, maxSizeY);
+            main.startSizeZ = new ParticleSystem.MinMaxCurve(minSizeZ, maxSizeZ);
+            main.startRotation3D = true;
+            main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.maxParticles = 64;
+
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.enabled = false;
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = coneAngle;
+            shape.radius = 0.22f;
+
+            ParticleSystem.RotationOverLifetimeModule rotOverLife = ps.rotationOverLifetime;
+            rotOverLife.enabled = true;
+            rotOverLife.separateAxes = true;
+            rotOverLife.x = new ParticleSystem.MinMaxCurve(-7.5f, 7.5f);
+            rotOverLife.y = new ParticleSystem.MinMaxCurve(-7.5f, 7.5f);
+            rotOverLife.z = new ParticleSystem.MinMaxCurve(-7.5f, 7.5f);
+
+            ParticleSystem.CollisionModule collision = ps.collision;
+            collision.enabled = true;
+            collision.type = ParticleSystemCollisionType.World;
+            collision.mode = ParticleSystemCollisionMode.Collision3D;
+            collision.dampen = 0.88f;
+            collision.bounce = 0.08f;
+            collision.radiusScale = 0.5f;
+            collision.collidesWith = 1; // Default layer (Ground, Hills, Walls)
+
+            ParticleSystem.SizeOverLifetimeModule sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            AnimationCurve taperCurve = new AnimationCurve(
+                new Keyframe(0f, 1f),
+                new Keyframe(0.82f, 0.95f),
+                new Keyframe(1f, 0f));
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, taperCurve);
+
+            ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Mesh;
+            renderer.mesh = mesh;
+            renderer.sharedMaterial = mat;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return ps;
+        }
+
+        private static Material CreateOrLoadParticleMaterial(string path)
+        {
+            Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            Shader shader = Shader.Find("Particles/Standard Surface")
+                            ?? Shader.Find("Particles/Standard Unlit")
+                            ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+            Material mat = new Material(shader) { color = Color.white };
+            AssetDatabase.CreateAsset(mat, path);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static GroundDecalView CreateOrUpdateGroundDecalPrefab()
+        {
+            Texture2D splatterTex = CreateOrLoadSplatterTexture("Assets/_Project/Materials/Tex_GroundSplatter.png");
+            Material decalMat = CreateOrLoadGroundDecalMaterial("Assets/_Project/Materials/Mat_GroundSplatter.mat", splatterTex);
+
+            GameObject root = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            root.name = "GroundDecal";
+            try
+            {
+                UnityEngine.Object.DestroyImmediate(root.GetComponent<Collider>());
+                MeshRenderer mr = root.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = decalMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = true;
+
+                GroundDecalView view = root.AddComponent<GroundDecalView>();
+                SetSerializedReference(view, "_meshRenderer", mr);
+
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, GroundDecalPrefabPath);
+                return saved.GetComponent<GroundDecalView>();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private readonly struct SplatterSquare
+        {
+            public readonly float Cx;
+            public readonly float Cy;
+            public readonly float HalfW;
+            public readonly float HalfH;
+            public readonly float CosA;
+            public readonly float SinA;
+            public readonly float Shade;
+
+            public SplatterSquare(float cx, float cy, float halfW, float halfH, float angleDeg, float shade)
+            {
+                Cx = cx;
+                Cy = cy;
+                HalfW = halfW;
+                HalfH = halfH;
+                float rad = angleDeg * Mathf.Deg2Rad;
+                CosA = Mathf.Cos(rad);
+                SinA = Mathf.Sin(rad);
+                Shade = shade;
+            }
+        }
+
+        private static Texture2D CreateOrLoadSplatterTexture(string assetPath)
+        {
+            // Stylized geometric splatter: overlapping multi-size squares forming a blocky puddle + square droplets
+            const int size = 256;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color32[] pixels = new Color32[size * size];
+
+            SplatterSquare[] squares =
+            {
+                // Core overlapping squares forming an angular stylized puddle
+                new SplatterSquare( 0.00f,  0.00f, 0.28f, 0.26f,   8f, 0.88f),
+                new SplatterSquare( 0.17f,  0.11f, 0.22f, 0.21f,  34f, 0.96f),
+                new SplatterSquare(-0.18f,  0.13f, 0.20f, 0.19f, -19f, 0.84f),
+                new SplatterSquare(-0.14f, -0.17f, 0.23f, 0.21f,  22f, 0.93f),
+                new SplatterSquare( 0.16f, -0.15f, 0.18f, 0.18f, -38f, 0.82f),
+                new SplatterSquare( 0.04f,  0.25f, 0.15f, 0.14f,  52f, 0.99f),
+                new SplatterSquare(-0.29f, -0.02f, 0.14f, 0.13f,  12f, 0.90f),
+                new SplatterSquare( 0.30f, -0.03f, 0.13f, 0.14f, -14f, 0.94f),
+                new SplatterSquare(-0.02f, -0.30f, 0.14f, 0.13f,  41f, 0.86f),
+
+                // Satellite geometric square droplets around the puddle
+                new SplatterSquare( 0.48f,  0.28f, 0.085f, 0.080f,  27f, 0.97f),
+                new SplatterSquare(-0.46f,  0.30f, 0.078f, 0.078f, -32f, 0.91f),
+                new SplatterSquare( 0.42f, -0.36f, 0.090f, 0.082f,  14f, 0.95f),
+                new SplatterSquare(-0.44f, -0.34f, 0.082f, 0.082f,  48f, 0.89f),
+                new SplatterSquare( 0.58f, -0.06f, 0.058f, 0.055f, -20f, 1.00f),
+                new SplatterSquare(-0.56f,  0.04f, 0.055f, 0.055f,  36f, 0.93f),
+                new SplatterSquare( 0.16f,  0.52f, 0.065f, 0.062f, -11f, 0.96f),
+                new SplatterSquare(-0.18f, -0.50f, 0.068f, 0.065f,  29f, 0.92f),
+                new SplatterSquare( 0.56f,  0.46f, 0.045f, 0.045f,  44f, 0.98f),
+                new SplatterSquare(-0.54f, -0.50f, 0.048f, 0.045f, -16f, 0.94f),
+                new SplatterSquare(-0.12f,  0.56f, 0.044f, 0.044f,  19f, 1.00f)
+            };
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y / (float)(size - 1)) * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x / (float)(size - 1)) * 2f - 1f;
+
+                    float alpha = 0f;
+                    float shade = 0.92f;
+
+                    for (int s = 0; s < squares.Length; s++)
+                    {
+                        SplatterSquare sq = squares[s];
+                        float dx = nx - sq.Cx;
+                        float dy = ny - sq.Cy;
+                        float lx = Mathf.Abs(dx * sq.CosA + dy * sq.SinA);
+                        float ly = Mathf.Abs(-dx * sq.SinA + dy * sq.CosA);
+                        float edgeDist = Mathf.Max(lx - sq.HalfW, ly - sq.HalfH);
+                        float sqAlpha = 1f - SmoothEdge(-0.008f, 0.008f, edgeDist);
+                        if (sqAlpha > 0.001f)
+                        {
+                            shade = alpha > 0.01f ? Mathf.Lerp(shade, sq.Shade, sqAlpha) : sq.Shade;
+                            if (sqAlpha > alpha)
+                            {
+                                alpha = sqAlpha;
+                            }
+                        }
+                    }
+
+                    // Strictly zero alpha at quad border so no outer frame edge can ever appear
+                    float borderFade = 1f - SmoothEdge(0.90f, 0.98f, Mathf.Max(Mathf.Abs(nx), Mathf.Abs(ny)));
+                    alpha *= borderFade;
+
+                    byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(255f * shade), 0, 255);
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(alpha) * 255f), 0, 255);
+                    pixels[y * size + x] = new Color32(v, v, v, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+
+            byte[] pngBytes = tex.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(tex);
+            File.WriteAllBytes(assetPath, pngBytes);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+
+            TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.mipmapEnabled = true;
+                importer.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+        }
+
+        private static float SmoothEdge(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / Mathf.Max(0.0001f, edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
+        private static Material CreateOrLoadGroundDecalMaterial(string path, Texture2D splatterTex)
+        {
+            Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null)
+            {
+                if (existing.mainTexture == null && splatterTex != null)
+                {
+                    existing.mainTexture = splatterTex;
+                    EditorUtility.SetDirty(existing);
+                }
+
+                return existing;
+            }
+
+            Shader shader = Shader.Find("Legacy Shaders/Transparent/Diffuse")
+                            ?? Shader.Find("Particles/Standard Unlit")
+                            ?? Shader.Find("Sprites/Default");
+            Material mat = new Material(shader)
+            {
+                color = Color.white,
+                mainTexture = splatterTex,
+                enableInstancing = true
+            };
+            AssetDatabase.CreateAsset(mat, path);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
         private static Transform CreateTurnstileBlade(Transform parent, string bladeName, Vector3 scale, Material mat)
         {
             GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1138,7 +1567,7 @@ namespace WolfPack.Editor
             windowRect.anchorMax = new Vector2(1f, 0.5f);
             windowRect.pivot = new Vector2(1f, 0.5f);
             windowRect.anchoredPosition = new Vector2(-20f, 0f);
-            windowRect.sizeDelta = new Vector2(650f, 760f);
+            windowRect.sizeDelta = new Vector2(680f, 760f);
 
             Image bg = windowGo.AddComponent<Image>();
             bg.color = new Color(0.07f, 0.09f, 0.13f, 0.94f);
@@ -1173,7 +1602,7 @@ namespace WolfPack.Editor
             closeLe.minWidth = 36f;
 
             // Tabs row
-            string[] tabTitles = { "Движение", "Ранг", "Бой и Голод", "Стая", "Окружение" };
+            string[] tabTitles = { "Движение", "Ранг", "Бой и Голод", "Стая", "Окружение", "Кровь/VFX" };
             Transform tabRow = CreateButtonRow(windowGo.transform);
             Button[] tabButtons = new Button[tabTitles.Length];
             Image[] tabImages = new Image[tabTitles.Length];
@@ -1478,19 +1907,251 @@ namespace WolfPack.Editor
             return created;
         }
 
-        private static Material CreateOrLoadColorMaterial(string path, Color color)
+        private static Material CreateOrLoadColorMaterial(
+            string path,
+            Color color,
+            float smoothness = 0.25f,
+            float metallic = 0f,
+            Texture2D mainTexture = null,
+            Vector2? textureScale = null)
         {
-            Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (existing != null)
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            bool isNew = mat == null;
+            if (isNew)
             {
-                return existing;
+                Shader shader = Shader.Find("Standard");
+                mat = new Material(shader);
             }
 
-            Shader shader = Shader.Find("Standard");
-            Material mat = new Material(shader) { color = color };
-            AssetDatabase.CreateAsset(mat, path);
+            mat.color = color;
+            mat.mainTexture = mainTexture;
+            if (textureScale.HasValue)
+            {
+                mat.mainTextureScale = textureScale.Value;
+            }
+            else
+            {
+                mat.mainTextureScale = Vector2.one;
+            }
+
+            if (mat.HasProperty("_Glossiness"))
+            {
+                mat.SetFloat("_Glossiness", Mathf.Clamp01(smoothness));
+            }
+
+            if (mat.HasProperty("_Metallic"))
+            {
+                mat.SetFloat("_Metallic", Mathf.Clamp01(metallic));
+            }
+
+            if (isNew)
+            {
+                AssetDatabase.CreateAsset(mat, path);
+            }
+
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        private static Material CreateOrUpdateSnowMaterial(
+            string path,
+            Color snowColor,
+            Color driftTint,
+            Color shadowTint,
+            Color iceColor,
+            float iceCoverage,
+            float bumpStrength)
+        {
+            Shader shader = Shader.Find("WolfPack/StylizedWinterSnow") ?? Shader.Find("Standard");
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            bool isNew = mat == null;
+            if (isNew)
+            {
+                mat = new Material(shader);
+            }
+            else
+            {
+                mat.shader = shader;
+            }
+
+            mat.mainTexture = null;
+            if (mat.HasProperty("_SnowColor")) mat.SetColor("_SnowColor", snowColor);
+            if (mat.HasProperty("_SnowDriftTint")) mat.SetColor("_SnowDriftTint", driftTint);
+            if (mat.HasProperty("_SnowShadowTint")) mat.SetColor("_SnowShadowTint", shadowTint);
+            if (mat.HasProperty("_IceColor")) mat.SetColor("_IceColor", iceColor);
+            if (mat.HasProperty("_IceCrackColor")) mat.SetColor("_IceCrackColor", new Color(0.82f, 0.92f, 0.99f, 1f));
+            if (mat.HasProperty("_DriftScale")) mat.SetFloat("_DriftScale", 0.068f);
+            if (mat.HasProperty("_IceScale")) mat.SetFloat("_IceScale", 0.085f);
+            if (mat.HasProperty("_IceCoverage")) mat.SetFloat("_IceCoverage", iceCoverage);
+            if (mat.HasProperty("_BumpStrength")) mat.SetFloat("_BumpStrength", bumpStrength);
+            if (mat.HasProperty("_SnowSmoothness")) mat.SetFloat("_SnowSmoothness", 0.15f);
+            if (mat.HasProperty("_IceSmoothness")) mat.SetFloat("_IceSmoothness", 0.84f);
+            if (mat.HasProperty("_SparkleStrength")) mat.SetFloat("_SparkleStrength", 0.18f);
+
+            if (isNew)
+            {
+                AssetDatabase.CreateAsset(mat, path);
+            }
+
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static void ConfigureWinterLightingAndAtmosphere()
+        {
+            Light[] lights = UnityEngine.Object.FindObjectsOfType<Light>();
+            Light dirLight = null;
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i].type == LightType.Directional)
+                {
+                    dirLight = lights[i];
+                    break;
+                }
+            }
+
+            if (dirLight != null)
+            {
+                dirLight.transform.rotation = Quaternion.Euler(42f, -35f, 0f);
+                dirLight.color = new Color(1.0f, 0.96f, 0.91f, 1f);
+                dirLight.intensity = 1.02f;
+                dirLight.shadows = LightShadows.Soft;
+                dirLight.shadowStrength = 0.62f;
+            }
+
+            // Crisp icy-blue December shadows on snow via Trilight ambient
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.56f, 0.70f, 0.88f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.70f, 0.78f, 0.86f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.38f, 0.46f, 0.58f, 1f);
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.74f, 0.82f, 0.91f, 1f);
+            RenderSettings.fogStartDistance = 62f;
+            RenderSettings.fogEndDistance = 135f;
+        }
+
+        private static void CreateWinterPineRim(Transform envParent)
+        {
+            Material trunkMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_WinterTrunk.mat", new Color(0.34f, 0.25f, 0.19f, 1f), 0.12f);
+            Material foliageMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_WinterPine.mat", new Color(0.16f, 0.34f, 0.28f, 1f), 0.15f);
+            Material snowCapMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_WinterSnowCap.mat", new Color(0.92f, 0.96f, 0.99f, 1f), 0.14f);
+
+            GameObject forestRoot = new GameObject("WinterPines_Rim");
+            forestRoot.transform.SetParent(envParent, false);
+
+            // Stylized low-poly snowy spruces framing the outer rim without blocking paths or camera sightlines
+            Vector4[] treeSpecs =
+            {
+                new Vector4(-31.5f, 30.5f, 1.30f, 12f),
+                new Vector4(-28.0f, 32.0f, 1.00f, 45f),
+                new Vector4(-32.2f, 24.5f, 1.15f, -22f),
+                new Vector4(-32.0f,  5.5f, 1.25f, 30f),
+                new Vector4(-31.2f,  1.8f, 0.92f, 70f),
+                new Vector4( -6.5f, 31.8f, 1.20f, 18f),
+                new Vector4( -2.8f, 32.2f, 0.95f, -35f),
+                new Vector4( 31.5f, 31.0f, 1.35f, 25f),
+                new Vector4( 32.0f, 12.0f, 1.10f, 55f),
+                new Vector4( 31.5f, -8.5f, 1.25f, -15f),
+                new Vector4( 31.2f, -29.5f, 1.35f, 40f),
+                new Vector4( 27.5f, -31.8f, 1.00f, -28f),
+                new Vector4(  8.5f, -32.0f, 1.12f, 10f)
+            };
+
+            for (int i = 0; i < treeSpecs.Length; i++)
+            {
+                Vector4 spec = treeSpecs[i];
+                GameObject tree = new GameObject($"SnowPine_{i + 1}");
+                tree.transform.SetParent(forestRoot.transform, false);
+                tree.transform.position = new Vector3(spec.x, 0f, spec.y);
+                tree.transform.rotation = Quaternion.Euler(0f, spec.w, 0f);
+                tree.transform.localScale = Vector3.one * spec.z;
+
+                GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                trunk.name = "Trunk";
+                trunk.transform.SetParent(tree.transform, false);
+                trunk.transform.localPosition = new Vector3(0f, 0.65f, 0f);
+                trunk.transform.localScale = new Vector3(0.42f, 0.65f, 0.42f);
+                trunk.GetComponent<Renderer>().sharedMaterial = trunkMat;
+                NavMeshModifier trunkMod = trunk.AddComponent<NavMeshModifier>();
+                trunkMod.overrideArea = true;
+                trunkMod.area = 1;
+
+                // Three stacked stylized low-poly boxy foliage tiers + snow cap
+                CreatePineTier(tree.transform, "Tier_Bottom", 1.55f, 2.25f, 1.15f, 0f, foliageMat);
+                CreatePineTier(tree.transform, "Tier_Mid",    2.55f, 1.70f, 1.05f, 24f, foliageMat);
+                CreatePineTier(tree.transform, "Tier_Top",    3.42f, 1.10f, 0.90f, 48f, foliageMat);
+                CreatePineTier(tree.transform, "Snow_Cap",    3.92f, 0.72f, 0.36f, 48f, snowCapMat);
+            }
+        }
+
+        private static void CreatePineTier(Transform parent, string tierName, float y, float width, float height, float yawDeg, Material mat)
+        {
+            GameObject tier = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tier.name = tierName;
+            tier.transform.SetParent(parent, false);
+            tier.transform.localPosition = new Vector3(0f, y, 0f);
+            tier.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            tier.transform.localScale = new Vector3(width, height, width);
+            UnityEngine.Object.DestroyImmediate(tier.GetComponent<Collider>());
+            tier.GetComponent<Renderer>().sharedMaterial = mat;
+            NavMeshModifier mod = tier.AddComponent<NavMeshModifier>();
+            mod.ignoreFromBuild = true;
+        }
+
+        private static void CreateWinterSnowfall(Transform envParent)
+        {
+            Material snowParticleMat = CreateOrLoadParticleMaterial("Assets/_Project/Materials/Mat_SnowflakeParticle.mat");
+            Mesh cubeMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+
+            GameObject go = new GameObject("WinterSnowfall");
+            go.transform.SetParent(envParent, false);
+            go.transform.position = new Vector3(0f, 18f, 0f);
+
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = ps.main;
+            main.playOnAwake = true;
+            main.loop = true;
+            main.prewarm = true;
+            main.duration = 10f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(7.5f, 10.5f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.11f, 0.22f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.95f, 0.98f, 1.0f, 0.92f),
+                new Color(0.82f, 0.90f, 0.98f, 0.85f));
+            main.maxParticles = 380;
+
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 46f;
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(72f, 1f, 72f);
+
+            ParticleSystem.VelocityOverLifetimeModule vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(-1.1f, -0.35f);
+            vel.y = new ParticleSystem.MinMaxCurve(-2.2f, -1.5f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.55f, 0.35f);
+
+            ParticleSystem.RotationOverLifetimeModule rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.separateAxes = true;
+            rot.x = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
+            rot.y = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
+            rot.z = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
+
+            ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Mesh;
+            renderer.mesh = cubeMesh;
+            renderer.sharedMaterial = snowParticleMat;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         private static void AddBlendChild(
@@ -1630,7 +2291,7 @@ namespace WolfPack.Editor
             arrow.startWidth = 0.18f;
             arrow.endWidth = 0.05f;
             arrow.useWorldSpace = true;
-            arrow.sharedMaterial = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_FormationArrow.mat", new Color(0.25f, 0.95f, 1f, 1f));
+            arrow.sharedMaterial = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_FormationArrow.mat", new Color(0.10f, 0.56f, 0.92f, 1f), 0.3f);
             arrow.enabled = false;
 
             FormationPreviewView view = go.AddComponent<FormationPreviewView>();
@@ -1648,7 +2309,7 @@ namespace WolfPack.Editor
             line.startWidth = 0.14f;
             line.endWidth = 0.14f;
             line.useWorldSpace = true;
-            line.sharedMaterial = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_QueueLine.mat", new Color(1f, 0.85f, 0.25f, 1f));
+            line.sharedMaterial = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_QueueLine.mat", new Color(0.95f, 0.54f, 0.08f, 1f), 0.3f);
             line.enabled = false;
 
             OrderQueueLineView view = go.AddComponent<OrderQueueLineView>();

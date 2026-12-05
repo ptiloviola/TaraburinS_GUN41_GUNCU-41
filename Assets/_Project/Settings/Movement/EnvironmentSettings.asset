@@ -16,3 +16,4 @@ MonoBehaviour:
   _balance:
     TurnstileRotationSpeedDegPerSec: 4.552095
     MovingObstacleSpeedMultiplier: 1
+    GroundStainLifetimeSeconds: 45

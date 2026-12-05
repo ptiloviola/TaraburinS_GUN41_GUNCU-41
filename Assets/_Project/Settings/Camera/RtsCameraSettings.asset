@@ -17,6 +17,6 @@ MonoBehaviour:
     PanSpeed: 18
     ZoomSpeed: 0.08
     MinHeight: 8
-    MaxHeight: 32
-    BoundsX: {x: -30, y: 30}
-    BoundsZ: {x: -30, y: 30}
+    MaxHeight: 42
+    BoundsX: {x: -42, y: 42}
+    BoundsZ: {x: -56, y: 28}

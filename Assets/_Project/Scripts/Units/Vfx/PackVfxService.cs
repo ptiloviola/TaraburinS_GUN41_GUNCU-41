@@ -1,0 +1,467 @@
+using System;
+using System.Collections.Generic;
+using Unity.AI.Navigation;
+using UnityEngine;
+using UnityEngine.AI;
+using WolfPack.Infrastructure.Balance;
+using WolfPack.Infrastructure.Pooling;
+using WolfPack.Movement;
+using WolfPack.Units.WorldTargets;
+using Zenject;
+
+namespace WolfPack.Units.Vfx
+{
+    public sealed class PackVfxService : IInitializable
+    {
+        private const int PrewarmBurstCount = 48;
+        private const int PrewarmDecalCount = 96;
+        private const int MaxActiveDeathPoolDecals = 160;
+
+        private static readonly Color BloodVivid = new Color(0.84f, 0.06f, 0.06f, 1f);
+        private static readonly Color BloodDeepCrimson = new Color(0.42f, 0.015f, 0.025f, 1f);
+        private static readonly Color FleshDark = new Color(0.28f, 0.015f, 0.022f, 1f);
+
+        private readonly ComponentPool<ChunkBurstVfxView> _burstPool;
+        private readonly ComponentPool<GroundDecalView> _decalPool;
+        private readonly RuntimeBalanceService _balanceService;
+        private readonly Action<ChunkBurstVfxView> _returnBurstHandler;
+        private readonly Action<GroundDecalView> _returnDecalHandler;
+        private readonly Queue<GroundDecalView> _activeDecals = new Queue<GroundDecalView>(360);
+        private readonly HashSet<GroundDecalView> _activeDecalSet = new HashSet<GroundDecalView>();
+        private readonly Queue<GroundDecalView> _activeDeathPoolDecals = new Queue<GroundDecalView>(MaxActiveDeathPoolDecals);
+        private readonly HashSet<GroundDecalView> _activeDeathPoolSet = new HashSet<GroundDecalView>();
+        private readonly RaycastHit[] _groundRayBuffer = new RaycastHit[16];
+        private readonly System.Random _rng = new System.Random(1337);
+
+        private int _decalLayerCounter;
+
+        public PackVfxService(
+            ComponentPool<ChunkBurstVfxView> burstPool,
+            ComponentPool<GroundDecalView> decalPool,
+            RuntimeBalanceService balanceService)
+        {
+            _burstPool = burstPool ?? throw new ArgumentNullException(nameof(burstPool));
+            _decalPool = decalPool ?? throw new ArgumentNullException(nameof(decalPool));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _returnBurstHandler = ReturnBurstToPool;
+            _returnDecalHandler = ReturnDecalToPool;
+        }
+
+        public void Initialize()
+        {
+            _burstPool.Prewarm(PrewarmBurstCount);
+            _decalPool.Prewarm(PrewarmDecalCount);
+        }
+
+        public void SpawnBloodFleshBurst(Vector3 worldPosition, Vector3 sprayDirection, float intensity = 1f)
+        {
+            ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
+            float clamped = Mathf.Clamp(intensity, 0.45f, 2.5f);
+            float burstMult = Mathf.Clamp(vfxCfg.BurstIntensityMultiplier, 0.2f, 3.0f);
+            float forceMult = Mathf.Clamp(vfxCfg.SprayForceMultiplier, 0.3f, 3.0f);
+            float spreadAngle = Mathf.Clamp(vfxCfg.SpraySpreadAngle, 15f, 90f);
+            float chunkSize = Mathf.Clamp(vfxCfg.ChunkSizeMultiplier, 0.4f, 3.0f);
+            float chunkLife = Mathf.Clamp(vfxCfg.ChunkGroundLifetimeSeconds, 1.5f, 30f);
+
+            int chunks = Mathf.Clamp(Mathf.RoundToInt(14f * clamped * burstMult), 3, 72);
+            int droplets = Mathf.Clamp(Mathf.RoundToInt(18f * clamped * burstMult), 4, 88);
+
+            Color primaryBlood = Color.Lerp(BloodVivid, BloodDeepCrimson, Mathf.Clamp01(vfxCfg.BloodColorDepth * 0.55f));
+            Color darkFlesh = Color.Lerp(BloodDeepCrimson, FleshDark, Mathf.Clamp01(vfxCfg.BloodColorDepth));
+            primaryBlood.a = 1f;
+            darkFlesh.a = 1f;
+
+            ChunkBurstVfxView vfx = _burstPool.Spawn(worldPosition, Quaternion.identity);
+            vfx.Play(
+                primaryBlood,
+                darkFlesh,
+                sprayDirection,
+                chunks,
+                droplets,
+                forceMult * (0.90f + 0.18f * clamped),
+                spreadAngle,
+                chunkSize,
+                chunkLife,
+                _returnBurstHandler);
+
+            // Stamp stylized blood puddles where the splatter lands
+            float baseStainCount = clamped >= 1.5f ? 3f : (clamped >= 1.0f ? 2f : 1.25f);
+            int stainCount = Mathf.Clamp(Mathf.RoundToInt(baseStainCount * Mathf.Clamp(vfxCfg.StainDensityMultiplier, 0.2f, 3.0f)), 1, 6);
+            float scatterRadius = Mathf.Clamp(vfxCfg.StainScatterRadius, 0.3f, 4.0f);
+            float puddleBaseScale = Mathf.Clamp(vfxCfg.BloodPuddleScale, 0.5f, 5.0f);
+            float lifetime = GetStainLifetime(in vfxCfg);
+
+            Vector3 flatSpray = sprayDirection;
+            flatSpray.y = 0f;
+            if (flatSpray.sqrMagnitude > 0.01f) flatSpray.Normalize();
+
+            for (int i = 0; i < stainCount; i++)
+            {
+                Vector3 scatter = flatSpray * NextRange(0.25f, scatterRadius * 0.85f) + RandomHorizontalOffset(scatterRadius * 0.72f);
+                Color stainShade = BuildBloodDecalColor(in vfxCfg, isDeathPool: false);
+                float targetScale = puddleBaseScale * NextRange(0.68f, 1.28f) * Mathf.Lerp(0.82f, 1.25f, clamped * 0.5f);
+                SpawnGroundDecal(
+                    worldPosition + scatter,
+                    stainShade,
+                    startScale: targetScale * 0.32f,
+                    targetScale: targetScale,
+                    growDuration: NextRange(0.85f, 1.95f),
+                    lifetimeSeconds: lifetime,
+                    allowCorpseSpot: false);
+            }
+        }
+
+        public void SpawnDeathBloodPool(Vector3 corpseWorldPosition)
+        {
+            ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
+            float poolLifetime = GetStainLifetime(in vfxCfg) * 2.2f;
+            float poolScale = Mathf.Clamp(vfxCfg.DeathPoolScale, 1.0f, 8.0f);
+            float spreadDuration = Mathf.Clamp(vfxCfg.DeathPoolSpreadSeconds, 1.0f, 15.0f);
+
+            // Wait ~0.65s for the wolf to collapse onto the snow, then visibly ooze a large deep-crimson
+            // layered square pool out from beneath the body (protected from regular splatter eviction!)
+            Color coreColor = BuildBloodDecalColor(in vfxCfg, isDeathPool: true);
+            SpawnGroundDecal(
+                corpseWorldPosition + RandomHorizontalOffset(0.14f),
+                coreColor,
+                startScale: 0.38f,
+                targetScale: poolScale * NextRange(0.95f, 1.15f),
+                growDuration: spreadDuration * NextRange(0.90f, 1.10f),
+                lifetimeSeconds: poolLifetime,
+                allowCorpseSpot: true,
+                isProtectedDeathPool: true,
+                startDelay: 0.60f);
+
+            Color secondLayerColor = Color.Lerp(coreColor, BloodDeepCrimson, 0.32f);
+            secondLayerColor.a = Mathf.Clamp(vfxCfg.StainOpacity * 0.94f, 0.25f, 1f);
+            SpawnGroundDecal(
+                corpseWorldPosition + RandomHorizontalOffset(poolScale * 0.14f),
+                secondLayerColor,
+                startScale: 0.30f,
+                targetScale: poolScale * NextRange(0.76f, 0.96f),
+                growDuration: spreadDuration * NextRange(1.15f, 1.40f),
+                lifetimeSeconds: poolLifetime,
+                allowCorpseSpot: true,
+                isProtectedDeathPool: true,
+                startDelay: 1.15f);
+
+            // Third subtle creeping lobe so the pool visibly keeps expanding outward in stages
+            Color thirdLayerColor = Color.Lerp(coreColor, FleshDark, 0.35f);
+            thirdLayerColor.a = Mathf.Clamp(vfxCfg.StainOpacity * 0.88f, 0.25f, 1f);
+            SpawnGroundDecal(
+                corpseWorldPosition + RandomHorizontalOffset(poolScale * 0.22f),
+                thirdLayerColor,
+                startScale: 0.26f,
+                targetScale: poolScale * NextRange(0.58f, 0.78f),
+                growDuration: spreadDuration * NextRange(1.25f, 1.55f),
+                lifetimeSeconds: poolLifetime,
+                allowCorpseSpot: true,
+                isProtectedDeathPool: true,
+                startDelay: 1.75f);
+        }
+
+        public void SpawnFoodFlakesBurst(Vector3 worldPosition, Vector3 sprayDirection, Color foodMaterialColor, float intensity = 1f)
+        {
+            ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
+            float clamped = Mathf.Clamp(intensity, 0.4f, 2.0f);
+            float burstMult = Mathf.Clamp(vfxCfg.BurstIntensityMultiplier, 0.2f, 3.0f);
+            float forceMult = Mathf.Clamp(vfxCfg.SprayForceMultiplier, 0.3f, 3.0f);
+            float spreadAngle = Mathf.Clamp(vfxCfg.SpraySpreadAngle, 15f, 90f);
+            float chunkSize = Mathf.Clamp(vfxCfg.ChunkSizeMultiplier, 0.4f, 3.0f);
+            float chunkLife = Mathf.Clamp(vfxCfg.ChunkGroundLifetimeSeconds, 1.5f, 30f);
+
+            int chunks = Mathf.Clamp(Mathf.RoundToInt(10f * clamped * burstMult), 2, 54);
+            int crumbs = Mathf.Clamp(Mathf.RoundToInt(12f * clamped * burstMult), 3, 64);
+
+            Color lightShade = Color.Lerp(foodMaterialColor, Color.white, 0.14f);
+            Color darkShade = Color.Lerp(foodMaterialColor, Color.black, 0.30f);
+            lightShade.a = 1f;
+            darkShade.a = 1f;
+
+            ChunkBurstVfxView vfx = _burstPool.Spawn(worldPosition, Quaternion.identity);
+            vfx.Play(
+                lightShade,
+                darkShade,
+                sprayDirection,
+                chunks,
+                crumbs,
+                forceMult * 0.90f,
+                spreadAngle,
+                chunkSize,
+                chunkLife,
+                _returnBurstHandler);
+
+            // Leave food-colored geometric splatters/crumbs on the ground around the feeding spot
+            float density = Mathf.Clamp(vfxCfg.StainDensityMultiplier, 0.2f, 3.0f);
+            if (_rng.NextDouble() < Mathf.Clamp01(0.65f * density) || clamped >= 1.2f)
+            {
+                int count = Mathf.Clamp(Mathf.RoundToInt((clamped >= 1.3f ? 2f : 1f) * density), 1, 4);
+                float foodScale = Mathf.Clamp(vfxCfg.FoodStainScale, 0.4f, 4.0f);
+                float scatterRadius = Mathf.Clamp(vfxCfg.StainScatterRadius, 0.3f, 4.0f);
+                float lifetime = GetStainLifetime(in vfxCfg);
+
+                for (int i = 0; i < count; i++)
+                {
+                    Color stain = Color.Lerp(foodMaterialColor, Color.black, NextRange(0.10f, 0.32f));
+                    stain.a = Mathf.Clamp(vfxCfg.StainOpacity * NextRange(0.82f, 0.98f), 0.2f, 1f);
+                    float targetScale = foodScale * NextRange(0.65f, 1.25f);
+                    SpawnGroundDecal(
+                        worldPosition + RandomHorizontalOffset(scatterRadius * 0.75f),
+                        stain,
+                        startScale: targetScale * 0.35f,
+                        targetScale: targetScale,
+                        growDuration: NextRange(0.65f, 1.45f),
+                        lifetimeSeconds: lifetime,
+                        allowCorpseSpot: false);
+                }
+            }
+        }
+
+        public void ClearAllDecals()
+        {
+            while (_activeDecals.Count > 0)
+            {
+                GroundDecalView decal = _activeDecals.Dequeue();
+                if (decal != null && _activeDecalSet.Remove(decal))
+                {
+                    _decalPool.Despawn(decal);
+                }
+            }
+
+            _activeDecalSet.Clear();
+
+            while (_activeDeathPoolDecals.Count > 0)
+            {
+                GroundDecalView poolDecal = _activeDeathPoolDecals.Dequeue();
+                if (poolDecal != null && _activeDeathPoolSet.Remove(poolDecal))
+                {
+                    _decalPool.Despawn(poolDecal);
+                }
+            }
+
+            _activeDeathPoolSet.Clear();
+        }
+
+        private void SpawnGroundDecal(
+            Vector3 approximateWorldPos,
+            Color color,
+            float startScale,
+            float targetScale,
+            float growDuration,
+            float lifetimeSeconds,
+            bool allowCorpseSpot,
+            bool isProtectedDeathPool = false,
+            float startDelay = 0f)
+        {
+            if (!TrySampleGroundSurface(approximateWorldPos, allowCorpseSpot, out Vector3 surfacePos, out Vector3 surfaceNormal))
+            {
+                return;
+            }
+
+            // Pull slightly away from wall edges & clamp scale so puddles never bleed through solid walls
+            float effectiveTargetScale = targetScale;
+            if (!allowCorpseSpot && NavMesh.FindClosestEdge(surfacePos, out NavMeshHit edgeHit, NavMesh.AllAreas))
+            {
+                float maxSafeRadius = edgeHit.distance + 0.48f;
+                float desiredRadius = targetScale * 0.44f;
+                if (desiredRadius > maxSafeRadius)
+                {
+                    Vector3 inward = edgeHit.normal;
+                    inward.y = 0f;
+                    if (inward.sqrMagnitude > 0.001f)
+                    {
+                        float pull = Mathf.Min(desiredRadius - maxSafeRadius, 0.65f);
+                        Vector3 shifted = surfacePos + inward.normalized * pull;
+                        if (TrySampleGroundSurface(shifted, false, out Vector3 shiftedPos, out Vector3 shiftedNormal))
+                        {
+                            surfacePos = shiftedPos;
+                            surfaceNormal = shiftedNormal;
+                        }
+                    }
+
+                    effectiveTargetScale = Mathf.Max(0.55f, Mathf.Min(targetScale, (maxSafeRadius + 0.45f) * 2.1f));
+                }
+            }
+
+            if (isProtectedDeathPool)
+            {
+                while (_activeDeathPoolSet.Count >= MaxActiveDeathPoolDecals && _activeDeathPoolDecals.Count > 0)
+                {
+                    GroundDecalView oldestPool = _activeDeathPoolDecals.Dequeue();
+                    if (oldestPool != null && _activeDeathPoolSet.Remove(oldestPool))
+                    {
+                        _decalPool.Despawn(oldestPool);
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                int maxActive = Mathf.Clamp(_balanceService.Vfx.MaxActiveGroundDecals, 60, 600);
+                while (_activeDecalSet.Count >= maxActive && _activeDecals.Count > 0)
+                {
+                    GroundDecalView oldest = _activeDecals.Dequeue();
+                    if (oldest != null && _activeDecalSet.Remove(oldest))
+                    {
+                        _decalPool.Despawn(oldest);
+                        break;
+                    }
+                }
+            }
+
+            // Monotonic micro-height offset prevents Z-fighting between overlapping splatters
+            // Protected death pools sit slightly proud of regular splatters so their spreading is always visible
+            float baseBias = isProtectedDeathPool ? 0.036f : 0.026f;
+            float heightBias = baseBias + (_decalLayerCounter++ % 48) * 0.0008f;
+            Vector3 spawnPos = surfacePos + surfaceNormal * heightBias;
+
+            // Quad lies in XY by default -> rotate +90 around X to lay flat on XZ, then spin yaw, then align to hill normal
+            float randomYaw = NextRange(0f, 360f);
+            float randomAspect = NextRange(0.88f, 1.14f);
+            Quaternion alignToNormal = Quaternion.FromToRotation(Vector3.up, surfaceNormal);
+            Quaternion rot = alignToNormal * Quaternion.Euler(90f, randomYaw, 0f);
+
+            GroundDecalView decal = _decalPool.Spawn(spawnPos, rot);
+            decal.Activate(
+                color,
+                Mathf.Min(startScale, effectiveTargetScale),
+                effectiveTargetScale,
+                randomAspect,
+                growDuration,
+                lifetimeSeconds,
+                _returnDecalHandler,
+                startDelay);
+
+            if (isProtectedDeathPool)
+            {
+                _activeDeathPoolDecals.Enqueue(decal);
+                _activeDeathPoolSet.Add(decal);
+            }
+            else
+            {
+                _activeDecals.Enqueue(decal);
+                _activeDecalSet.Add(decal);
+            }
+        }
+
+        private bool TrySampleGroundSurface(
+            Vector3 worldPos,
+            bool allowCorpseSpot,
+            out Vector3 surfacePoint,
+            out Vector3 surfaceNormal)
+        {
+            Vector3 rayOrigin = new Vector3(worldPos.x, worldPos.y + 4.0f, worldPos.z);
+            int hits = Physics.RaycastNonAlloc(rayOrigin, Vector3.down, _groundRayBuffer, 12f);
+
+            float bestY = float.NegativeInfinity;
+            surfacePoint = new Vector3(worldPos.x, 0f, worldPos.z);
+            surfaceNormal = Vector3.up;
+            bool found = false;
+
+            for (int i = 0; i < hits; i++)
+            {
+                RaycastHit hit = _groundRayBuffer[i];
+                Collider col = hit.collider;
+                if (col == null || col.isTrigger)
+                {
+                    continue;
+                }
+
+                // Always pass straight through wolves (even though they carry a disabled _corpseObstacle!) and world targets
+                if (col.GetComponentInParent<WolfUnitFacade>() != null
+                    || col.GetComponentInParent<InteractableTargetBase>() != null)
+                {
+                    continue;
+                }
+
+                // If the vertical ray hits any environmental wall, moving block, or turnstile part,
+                // this XZ spot is occupied by an obstacle -> never place a decal on its roof or under its footprint!
+                if (col.GetComponentInParent<NavMeshObstacle>() != null
+                    || col.GetComponentInParent<NavMeshModifier>() != null
+                    || col.GetComponentInParent<MovingObstacle>() != null
+                    || col.GetComponentInParent<RotatingTurnstile>() != null)
+                {
+                    return false;
+                }
+
+                // Ignore steep slopes and elevated non-ground geometry
+                if (hit.normal.y < 0.78f || hit.point.y > 1.35f)
+                {
+                    continue;
+                }
+
+                if (hit.point.y > bestY)
+                {
+                    bestY = hit.point.y;
+                    surfacePoint = hit.point;
+                    surfaceNormal = hit.normal;
+                    found = true;
+                }
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+
+            // For corpses, allow spawning even if the NavMesh right under the fallen wolf is already being carved by nearby corpses
+            if (allowCorpseSpot)
+            {
+                return true;
+            }
+
+            // Verify the exact XZ spot is on walkable NavMesh (not inside a carved obstacle or off-mesh)
+            if (!NavMesh.SamplePosition(surfacePoint, out NavMeshHit navHit, 0.45f, NavMesh.AllAreas))
+            {
+                return false;
+            }
+
+            float dx = navHit.position.x - surfacePoint.x;
+            float dz = navHit.position.z - surfacePoint.z;
+            return (dx * dx + dz * dz) <= 0.25f * 0.25f;
+        }
+
+        private Color BuildBloodDecalColor(in PackVfxBalanceData vfxCfg, bool isDeathPool)
+        {
+            float depth = Mathf.Clamp(vfxCfg.BloodColorDepth, 0.2f, 1.0f);
+            float mix = isDeathPool ? Mathf.Clamp01(depth * 0.92f + 0.08f) : Mathf.Clamp01(depth * NextRange(0.72f, 0.96f));
+            Color c = Color.Lerp(BloodVivid, FleshDark, mix);
+            float baseOpacity = Mathf.Clamp(vfxCfg.StainOpacity, 0.2f, 1.0f);
+            c.a = isDeathPool ? baseOpacity : baseOpacity * NextRange(0.86f, 1.0f);
+            return c;
+        }
+
+        private static float GetStainLifetime(in PackVfxBalanceData vfxCfg)
+        {
+            return Mathf.Clamp(vfxCfg.StainLifetimeSeconds, 10f, 600f);
+        }
+
+        private Vector3 RandomHorizontalOffset(float maxRadius)
+        {
+            float angle = NextRange(0f, Mathf.PI * 2f);
+            float dist = Mathf.Sqrt(NextRange(0f, 1f)) * maxRadius;
+            return new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
+        }
+
+        private float NextRange(float min, float max)
+        {
+            return min + (float)_rng.NextDouble() * (max - min);
+        }
+
+        private void ReturnBurstToPool(ChunkBurstVfxView instance)
+        {
+            if (instance != null)
+            {
+                _burstPool.Despawn(instance);
+            }
+        }
+
+        private void ReturnDecalToPool(GroundDecalView instance)
+        {
+            if (instance != null && (_activeDecalSet.Remove(instance) || _activeDeathPoolSet.Remove(instance)))
+            {
+                _decalPool.Despawn(instance);
+            }
+        }
+    }
+}

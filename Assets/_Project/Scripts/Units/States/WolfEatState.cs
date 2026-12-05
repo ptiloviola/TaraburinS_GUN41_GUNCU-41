@@ -28,6 +28,7 @@ namespace WolfPack.Units.States
         private float _repathTimer;
         private float _snarlCheckTimer;
         private float _snarlCooldownTimer;
+        private float _eatFlakeTimer;
         private Vector3 _snarlLookPosition;
 
         public bool IsEatingInPlace => _phase == EatPhase.EatingLoop || _phase == EatPhase.Snarling;
@@ -56,6 +57,7 @@ namespace WolfPack.Units.States
             _repathTimer = RepathInterval * Context.NextRandomRange(0.65f, 1.35f);
             _snarlCheckTimer = balance.SnarlCheckInterval * Context.NextRandomRange(0.55f, 1.65f);
             _snarlCooldownTimer = 0f;
+            _eatFlakeTimer = Context.NextRandomRange(0.18f, 0.45f);
 
             if (Context.InteractionTarget == null || Context.InteractionTarget.IsDepleted)
             {
@@ -271,12 +273,23 @@ namespace WolfPack.Units.States
             }
 
             bool wasAvailable = !Context.InteractionTarget.IsDepleted;
+            Color foodColor = Context.InteractionTarget.SurfaceColor;
             Context.InteractionTarget.ApplyInteraction(balance.EatAmountPerSecond * deltaTime);
             Context.Actions.AddDominance(balance.DominancePerEatSecond * deltaTime);
             Context.Actions.AddSatiety(balance.SatietyPerEatSecond * deltaTime);
 
+            _eatFlakeTimer -= deltaTime;
+            if (_eatFlakeTimer <= 0f)
+            {
+                _eatFlakeTimer = Context.NextRandomRange(0.26f, 0.54f);
+                Vector3 chewPoint = Vector3.Lerp(Context.MoveAgent.Position, targetPos, 0.62f) + Vector3.up * 0.42f;
+                Vector3 flakeSpray = (Context.MoveAgent.Position - targetPos).normalized * 0.6f + Vector3.up * 0.9f;
+                Context.Actions.SpawnFoodBurst(chewPoint, flakeSpray, foodColor, 0.95f);
+            }
+
             if (wasAvailable && Context.InteractionTarget.IsDepleted)
             {
+                Context.Actions.SpawnFoodBurst(targetPos + Vector3.up * 0.5f, Vector3.up, foodColor, 1.6f);
                 Context.Actions.AddDominance(balance.DominancePerLastBiteBonus);
                 FinishOrReturnToIdle();
                 return;

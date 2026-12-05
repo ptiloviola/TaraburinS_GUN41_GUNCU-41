@@ -7,6 +7,7 @@ namespace WolfPack.Units.States
     public sealed class WolfPatrolState : WolfStateBase
     {
         private readonly WolfIdleState _idleState;
+        private float _patrolTimeout;
 
         public WolfPatrolState(
             WolfStateContext context,
@@ -20,11 +21,15 @@ namespace WolfPack.Units.States
         public override void Enter()
         {
             WolfBalanceData balance = Context.Balance;
-            Context.MoveAgent.SetSpeed(balance.PatrolWalkSpeed);
+            float walkSpeed = Mathf.Max(0.8f, balance.PatrolWalkSpeed);
+            Context.MoveAgent.SetSpeed(walkSpeed);
 
             Vector3 randomOffset = GetRandomPointInCircle(balance.PatrolRadius);
             Vector3 desiredPoint = Context.PatrolOrigin + randomOffset;
             Vector3 navMeshPoint = Algorithms.SampleNavMeshOrFallback(desiredPoint, Context.MoveAgent.Position);
+
+            float dist = Vector3.Distance(Context.MoveAgent.Position, navMeshPoint);
+            _patrolTimeout = Mathf.Max(8.0f, (dist / walkSpeed) * 2.5f + 3.5f);
 
             Context.MoveAgent.SetDestination(navMeshPoint, balance.PatrolArrivalThreshold * 0.5f);
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
@@ -32,8 +37,9 @@ namespace WolfPack.Units.States
 
         public override void Tick(float deltaTime)
         {
+            _patrolTimeout -= deltaTime;
             WolfBalanceData balance = Context.Balance;
-            if (Context.MoveAgent.HasReachedDestination(balance.PatrolArrivalThreshold))
+            if (_patrolTimeout <= 0f || Context.MoveAgent.HasReachedDestination(balance.PatrolArrivalThreshold))
             {
                 _idleState.SetAutoReturnToPatrol(true);
                 StateMachine.ChangeState<WolfIdleState>();

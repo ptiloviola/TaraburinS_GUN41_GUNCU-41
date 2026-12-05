@@ -11,6 +11,9 @@ namespace WolfPack.Movement
 
         [Tooltip("Множитель скорости катающихся оранжевых препятствий (0 — остановлены).")]
         [Range(0f, 3f)] public float MovingObstacleSpeedMultiplier;
+
+        [Tooltip("Время жизни следов крови и еды на земле (сек) до плавного исчезновения.")]
+        [Range(5f, 180f)] public float GroundStainLifetimeSeconds;
     }
 
     [CreateAssetMenu(fileName = "EnvironmentSettings", menuName = "WolfPack/Settings/Environment Settings")]
@@ -20,7 +23,8 @@ namespace WolfPack.Movement
         [SerializeField] private EnvironmentBalanceData _balance = new EnvironmentBalanceData
         {
             TurnstileRotationSpeedDegPerSec = 20f,
-            MovingObstacleSpeedMultiplier = 1f
+            MovingObstacleSpeedMultiplier = 1f,
+            GroundStainLifetimeSeconds = 45f
         };
 
         public string SettingsId => _settingsId;

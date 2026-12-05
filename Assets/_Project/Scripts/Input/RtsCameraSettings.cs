@@ -25,9 +25,9 @@ namespace WolfPack.Input
             DragPanSpeed = 0.055f,
             ZoomSpeed = 0.08f,
             MinHeight = 8f,
-            MaxHeight = 32f,
-            BoundsX = new Vector2(-30f, 30f),
-            BoundsZ = new Vector2(-30f, 30f)
+            MaxHeight = 42f,
+            BoundsX = new Vector2(-42f, 42f),
+            BoundsZ = new Vector2(-56f, 28f)
         };
 
         public string SettingsId => _settingsId;

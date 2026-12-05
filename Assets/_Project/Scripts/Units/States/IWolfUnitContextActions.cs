@@ -21,5 +21,7 @@ namespace WolfPack.Units.States
         void NotifyOrderCompleted();
         void NotifyEnemyKilled();
         void NotifyDeathFinished();
+        void SpawnBloodBurst(Vector3 worldPosition, Vector3 sprayDirection, float intensity = 1f);
+        void SpawnFoodBurst(Vector3 worldPosition, Vector3 sprayDirection, Color foodColor, float intensity = 1f);
     }
 }

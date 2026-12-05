@@ -11,13 +11,24 @@ namespace WolfPack.Units.WorldTargets
         [SerializeField] private WorldHealthBarView _healthBarView;
 
         private float _currentHealth;
+        private Color _surfaceColor = new Color(0.95f, 0.75f, 0.2f, 1f);
         private Action<InteractableTargetBase> _onDepletedCallback;
 
         public Vector3 Position => transform.position;
         public float MaxHealth => _maxHealth;
         public float CurrentHealth => _currentHealth;
         public float InteractionRadius => _interactionRadius;
+        public Color SurfaceColor => _surfaceColor;
         public bool IsDepleted => _currentHealth <= 0f || !gameObject.activeInHierarchy;
+
+        protected virtual void Awake()
+        {
+            Renderer meshRenderer = GetComponentInChildren<Renderer>();
+            if (meshRenderer != null && meshRenderer.sharedMaterial != null && meshRenderer.sharedMaterial.HasProperty("_Color"))
+            {
+                _surfaceColor = meshRenderer.sharedMaterial.color;
+            }
+        }
 
         public void Initialize(
             Camera sceneCamera,

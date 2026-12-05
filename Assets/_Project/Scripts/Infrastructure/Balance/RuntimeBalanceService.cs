@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using WolfPack.Movement;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -14,11 +15,13 @@ namespace WolfPack.Infrastructure.Balance
         private readonly CrowdSteeringSettings _steeringBlueprint;
         private readonly GroupMovementConfig _groupBlueprint;
         private readonly EnvironmentSettings _environmentBlueprint;
+        private readonly PackVfxSettings _vfxBlueprint;
 
         private WolfBalanceData _wolfBalance;
         private CrowdSteeringBalanceData _steeringBalance;
         private GroupMovementBalanceData _groupBalance;
         private EnvironmentBalanceData _environmentBalance;
+        private PackVfxBalanceData _vfxBalance;
 
         public event Action OnBalanceChanged;
 
@@ -26,6 +29,7 @@ namespace WolfPack.Infrastructure.Balance
         public ref readonly CrowdSteeringBalanceData Steering => ref _steeringBalance;
         public ref readonly GroupMovementBalanceData Group => ref _groupBalance;
         public ref readonly EnvironmentBalanceData Environment => ref _environmentBalance;
+        public ref readonly PackVfxBalanceData Vfx => ref _vfxBalance;
 
         public bool CanSaveToAssets
         {
@@ -43,12 +47,14 @@ namespace WolfPack.Infrastructure.Balance
             WolfUnitConfig wolfBlueprint,
             CrowdSteeringSettings steeringBlueprint,
             GroupMovementConfig groupBlueprint,
-            EnvironmentSettings environmentBlueprint)
+            EnvironmentSettings environmentBlueprint,
+            PackVfxSettings vfxBlueprint)
         {
             _wolfBlueprint = wolfBlueprint != null ? wolfBlueprint : throw new ArgumentNullException(nameof(wolfBlueprint));
             _steeringBlueprint = steeringBlueprint != null ? steeringBlueprint : throw new ArgumentNullException(nameof(steeringBlueprint));
             _groupBlueprint = groupBlueprint != null ? groupBlueprint : throw new ArgumentNullException(nameof(groupBlueprint));
             _environmentBlueprint = environmentBlueprint != null ? environmentBlueprint : throw new ArgumentNullException(nameof(environmentBlueprint));
+            _vfxBlueprint = vfxBlueprint != null ? vfxBlueprint : throw new ArgumentNullException(nameof(vfxBlueprint));
 
             ResetToBlueprints();
         }
@@ -59,6 +65,7 @@ namespace WolfPack.Infrastructure.Balance
             _steeringBalance = _steeringBlueprint.Balance;
             _groupBalance = _groupBlueprint.Balance;
             _environmentBalance = _environmentBlueprint.Balance;
+            _vfxBalance = _vfxBlueprint.Balance;
             OnBalanceChanged?.Invoke();
         }
 
@@ -86,6 +93,12 @@ namespace WolfPack.Infrastructure.Balance
             OnBalanceChanged?.Invoke();
         }
 
+        public void UpdateVfxBalance(in PackVfxBalanceData updated)
+        {
+            _vfxBalance = updated;
+            OnBalanceChanged?.Invoke();
+        }
+
         public bool SaveToScriptableObjects()
         {
 #if UNITY_EDITOR
@@ -93,6 +106,7 @@ namespace WolfPack.Infrastructure.Balance
             WriteJsonToAsset(_steeringBlueprint, JsonUtility.ToJson(new SteeringBalanceWrapper { _balance = _steeringBalance }));
             WriteJsonToAsset(_groupBlueprint, JsonUtility.ToJson(new GroupBalanceWrapper { _balance = _groupBalance }));
             WriteJsonToAsset(_environmentBlueprint, JsonUtility.ToJson(new EnvironmentBalanceWrapper { _balance = _environmentBalance }));
+            WriteJsonToAsset(_vfxBlueprint, JsonUtility.ToJson(new VfxBalanceWrapper { _balance = _vfxBalance }));
             AssetDatabase.SaveAssets();
             return true;
 #else
@@ -135,6 +149,12 @@ namespace WolfPack.Infrastructure.Balance
         private struct EnvironmentBalanceWrapper
         {
             public EnvironmentBalanceData _balance;
+        }
+
+        [Serializable]
+        private struct VfxBalanceWrapper
+        {
+            public PackVfxBalanceData _balance;
         }
 #endif
     }

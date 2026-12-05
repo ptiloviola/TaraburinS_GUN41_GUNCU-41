@@ -6,6 +6,7 @@ using WolfPack.Input;
 using WolfPack.Movement;
 using WolfPack.UI.Views;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 using Zenject;
 
 namespace WolfPack.UI.Presenters
@@ -188,6 +189,10 @@ namespace WolfPack.UI.Presenters
                 });
             AddWolfSlider(0, "Радиус агро Attack-Move", 3f, 20f, "0.0", " м",
                 b => b.AttackMoveAggroRadius, (ref WolfBalanceData b, float v) => b.AttackMoveAggroRadius = v);
+            AddWolfSlider(0, "Задержка воя при тупике", 0.5f, 12f, "0.0", " с",
+                b => b.TrappedHowlDelaySeconds, (ref WolfBalanceData b, float v) => b.TrappedHowlDelaySeconds = v);
+            AddWolfSlider(0, "Длительность воя", 0.8f, 8f, "0.0", " с",
+                b => b.VictoryHowlDuration, (ref WolfBalanceData b, float v) => b.VictoryHowlDuration = v);
 
             // Tab 1: Ранг и Иерархия
             AddWolfSlider(1, "Таяние ранга (/сек)", 0f, 3f, "0.00", "",
@@ -294,12 +299,45 @@ namespace WolfPack.UI.Presenters
                 b => b.TurnstileRotationSpeedDegPerSec, (ref EnvironmentBalanceData b, float v) => b.TurnstileRotationSpeedDegPerSec = v);
             AddEnvironmentSlider(4, "Скорость движ. блоков", 0f, 3f, "0.00", "x",
                 b => b.MovingObstacleSpeedMultiplier, (ref EnvironmentBalanceData b, float v) => b.MovingObstacleSpeedMultiplier = v);
+
+            // Tab 5: Кровь и VFX
+            AddVfxSlider(5, "Размер луж крови", 0.5f, 5.0f, "0.00", " м",
+                b => b.BloodPuddleScale, (ref PackVfxBalanceData b, float v) => b.BloodPuddleScale = v);
+            AddVfxSlider(5, "Лужа под трупом волка", 1.0f, 8.0f, "0.00", " м",
+                b => b.DeathPoolScale, (ref PackVfxBalanceData b, float v) => b.DeathPoolScale = v);
+            AddVfxSlider(5, "Растекание лужи трупа", 1.0f, 15.0f, "0.0", " с",
+                b => b.DeathPoolSpreadSeconds, (ref PackVfxBalanceData b, float v) => b.DeathPoolSpreadSeconds = v);
+            AddVfxSlider(5, "Размер ошмётков еды", 0.4f, 4.0f, "0.00", " м",
+                b => b.FoodStainScale, (ref PackVfxBalanceData b, float v) => b.FoodStainScale = v);
+            AddVfxSlider(5, "Интенсивность брызг", 0.2f, 3.0f, "0.00", "x",
+                b => b.BurstIntensityMultiplier, (ref PackVfxBalanceData b, float v) => b.BurstIntensityMultiplier = v);
+            AddVfxSlider(5, "Сила разлёта брызг", 0.3f, 3.0f, "0.00", "x",
+                b => b.SprayForceMultiplier, (ref PackVfxBalanceData b, float v) => b.SprayForceMultiplier = v);
+            AddVfxSlider(5, "Угол разлёта во все стороны", 15f, 90f, "0", "°",
+                b => b.SpraySpreadAngle, (ref PackVfxBalanceData b, float v) => b.SpraySpreadAngle = v);
+            AddVfxSlider(5, "Размер 3D-хлопьев", 0.4f, 3.0f, "0.00", "x",
+                b => b.ChunkSizeMultiplier, (ref PackVfxBalanceData b, float v) => b.ChunkSizeMultiplier = v);
+            AddVfxSlider(5, "Время хлопьев на земле", 1.5f, 30f, "0.0", " с",
+                b => b.ChunkGroundLifetimeSeconds, (ref PackVfxBalanceData b, float v) => b.ChunkGroundLifetimeSeconds = v);
+            AddVfxSlider(5, "Плотность пятен на удар", 0.2f, 3.0f, "0.00", "x",
+                b => b.StainDensityMultiplier, (ref PackVfxBalanceData b, float v) => b.StainDensityMultiplier = v);
+            AddVfxSlider(5, "Радиус разброса пятен", 0.3f, 4.0f, "0.00", " м",
+                b => b.StainScatterRadius, (ref PackVfxBalanceData b, float v) => b.StainScatterRadius = v);
+            AddVfxSlider(5, "Глубина цвета крови", 0.2f, 1.0f, "0.00", "",
+                b => b.BloodColorDepth, (ref PackVfxBalanceData b, float v) => b.BloodColorDepth = v);
+            AddVfxSlider(5, "Непрозрачность луж", 0.2f, 1.0f, "0.00", "",
+                b => b.StainOpacity, (ref PackVfxBalanceData b, float v) => b.StainOpacity = v);
+            AddVfxSlider(5, "Время жизни луж на карте", 10f, 600f, "0", " с",
+                b => b.StainLifetimeSeconds, (ref PackVfxBalanceData b, float v) => b.StainLifetimeSeconds = v);
+            AddVfxSlider(5, "Лимит активных луж", 60f, 600f, "0", "",
+                b => b.MaxActiveGroundDecals, (ref PackVfxBalanceData b, float v) => b.MaxActiveGroundDecals = Mathf.RoundToInt(v));
         }
 
         private delegate void WolfMutator(ref WolfBalanceData data, float value);
         private delegate void SteeringMutator(ref CrowdSteeringBalanceData data, float value);
         private delegate void GroupMutator(ref GroupMovementBalanceData data, float value);
         private delegate void EnvironmentMutator(ref EnvironmentBalanceData data, float value);
+        private delegate void VfxMutator(ref PackVfxBalanceData data, float value);
 
         private void AddWolfSlider(
             int tabIndex,
@@ -403,6 +441,32 @@ namespace WolfPack.UI.Presenters
 
             rowView.OnValueChanged += handler;
             _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Environment)));
+        }
+
+        private void AddVfxSlider(
+            int tabIndex,
+            string label,
+            float min,
+            float max,
+            string format,
+            string suffix,
+            Func<PackVfxBalanceData, float> getter,
+            VfxMutator mutator)
+        {
+            RuntimeBalanceSliderRowView rowView = _windowView.CreateSliderRow(tabIndex);
+            float initial = getter(_balanceService.Vfx);
+            rowView.Configure(label, min, max, initial, format, suffix);
+
+            Action<float> handler = value =>
+            {
+                PackVfxBalanceData copy = _balanceService.Vfx;
+                mutator(ref copy, value);
+                _balanceService.UpdateVfxBalance(in copy);
+                _windowView.SetStatusMessage("Изменено в реальном времени (не сохранено в SO)", WarningColor);
+            };
+
+            rowView.OnValueChanged += handler;
+            _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Vfx)));
         }
 
         private readonly struct BoundSliderRow

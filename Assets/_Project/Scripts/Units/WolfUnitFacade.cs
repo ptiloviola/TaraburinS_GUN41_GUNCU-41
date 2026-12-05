@@ -7,6 +7,7 @@ using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Movement;
 using WolfPack.Units.States;
+using WolfPack.Units.Vfx;
 using WolfPack.Units.WorldTargets;
 using Zenject;
 
@@ -34,6 +35,7 @@ namespace WolfPack.Units
         private ObjectsMover _objectsMover;
         private WolfSpawnerService _spawnerService;
         private WorldTargetsSpawnerService _targetsSpawnerService;
+        private PackVfxService _vfxService;
         private Camera _sceneCamera;
         private WolfStateContext _context;
         private WolfStateMachine _stateMachine;
@@ -42,10 +44,12 @@ namespace WolfPack.Units
         private WolfEatState _eatState;
         private WolfDuelState _duelState;
         private WolfRestState _restState;
+        private WolfHowlState _howlState;
         private WolfDeadState _deadState;
         private float _currentHealth = 100f;
         private float _satiety = 40f;
         private float _duelCooldownTimer;
+        private float _trappedHowlCooldown;
         private float _impactRecoilTimer;
         private float _impactRecoilCooldown;
         private Vector3 _impactRecoilVelocity;
@@ -123,7 +127,7 @@ namespace WolfPack.Units
                 if (state == _attackState) return _attackState.IsWaitingForOpening ? "Пробивается к цели" : "Атака";
                 if (state == _eatState) return _eatState.IsWaitingForOpening ? "Пробивается к еде" : "Ест";
                 if (state is WolfMoveCommandState) return "Движение";
-                if (state is WolfHowlState) return "Вой";
+                if (state == _howlState) return _howlState.IsTrappedHowl ? "Заперт (воет!)" : "Вой";
                 if (state is WolfPatrolState) return "Патруль";
                 if (state is WolfAppearState) return "Появление";
                 return "Покой";
@@ -140,12 +144,14 @@ namespace WolfPack.Units
             ObjectsMover objectsMover,
             WolfSpawnerService spawnerService,
             WorldTargetsSpawnerService targetsSpawnerService,
+            PackVfxService vfxService,
             Camera sceneCamera)
         {
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _objectsMover = objectsMover != null ? objectsMover : throw new ArgumentNullException(nameof(objectsMover));
             _spawnerService = spawnerService ?? throw new ArgumentNullException(nameof(spawnerService));
             _targetsSpawnerService = targetsSpawnerService ?? throw new ArgumentNullException(nameof(targetsSpawnerService));
+            _vfxService = vfxService ?? throw new ArgumentNullException(nameof(vfxService));
             _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
             EnsureInitialized();
         }
@@ -221,7 +227,7 @@ namespace WolfPack.Units
 
             _idleState = new WolfIdleState(_context, _stateMachine);
             WolfAppearState appearState = new WolfAppearState(_context, _stateMachine);
-            WolfHowlState howlState = new WolfHowlState(_context, _stateMachine, _idleState);
+            _howlState = new WolfHowlState(_context, _stateMachine, _idleState);
             WolfPatrolState patrolState = new WolfPatrolState(_context, _stateMachine, _idleState);
             WolfMoveCommandState moveCommandState = new WolfMoveCommandState(_context, _stateMachine, _idleState, HandleAttackMoveEnemySpotted);
             _attackState = new WolfAttackState(_context, _stateMachine, _idleState);
@@ -232,7 +238,7 @@ namespace WolfPack.Units
 
             _stateMachine.RegisterState(_idleState);
             _stateMachine.RegisterState(appearState);
-            _stateMachine.RegisterState(howlState);
+            _stateMachine.RegisterState(_howlState);
             _stateMachine.RegisterState(patrolState);
             _stateMachine.RegisterState(moveCommandState);
             _stateMachine.RegisterState(_attackState);
@@ -252,6 +258,7 @@ namespace WolfPack.Units
             _moveAgent.SetAgentEnabled(true);
             _orderQueue.Clear();
             _duelCooldownTimer = _context.NextRandomRange(1.5f, 5.5f);
+            _trappedHowlCooldown = 0f;
             _impactRecoilTimer = 0f;
             _impactRecoilCooldown = 0f;
             _impactRecoilVelocity = Vector3.zero;
@@ -399,6 +406,8 @@ namespace WolfPack.Units
 
             if (_currentHealth <= 0f)
             {
+                SpawnBloodBurst(transform.position + Vector3.up * 0.65f, Vector3.up, 1.85f);
+                _vfxService?.SpawnDeathBloodPool(transform.position);
                 _orderQueue.Clear();
                 _objectsMover.CancelAgentMovement(_groupAgent);
                 SetSelected(false);
@@ -433,6 +442,8 @@ namespace WolfPack.Units
             if (_corpseObstacle != null)
             {
                 _corpseObstacle.carving = true;
+                _corpseObstacle.carveOnlyStationary = false;
+                _corpseObstacle.radius = 0.82f;
                 _corpseObstacle.enabled = true;
             }
         }
@@ -471,6 +482,11 @@ namespace WolfPack.Units
             if (_duelCooldownTimer > 0f)
             {
                 _duelCooldownTimer -= deltaTime;
+            }
+
+            if (_trappedHowlCooldown > 0f)
+            {
+                _trappedHowlCooldown -= deltaTime;
             }
 
             if (_impactRecoilCooldown > 0f)
@@ -545,6 +561,31 @@ namespace WolfPack.Units
             }
 
             _stateMachine?.Tick(deltaTime);
+
+            // If the wolf has tried in vain to reach an unreachable destination for a sustained period
+            // (e.g. sealed inside the maze behind corpses), stop pacing and let out a distress howl!
+            float trappedDelay = _balanceService != null && _balanceService.Wolf.TrappedHowlDelaySeconds > 0.3f
+                ? _balanceService.Wolf.TrappedHowlDelaySeconds
+                : 2.0f;
+            if (!IsDead && _moveAgent != null && _moveAgent.IsTrappedUnreachable(trappedDelay) && _trappedHowlCooldown <= 0f)
+            {
+                IWolfState current = _stateMachine?.CurrentState;
+                bool isTryingToReachGoal = current is WolfMoveCommandState
+                                           || current is WolfPatrolState
+                                           || (current == _attackState && !IsActivelyAttacking)
+                                           || (current == _eatState && !IsCurrentlyEating);
+                if (isTryingToReachGoal)
+                {
+                    _orderQueue.Clear();
+                    _objectsMover.CancelAgentMovement(_groupAgent);
+                    _context.InteractionTarget = null;
+                    _context.IsAttackMoveActive = false;
+                    _moveAgent.ResetUnreachableTracking();
+                    _trappedHowlCooldown = _context.NextRandomRange(7.0f, 11.5f);
+                    _howlState.SetTrappedHowl(true);
+                    _stateMachine.ChangeState<WolfHowlState>();
+                }
+            }
 
             if (_moveAgent != null && _balanceService != null && !IsDead && _impactRecoilTimer <= 0f)
             {
@@ -655,6 +696,7 @@ namespace WolfPack.Units
                 return;
             }
 
+            _trappedHowlCooldown = 0f;
             _context.CommandTargetPosition = destination;
             _context.InteractionTarget = null;
             _context.ShouldSprint = isSprint;
@@ -675,6 +717,7 @@ namespace WolfPack.Units
                 throw new ArgumentNullException(nameof(target));
             }
 
+            _trappedHowlCooldown = 0f;
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = target;
             _context.AssignedSlotPosition = assignedSlotPosition;
@@ -695,6 +738,7 @@ namespace WolfPack.Units
                 throw new ArgumentNullException(nameof(resourceTarget));
             }
 
+            _trappedHowlCooldown = 0f;
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = resourceTarget;
             _context.AssignedSlotPosition = assignedSlotPosition;
@@ -890,6 +934,16 @@ namespace WolfPack.Units
         public void NotifyFeedingSlotVacated(InteractableTargetBase foodTarget, Vector3 vacatedSlotPosition)
         {
             _spawnerService.NotifyFeedingSlotVacated(foodTarget, vacatedSlotPosition, this);
+        }
+
+        public void SpawnBloodBurst(Vector3 worldPosition, Vector3 sprayDirection, float intensity = 1f)
+        {
+            _vfxService?.SpawnBloodFleshBurst(worldPosition, sprayDirection, intensity);
+        }
+
+        public void SpawnFoodBurst(Vector3 worldPosition, Vector3 sprayDirection, Color foodColor, float intensity = 1f)
+        {
+            _vfxService?.SpawnFoodFlakesBurst(worldPosition, sprayDirection, foodColor, intensity);
         }
     }
 }

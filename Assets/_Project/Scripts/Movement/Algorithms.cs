@@ -187,15 +187,61 @@ namespace WolfPack.Movement
         {
             if (NavMesh.SamplePosition(point, out NavMeshHit hit, GameConstants.Physics.NavMeshSampleDistance, NavMesh.AllAreas))
             {
-                return hit.position;
+                return PullAwayFromNavMeshEdge(hit.position, 0.95f);
             }
 
             if (NavMesh.SamplePosition(fallback, out NavMeshHit fallbackHit, GameConstants.Physics.NavMeshSampleDistance, NavMesh.AllAreas))
             {
-                return fallbackHit.position;
+                return PullAwayFromNavMeshEdge(fallbackHit.position, 0.95f);
             }
 
             return fallback;
+        }
+
+        public static Vector3 PullAwayFromNavMeshEdge(Vector3 navMeshPoint, float minClearance)
+        {
+            if (minClearance <= 0.05f)
+            {
+                return navMeshPoint;
+            }
+
+            if (!NavMesh.FindClosestEdge(navMeshPoint, out NavMeshHit edgeHit, NavMesh.AllAreas))
+            {
+                return navMeshPoint;
+            }
+
+            if (edgeHit.distance >= minClearance)
+            {
+                return navMeshPoint;
+            }
+
+            Vector3 inward = edgeHit.normal;
+            inward.y = 0f;
+            if (inward.sqrMagnitude < 0.001f)
+            {
+                return navMeshPoint;
+            }
+
+            inward.Normalize();
+            float pullDist = minClearance - edgeHit.distance;
+            Vector3 shifted = navMeshPoint + inward * pullDist;
+
+            // Only accept the inward shift if it stays on the same open NavMesh without crossing another wall
+            if (!NavMesh.Raycast(navMeshPoint, shifted, out _, NavMesh.AllAreas)
+                && NavMesh.SamplePosition(shifted, out NavMeshHit shiftedHit, 0.6f, NavMesh.AllAreas))
+            {
+                return shiftedHit.position;
+            }
+
+            // Try half pull in narrow corridors
+            Vector3 halfShifted = navMeshPoint + inward * (pullDist * 0.5f);
+            if (!NavMesh.Raycast(navMeshPoint, halfShifted, out _, NavMesh.AllAreas)
+                && NavMesh.SamplePosition(halfShifted, out NavMeshHit halfHit, 0.4f, NavMesh.AllAreas))
+            {
+                return halfHit.position;
+            }
+
+            return navMeshPoint;
         }
 
         public static void CalculateRingSlotsAroundTarget(

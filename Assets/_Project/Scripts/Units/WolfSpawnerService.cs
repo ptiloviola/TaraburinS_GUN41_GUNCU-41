@@ -5,6 +5,7 @@ using UnityEngine.AI;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Movement;
+using WolfPack.Units.Vfx;
 using WolfPack.Units.WorldTargets;
 using Zenject;
 
@@ -17,6 +18,7 @@ namespace WolfPack.Units
         private readonly PackSpawnSettings _spawnSettings;
         private readonly RuntimeBalanceService _balanceService;
         private readonly CrowdSteeringSystem _crowdSteeringSystem;
+        private readonly PackVfxService _vfxService;
         private readonly List<WolfUnitFacade> _activeWolves = new List<WolfUnitFacade>();
         private readonly List<WolfUnitFacade> _persistedCorpses = new List<WolfUnitFacade>();
         private readonly List<MoveAgent> _activeMoveAgentsBuffer = new List<MoveAgent>();
@@ -43,6 +45,7 @@ namespace WolfPack.Units
             PackSpawnSettings spawnSettings,
             RuntimeBalanceService balanceService,
             CrowdSteeringSystem crowdSteeringSystem,
+            PackVfxService vfxService,
             Vector3 spawnCenter)
         {
             _wolfPool = wolfPool ?? throw new ArgumentNullException(nameof(wolfPool));
@@ -50,6 +53,7 @@ namespace WolfPack.Units
             _spawnSettings = spawnSettings != null ? spawnSettings : throw new ArgumentNullException(nameof(spawnSettings));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _crowdSteeringSystem = crowdSteeringSystem ?? throw new ArgumentNullException(nameof(crowdSteeringSystem));
+            _vfxService = vfxService ?? throw new ArgumentNullException(nameof(vfxService));
             _spawnCenter = spawnCenter;
         }
 
@@ -280,6 +284,7 @@ namespace WolfPack.Units
         public void ResetPack()
         {
             ClearPersistedCorpses();
+            _vfxService.ClearAllDecals();
 
             for (int i = _activeWolves.Count - 1; i >= 0; i--)
             {

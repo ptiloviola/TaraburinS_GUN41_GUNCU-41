@@ -207,12 +207,18 @@ namespace WolfPack.Units.States
             Context.Actions.AddDominance(balance.DominancePerAttackHit);
             Context.Actions.AddSatiety(balance.SatietyPerAttackHit);
 
+            Vector3 bitePoint = Vector3.Lerp(Context.MoveAgent.Position, targetPos, 0.58f) + Vector3.up * 0.72f;
+            Vector3 sprayDir = (Context.MoveAgent.Position - targetPos).normalized + Vector3.up * 0.7f;
+
             if (wasAlive && Context.InteractionTarget.IsDepleted)
             {
+                Context.Actions.SpawnBloodBurst(targetPos + Vector3.up * 0.8f, Vector3.up, 1.9f);
                 Context.Actions.AddDominance(balance.DominancePerKillBonus);
                 TransitionAfterKill();
                 return;
             }
+
+            Context.Actions.SpawnBloodBurst(bitePoint, sprayDir, 1.15f);
 
             if (Context.Actions.IsFullSatiety)
             {

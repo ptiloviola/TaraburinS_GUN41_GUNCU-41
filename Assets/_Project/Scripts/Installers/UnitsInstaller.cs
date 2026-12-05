@@ -3,6 +3,7 @@ using UnityEngine;
 using WolfPack.Commands;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 using WolfPack.Units.WorldTargets;
 using Zenject;
 
@@ -14,6 +15,7 @@ namespace WolfPack.Installers
         [SerializeField] private WolfUnitConfig _wolfUnitConfig;
         [SerializeField] private PackSpawnSettings _packSpawnSettings;
         [SerializeField] private WorldTargetsSettings _worldTargetsSettings;
+        [SerializeField] private PackVfxSettings _packVfxSettings;
 
         [Header("Unit Prefabs & Containers")]
         [SerializeField] private WolfUnitFacade _wolfPrefab;
@@ -26,6 +28,11 @@ namespace WolfPack.Installers
         [SerializeField] private ResourcePointView _resourcePointPrefab;
         [SerializeField] private Transform _targetsPoolContainer;
 
+        [Header("VFX Prefabs & Containers")]
+        [SerializeField] private ChunkBurstVfxView _chunkBurstVfxPrefab;
+        [SerializeField] private GroundDecalView _groundDecalPrefab;
+        [SerializeField] private Transform _vfxPoolContainer;
+
         [Header("Spawn Anchor")]
         [SerializeField] private Transform _spawnCenterTransform;
 
@@ -34,6 +41,7 @@ namespace WolfPack.Installers
             if (_wolfUnitConfig == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires {nameof(WolfUnitConfig)}.");
             if (_packSpawnSettings == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires {nameof(PackSpawnSettings)}.");
             if (_worldTargetsSettings == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires {nameof(WorldTargetsSettings)}.");
+            if (_packVfxSettings == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires {nameof(PackVfxSettings)}.");
             if (_wolfPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Wolf Prefab.");
             if (_wolfPoolContainer == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Wolf Pool Container.");
             if (_orderMarkerPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Order Marker Prefab.");
@@ -41,12 +49,16 @@ namespace WolfPack.Installers
             if (_attackTargetPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Attack Target Prefab.");
             if (_resourcePointPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Resource Point Prefab.");
             if (_targetsPoolContainer == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Targets Pool Container.");
+            if (_chunkBurstVfxPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Chunk Burst VFX Prefab.");
+            if (_groundDecalPrefab == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires Ground Decal Prefab.");
+            if (_vfxPoolContainer == null) throw new InvalidOperationException($"{nameof(UnitsInstaller)} requires VFX Pool Container.");
 
             Vector3 spawnCenter = _spawnCenterTransform != null ? _spawnCenterTransform.position : Vector3.zero;
 
             Container.Bind<WolfUnitConfig>().FromInstance(_wolfUnitConfig).AsSingle();
             Container.Bind<PackSpawnSettings>().FromInstance(_packSpawnSettings).AsSingle();
             Container.Bind<WorldTargetsSettings>().FromInstance(_worldTargetsSettings).AsSingle();
+            Container.Bind<PackVfxSettings>().FromInstance(_packVfxSettings).AsSingle();
 
             Container.Bind<ComponentPool<WolfUnitFacade>>()
                 .AsSingle()
@@ -63,6 +75,16 @@ namespace WolfPack.Installers
             Container.Bind<ComponentPool<ResourcePointView>>()
                 .AsSingle()
                 .WithArguments(_resourcePointPrefab, _targetsPoolContainer);
+
+            Container.Bind<ComponentPool<ChunkBurstVfxView>>()
+                .AsSingle()
+                .WithArguments(_chunkBurstVfxPrefab, _vfxPoolContainer);
+
+            Container.Bind<ComponentPool<GroundDecalView>>()
+                .AsSingle()
+                .WithArguments(_groundDecalPrefab, _vfxPoolContainer);
+
+            Container.BindInterfacesAndSelfTo<PackVfxService>().AsSingle();
 
             Container.BindInterfacesAndSelfTo<WolfSpawnerService>()
                 .AsSingle()
