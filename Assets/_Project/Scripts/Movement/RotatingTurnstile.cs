@@ -11,6 +11,7 @@ namespace WolfPack.Movement
     {
         private const float CorpseBodyRadius = 0.72f;
         private const float LiveWolfBodyRadius = 0.62f;
+        private const float HeadOnRecoilMinClosingSpeed = 2.8f;
         private const float MaxBladeCullRadiusSqr = 64f;
         private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);
 
@@ -49,11 +50,11 @@ namespace WolfPack.Movement
             }
 
             float spinDir = Mathf.Abs(speedDegPerSec) > 0.001f ? Mathf.Sign(speedDegPerSec) : 1f;
-            SweepOverlappingLiveWolves(spinDir);
+            SweepOverlappingLiveWolves(speedDegPerSec, spinDir);
             PushOverlappingCorpses(spinDir);
         }
 
-        private void SweepOverlappingLiveWolves(float spinDir)
+        private void SweepOverlappingLiveWolves(float speedDegPerSec, float spinDir)
         {
             if (_spawnerService == null || _bladeTransforms == null || _bladeTransforms.Length == 0)
             {
@@ -67,6 +68,7 @@ namespace WolfPack.Movement
             }
 
             Vector3 hubPos = _rotorTransform.position;
+            float angularRadPerSec = speedDegPerSec * Mathf.Deg2Rad;
 
             for (int b = 0; b < _bladeTransforms.Length; b++)
             {
@@ -104,8 +106,26 @@ namespace WolfPack.Movement
                             tangentHint,
                             out Vector3 push))
                     {
+                        MoveAgent moveAgent = wolf.GroupAgent.MoveAgent;
                         // Guide live wolves cleanly along the spinning blade's open pocket
-                        wolf.GroupAgent.MoveAgent.ApplySeparationOffset(push + tangentHint * (push.magnitude * 0.35f));
+                        moveAgent.ApplySeparationOffset(push + tangentHint * (push.magnitude * 0.35f));
+
+                        // High-speed head-on impact against an oncoming spinning blade triggers controlled recoil
+                        Vector3 bladeVelocity = Vector3.Cross(Vector3.up * angularRadPerSec, radiusVec);
+                        Vector3 pushDir = push.sqrMagnitude > 0.0001f ? push.normalized : tangentHint;
+                        Vector3 wolfFwd = moveAgent.Forward;
+                        wolfFwd.y = 0f;
+                        if (wolfFwd.sqrMagnitude > 0.001f && bladeVelocity.sqrMagnitude > 0.25f)
+                        {
+                            wolfFwd.Normalize();
+                            bool frontalHit = Vector3.Dot(wolfFwd, pushDir) < -0.30f;
+                            bool oncomingBlade = Vector3.Dot(bladeVelocity.normalized, wolfFwd) < -0.30f;
+                            float closingSpeed = Vector3.Dot(bladeVelocity - moveAgent.Velocity, pushDir);
+                            if (frontalHit && oncomingBlade && closingSpeed >= HeadOnRecoilMinClosingSpeed)
+                            {
+                                wolf.TriggerImpactRecoil(pushDir, closingSpeed);
+                            }
+                        }
                     }
                 }
             }

@@ -23,6 +23,20 @@ namespace WolfPack.Units
         [Range(35f, 130f)] public float PivotStopAngleDegrees;
         [Tooltip("Скорость разворота на месте (°/с) при переборе лапами с нулевой точки")]
         [Range(90f, 320f)] public float PivotInPlaceTurnSpeed;
+        [Tooltip("Угол (°), при достижении которого волк выходит из разворота на месте и начинает движение вперёд")]
+        [Range(10f, 65f)] public float PivotExitAngleDegrees;
+        [Tooltip("Темп перебора лап (Animator.speed) на шаге/рыси — подгонка шага лап под скорость земли")]
+        [Range(0.4f, 2.5f)] public float WalkAnimSpeedScale;
+        [Tooltip("Темп перебора лап (Animator.speed) на бегу/галопе — подгонка галопа под скорость земли")]
+        [Range(0.4f, 2.5f)] public float RunAnimSpeedScale;
+        [Tooltip("Темп перебора лап (Animator.speed) при радикальном развороте на месте")]
+        [Range(0.7f, 2.4f)] public float PivotAnimSpeedScale;
+        [Tooltip("Чувствительность входа в клипы поворота Move_*_Curve_L/R (больше = раньше и сильнее изгиб корпуса)")]
+        [Range(0.4f, 2.0f)] public float TurnAnimSensitivity;
+        [Tooltip("Плавность перетекания Blend Tree между прямым ходом и поворотом (сек)")]
+        [Range(0.04f, 0.45f)] public float LocomotionTurnDampTime;
+        [Tooltip("Макс. крен (наклон) корпуса внутрь поворота на скорости (°)")]
+        [Range(0f, 15f)] public float TurnBankMaxDegrees;
         [Min(2f)] public float MoveAcceleration;
 
         [Header("Patrol & Idle")]
@@ -136,6 +150,13 @@ namespace WolfPack.Units
             TurnCadenceBoostMax = 0.42f,
             PivotStopAngleDegrees = 78f,
             PivotInPlaceTurnSpeed = 185f,
+            PivotExitAngleDegrees = 32f,
+            WalkAnimSpeedScale = 1.0f,
+            RunAnimSpeedScale = 1.0f,
+            PivotAnimSpeedScale = 1.55f,
+            TurnAnimSensitivity = 1.0f,
+            LocomotionTurnDampTime = 0.20f,
+            TurnBankMaxDegrees = 6.0f,
             MoveAcceleration = 10.5f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,

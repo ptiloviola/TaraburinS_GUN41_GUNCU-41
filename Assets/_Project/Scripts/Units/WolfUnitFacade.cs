@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Movement;
@@ -45,6 +46,9 @@ namespace WolfPack.Units
         private float _currentHealth = 100f;
         private float _satiety = 40f;
         private float _duelCooldownTimer;
+        private float _impactRecoilTimer;
+        private float _impactRecoilCooldown;
+        private Vector3 _impactRecoilVelocity;
         private bool _isInitialized;
 
         public MovingGroupAgent GroupAgent => _groupAgent;
@@ -248,6 +252,9 @@ namespace WolfPack.Units
             _moveAgent.SetAgentEnabled(true);
             _orderQueue.Clear();
             _duelCooldownTimer = _context.NextRandomRange(1.5f, 5.5f);
+            _impactRecoilTimer = 0f;
+            _impactRecoilCooldown = 0f;
+            _impactRecoilVelocity = Vector3.zero;
             _currentHealth = MaxHealth;
             _satiety = _context.NextRandomRange(20f, 55f);
             if (_bodyCollider != null) _bodyCollider.enabled = true;
@@ -351,14 +358,6 @@ namespace WolfPack.Units
         {
             WolfTraits traits = _context.Traits;
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-            float angularSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 110f;
-            float runTurnScale = balance.RunTurnRateMultiplier > 0.1f ? balance.RunTurnRateMultiplier : 0.65f;
-            float turnSlowdown = Mathf.Clamp(balance.TurnSlowdownMax, 0f, 0.75f);
-            float turnInertia = balance.TurnInertiaResponsiveness > 0.5f ? balance.TurnInertiaResponsiveness : 4.6f;
-            float pivotStopAngle = balance.PivotStopAngleDegrees > 20f ? balance.PivotStopAngleDegrees : 78f;
-            float pivotTurnSpeed = balance.PivotInPlaceTurnSpeed > 40f ? balance.PivotInPlaceTurnSpeed : 185f;
-            float acceleration = balance.MoveAcceleration > 1f ? balance.MoveAcceleration : 10.5f;
-
             // High rank grants a strong, visible speed advantage over lower-rank wolves
             float rankSpeedRange = Mathf.Clamp(balance.RankSpeedBonusMax, 0f, 0.8f);
             float rankSpeedFactor = Mathf.Lerp(1f - rankSpeedRange * 0.35f, 1f + rankSpeedRange * 0.65f, traits.NormalizedDominance);
@@ -370,26 +369,14 @@ namespace WolfPack.Units
                     traits.Dominance,
                     traits.PerlinSeed,
                     effectiveSpeedMultiplier,
-                    angularSpeed,
-                    runTurnScale,
-                    turnSlowdown,
-                    turnInertia,
-                    pivotStopAngle,
-                    pivotTurnSpeed,
-                    acceleration);
+                    in balance);
             }
             else
             {
                 _moveAgent.UpdateDynamicRankProfile(
                     traits.Dominance,
                     effectiveSpeedMultiplier,
-                    angularSpeed,
-                    runTurnScale,
-                    turnSlowdown,
-                    turnInertia,
-                    pivotStopAngle,
-                    pivotTurnSpeed,
-                    acceleration);
+                    in balance);
             }
 
             float visualScale = traits.IsAlpha ? 1f + balance.AlphaVisualScaleBonus : 1f;
@@ -486,6 +473,31 @@ namespace WolfPack.Units
                 _duelCooldownTimer -= deltaTime;
             }
 
+            if (_impactRecoilCooldown > 0f)
+            {
+                _impactRecoilCooldown -= deltaTime;
+            }
+
+            if (_impactRecoilTimer > 0f)
+            {
+                _impactRecoilTimer -= deltaTime;
+                if (_impactRecoilVelocity.sqrMagnitude > 0.01f)
+                {
+                    _moveAgent.ApplySeparationOffset(_impactRecoilVelocity * deltaTime);
+                    _impactRecoilVelocity = Vector3.Lerp(_impactRecoilVelocity, Vector3.zero, Mathf.Clamp01(6.5f * deltaTime));
+                }
+
+                if (_impactRecoilTimer <= 0f)
+                {
+                    _moveAgent.SetMovementPaused(false);
+                    _animatorView?.SetClampHorizontalMotion(false);
+                    if (!IsDead && _moveAgent.HasActiveDestination)
+                    {
+                        _animatorView?.CrossFade(GameConstants.AnimatorStates.Locomotion, 0.14f);
+                    }
+                }
+            }
+
             if (_balanceService != null && !IsDead)
             {
                 ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
@@ -534,7 +546,7 @@ namespace WolfPack.Units
 
             _stateMachine?.Tick(deltaTime);
 
-            if (_moveAgent != null && _balanceService != null && !IsDead)
+            if (_moveAgent != null && _balanceService != null && !IsDead && _impactRecoilTimer <= 0f)
             {
                 _moveAgent.TickTurning(deltaTime, _balanceService.Wolf.SprintRunSpeed);
             }
@@ -547,12 +559,13 @@ namespace WolfPack.Units
                     : _moveAgent.RealWorldSpeed;
                 _animatorView.UpdateLocomotion(
                     visualSpeed,
-                    _balanceService.Wolf.SprintRunSpeed,
+                    in _balanceService.Wolf,
                     deltaTime,
                     _moveAgent.CurrentTurnNormalized,
                     _moveAgent.CurrentTurnSharpness,
-                    _balanceService.Wolf.TurnCadenceBoostMax,
-                    _moveAgent.IsPivotingInPlace);
+                    _moveAgent.IsPivotingInPlace,
+                    _moveAgent.ReverseStepIntensity,
+                    _moveAgent.BackwardPushSpeed);
             }
         }
 
@@ -582,6 +595,35 @@ namespace WolfPack.Units
             if (!IsDead && _stateMachine != null && _stateMachine.CurrentState == _eatState)
             {
                 _eatState.ClaimVacatedSlot(slotPosition);
+            }
+        }
+
+        public void TriggerImpactRecoil(Vector3 impactNormal, float closingSpeed)
+        {
+            if (IsDead || _impactRecoilCooldown > 0f || !gameObject.activeInHierarchy || _moveAgent == null)
+            {
+                return;
+            }
+
+            impactNormal.y = 0f;
+            if (impactNormal.sqrMagnitude < 0.001f)
+            {
+                impactNormal = -transform.forward;
+            }
+            else
+            {
+                impactNormal.Normalize();
+            }
+
+            _impactRecoilTimer = 0.46f;
+            _impactRecoilCooldown = 1.65f;
+            _impactRecoilVelocity = impactNormal * Mathf.Clamp(closingSpeed * 0.60f, 2.2f, 5.0f);
+
+            _moveAgent.SetMovementPaused(true);
+            if (_animatorView != null)
+            {
+                _animatorView.SetClampHorizontalMotion(true, 0.32f);
+                _animatorView.CrossFade(GameConstants.AnimatorStates.HitBackStep, 0.06f, true);
             }
         }
 

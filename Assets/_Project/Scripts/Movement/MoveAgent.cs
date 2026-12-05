@@ -14,6 +14,9 @@ namespace WolfPack.Movement
         private Vector3 _intermediateWaypoint;
         private Vector3 _previousFramePosition;
         private float _realWorldSpeed;
+        private float _signedForwardWorldSpeed;
+        private float _sustainedBackwardPushTime;
+        private float _reverseStepIntensity;
         private bool _hasIntermediateWaypoint;
         private bool _hasActiveDestination;
         private float _cornerReachDistance = 1.5f;
@@ -26,7 +29,9 @@ namespace WolfPack.Movement
         private float _turnSlowdownMax = 0.44f;
         private float _turnInertiaResponsiveness = 4.6f;
         private float _pivotStopAngle = 78f;
+        private float _pivotExitAngle = 32f;
         private float _pivotInPlaceTurnSpeed = 185f;
+        private float _turnAnimSensitivity = 1.0f;
         private float _currentAngularVelocity;
         private float _currentTurnNormalized;
         private float _currentTurnSharpness;
@@ -47,6 +52,8 @@ namespace WolfPack.Movement
         public float CurrentSpeed => _navMeshAgent != null && _navMeshAgent.enabled ? _navMeshAgent.velocity.magnitude : 0f;
         public float DesiredSpeed => Mathf.Max(0.5f, _baseSpeed * _individualSpeedMultiplier);
         public float RealWorldSpeed => _realWorldSpeed;
+        public float ReverseStepIntensity => _reverseStepIntensity;
+        public float BackwardPushSpeed => Mathf.Max(0f, -_signedForwardWorldSpeed);
         public float CurrentTurnNormalized => _currentTurnNormalized;
         public float CurrentTurnSharpness => _currentTurnSharpness;
         public bool IsPivotingInPlace => _isPivotingInPlace;
@@ -215,7 +222,7 @@ namespace WolfPack.Movement
             float stopAngle = Mathf.Clamp(_pivotStopAngle, 35f, 130f);
             float standstillEnterAngle = Mathf.Max(36f, stopAngle * 0.72f);
             float enterAngle = currentSpeed < 1.25f ? standstillEnterAngle : stopAngle;
-            float exitAngle = Mathf.Clamp(stopAngle * 0.42f, 20f, 36f);
+            float exitAngle = Mathf.Clamp(_pivotExitAngle, 10f, Mathf.Max(14f, stopAngle - 8f));
             bool farEnoughToPivot = DistanceToGoal > 1.20f;
 
             if (_spinFuseTimer > 0f || !farEnoughToPivot)
@@ -325,8 +332,9 @@ namespace WolfPack.Movement
             }
             else
             {
-                float normFromRate = Mathf.Clamp(_currentAngularVelocity / Mathf.Max(25f, effectiveMaxTurnRate * 0.78f), -1f, 1f);
-                float normFromAngle = Mathf.Clamp(signedAngle / 50f, -1f, 1f);
+                float sens = Mathf.Clamp(_turnAnimSensitivity, 0.4f, 2.0f);
+                float normFromRate = Mathf.Clamp((_currentAngularVelocity / Mathf.Max(25f, effectiveMaxTurnRate * 0.78f)) * sens, -1f, 1f);
+                float normFromAngle = Mathf.Clamp((signedAngle / 50f) * sens, -1f, 1f);
                 float rawTurn = Mathf.Clamp(normFromRate * 0.72f + normFromAngle * 0.28f, -1f, 1f);
                 float smoothMag = Mathf.SmoothStep(0f, 1f, Mathf.Abs(rawTurn));
                 float targetTurnNorm = Mathf.Sign(rawTurn) * smoothMag;
@@ -343,11 +351,59 @@ namespace WolfPack.Movement
                 delta.y = 0f;
                 float instantSpeed = delta.magnitude / dt;
                 _realWorldSpeed = Mathf.Lerp(_realWorldSpeed, instantSpeed, Mathf.Clamp01(12f * dt));
+
+                Vector3 fwd = transform.forward;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude > 0.001f)
+                {
+                    float instantSignedFwd = Vector3.Dot(delta / dt, fwd.normalized);
+                    _signedForwardWorldSpeed = Mathf.Lerp(_signedForwardWorldSpeed, instantSignedFwd, Mathf.Clamp01(14f * dt));
+                }
+                else
+                {
+                    _signedForwardWorldSpeed = 0f;
+                }
+
+                UpdateBackwardPushResponse(dt);
                 TickWaypoints();
                 TickDynamicObstacleRepath(dt);
             }
 
             _previousFramePosition = transform.position;
+        }
+
+        private void UpdateBackwardPushResponse(float dt)
+        {
+            // Initial impact (~0.13s) lets the wolf absorb a brief physical shove; if backward push persists,
+            // smoothly and nonlinearly engage reversed paw stepping proportional to push strength and its decay
+            const float initialSlideDelay = 0.13f;
+            float backwardSpeed = Mathf.Max(0f, -_signedForwardWorldSpeed);
+
+            if (!IsLyingDown && !_isPivotingInPlace && backwardSpeed > 0.16f)
+            {
+                _sustainedBackwardPushTime += dt;
+                if (_sustainedBackwardPushTime >= initialSlideDelay)
+                {
+                    float durationRamp = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_sustainedBackwardPushTime - initialSlideDelay) / 0.22f));
+                    float forceNorm = Mathf.Clamp01((backwardSpeed - 0.16f) / 2.2f);
+                    // Nonlinear curve: gentle steps on light shove, brisk steps on strong push
+                    float nonlinearForce = Mathf.Pow(forceNorm, 0.75f);
+                    float targetIntensity = durationRamp * nonlinearForce;
+                    _reverseStepIntensity = Mathf.Lerp(_reverseStepIntensity, targetIntensity, Mathf.Clamp01(9f * dt));
+                    return;
+                }
+            }
+            else
+            {
+                _sustainedBackwardPushTime = Mathf.Max(0f, _sustainedBackwardPushTime - 2.2f * dt);
+            }
+
+            // Smooth proportional decay as push force fades
+            _reverseStepIntensity = Mathf.Lerp(_reverseStepIntensity, 0f, Mathf.Clamp01(6.5f * dt));
+            if (_reverseStepIntensity < 0.005f)
+            {
+                _reverseStepIntensity = 0f;
+            }
         }
 
         private void TickDynamicObstacleRepath(float dt)
@@ -394,13 +450,7 @@ namespace WolfPack.Movement
             float dominance,
             float perlinSeed,
             float individualSpeedMultiplier,
-            float angularTurnSpeed,
-            float runTurnRateMultiplier,
-            float turnSlowdownMax,
-            float turnInertiaResponsiveness,
-            float pivotStopAngle,
-            float pivotInPlaceTurnSpeed,
-            float acceleration)
+            in WolfPack.Units.WolfBalanceData balance)
         {
             Dominance = Mathf.Clamp(dominance, 0f, 100f);
             PerlinSeed = perlinSeed;
@@ -415,7 +465,7 @@ namespace WolfPack.Movement
             PreferredOvertakeSign = 0;
             OvertakeCommitTimer = 0f;
 
-            ApplyTurningProfile(angularTurnSpeed, runTurnRateMultiplier, turnSlowdownMax, turnInertiaResponsiveness, pivotStopAngle, pivotInPlaceTurnSpeed, acceleration);
+            ApplyTurningProfile(in balance);
 
             // Higher dominance gets lower NavMesh priority value (higher NavMesh avoidance authority)
             _dominanceAvoidancePriority = Mathf.RoundToInt(Mathf.Lerp(75f, 15f, Dominance / 100f));
@@ -426,39 +476,38 @@ namespace WolfPack.Movement
         public void UpdateDynamicRankProfile(
             float dominance,
             float individualSpeedMultiplier,
-            float angularTurnSpeed,
-            float runTurnRateMultiplier,
-            float turnSlowdownMax,
-            float turnInertiaResponsiveness,
-            float pivotStopAngle,
-            float pivotInPlaceTurnSpeed,
-            float acceleration)
+            in WolfPack.Units.WolfBalanceData balance)
         {
             Dominance = Mathf.Clamp(dominance, 0f, 100f);
             _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.6f, 1.85f);
 
-            ApplyTurningProfile(angularTurnSpeed, runTurnRateMultiplier, turnSlowdownMax, turnInertiaResponsiveness, pivotStopAngle, pivotInPlaceTurnSpeed, acceleration);
+            ApplyTurningProfile(in balance);
 
             _dominanceAvoidancePriority = Mathf.RoundToInt(Mathf.Lerp(75f, 15f, Dominance / 100f));
             SetAvoidancePriority(_dominanceAvoidancePriority);
             ApplyEffectiveSpeed();
         }
 
-        private void ApplyTurningProfile(
-            float angularTurnSpeed,
-            float runTurnRateMultiplier,
-            float turnSlowdownMax,
-            float turnInertiaResponsiveness,
-            float pivotStopAngle,
-            float pivotInPlaceTurnSpeed,
-            float acceleration)
+        private void ApplyTurningProfile(in WolfPack.Units.WolfBalanceData balance)
         {
+            float angularTurnSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 110f;
+            float runTurnRateMultiplier = balance.RunTurnRateMultiplier > 0.1f ? balance.RunTurnRateMultiplier : 0.65f;
+            float turnSlowdownMax = Mathf.Clamp(balance.TurnSlowdownMax, 0f, 0.75f);
+            float turnInertiaResponsiveness = balance.TurnInertiaResponsiveness > 0.5f ? balance.TurnInertiaResponsiveness : 4.6f;
+            float pivotStopAngle = balance.PivotStopAngleDegrees > 20f ? balance.PivotStopAngleDegrees : 78f;
+            float pivotExitAngle = balance.PivotExitAngleDegrees > 5f ? balance.PivotExitAngleDegrees : 32f;
+            float pivotInPlaceTurnSpeed = balance.PivotInPlaceTurnSpeed > 40f ? balance.PivotInPlaceTurnSpeed : 185f;
+            float turnAnimSensitivity = balance.TurnAnimSensitivity > 0.1f ? balance.TurnAnimSensitivity : 1.0f;
+            float acceleration = balance.MoveAcceleration > 1f ? balance.MoveAcceleration : 10.5f;
+
             _angularTurnSpeed = Mathf.Clamp(angularTurnSpeed, 40f, 360f);
             _runTurnRateMultiplier = Mathf.Clamp(runTurnRateMultiplier, 0.25f, 1f);
-            _turnSlowdownMax = Mathf.Clamp(turnSlowdownMax, 0f, 0.75f);
+            _turnSlowdownMax = turnSlowdownMax;
             _turnInertiaResponsiveness = Mathf.Clamp(turnInertiaResponsiveness, 1.5f, 15f);
             _pivotStopAngle = Mathf.Clamp(pivotStopAngle, 35f, 130f);
+            _pivotExitAngle = Mathf.Clamp(pivotExitAngle, 10f, 65f);
             _pivotInPlaceTurnSpeed = Mathf.Clamp(pivotInPlaceTurnSpeed, 90f, 320f);
+            _turnAnimSensitivity = Mathf.Clamp(turnAnimSensitivity, 0.4f, 2.0f);
 
             if (_navMeshAgent != null)
             {
@@ -709,6 +758,9 @@ namespace WolfPack.Movement
             _navMeshAgent.ResetPath();
             _previousFramePosition = transform.position;
             _realWorldSpeed = 0f;
+            _signedForwardWorldSpeed = 0f;
+            _sustainedBackwardPushTime = 0f;
+            _reverseStepIntensity = 0f;
         }
 
         private void ApplyEffectiveSpeed()

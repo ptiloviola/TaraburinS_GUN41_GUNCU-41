@@ -85,6 +85,7 @@ namespace WolfPack.Editor
             "Notice_Hearing",
             "Notice_Look",
             "BackStep",
+            "Hit_BackStep",
             "Dead",
             "Appear"
         };
@@ -234,6 +235,9 @@ namespace WolfPack.Editor
             AssetDatabase.AddObjectToAsset(locomotionTree, controller);
             locomotionState.motion = locomotionTree;
 
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk_Curve_L", new Vector2(-1f, -0.33f), -1f);
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk", new Vector2(0f, -0.33f), -1f);
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk_Curve_R", new Vector2(1f, -0.33f), -1f);
             AddBlendChild(locomotionTree, clipsByShortName, "A Wait", new Vector2(0f, 0f));
             AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk_Curve_L", new Vector2(-1f, 0.33f));
             AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk", new Vector2(0f, 0.33f));
@@ -1493,11 +1497,18 @@ namespace WolfPack.Editor
             BlendTree tree,
             Dictionary<string, AnimationClip> clips,
             string clipName,
-            Vector2 position)
+            Vector2 position,
+            float timeScale = 1f)
         {
             if (clips.TryGetValue(clipName, out AnimationClip clip))
             {
                 tree.AddChild(clip, position);
+                if (Mathf.Abs(timeScale - 1f) > 0.001f)
+                {
+                    ChildMotion[] children = tree.children;
+                    children[children.Length - 1].timeScale = timeScale;
+                    tree.children = children;
+                }
             }
             else
             {
@@ -1541,6 +1552,13 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "TurnCadenceBoostMax", 0.42f);
             SetFloatIfZero(balance, "PivotStopAngleDegrees", 78f);
             SetFloatIfZero(balance, "PivotInPlaceTurnSpeed", 185f);
+            SetFloatIfZero(balance, "PivotExitAngleDegrees", 32f);
+            SetFloatIfZero(balance, "WalkAnimSpeedScale", 1.0f);
+            SetFloatIfZero(balance, "RunAnimSpeedScale", 1.0f);
+            SetFloatIfZero(balance, "PivotAnimSpeedScale", 1.55f);
+            SetFloatIfZero(balance, "TurnAnimSensitivity", 1.0f);
+            SetFloatIfZero(balance, "LocomotionTurnDampTime", 0.20f);
+            SetFloatIfZero(balance, "TurnBankMaxDegrees", 6.0f);
             SetFloatIfZero(balance, "MoveAcceleration", 10.5f);
             SetFloatIfZero(balance, "PostCommandIdleMinDuration", 3.5f);
             SetFloatIfZero(balance, "PostCommandIdleMaxDuration", 8.5f);

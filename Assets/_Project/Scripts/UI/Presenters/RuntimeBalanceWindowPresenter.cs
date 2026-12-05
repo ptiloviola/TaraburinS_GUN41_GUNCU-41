@@ -125,27 +125,41 @@ namespace WolfPack.UI.Presenters
 
         private void BuildSliderRows()
         {
-            // Tab 0: Движение и Патруль
-            AddWolfSlider(0, "Скорость патруля (м/с)", 0.8f, 6f, "0.0", " м/с",
+            // Tab 0: Движение и Калибровка походки (сгруппировано по этапам [1] Лапы, [2] Дуга, [3] Разворот)
+            AddWolfSlider(0, "[1] Скорость шага/патруля", 0.8f, 6f, "0.0", " м/с",
                 b => b.PatrolWalkSpeed, (ref WolfBalanceData b, float v) => b.PatrolWalkSpeed = v);
-            AddWolfSlider(0, "Скорость бега (м/с)", 3f, 14f, "0.0", " м/с",
+            AddWolfSlider(0, "[1] Темп лап (Шаг)", 0.4f, 2.5f, "0.00", "x",
+                b => b.WalkAnimSpeedScale, (ref WolfBalanceData b, float v) => b.WalkAnimSpeedScale = v);
+            AddWolfSlider(0, "[1] Скорость бега", 3f, 14f, "0.0", " м/с",
                 b => b.SprintRunSpeed, (ref WolfBalanceData b, float v) => b.SprintRunSpeed = v);
-            AddWolfSlider(0, "Скорость поворота (°/с)", 45f, 260f, "0", "°/с",
+            AddWolfSlider(0, "[1] Темп лап (Бег)", 0.4f, 2.5f, "0.00", "x",
+                b => b.RunAnimSpeedScale, (ref WolfBalanceData b, float v) => b.RunAnimSpeedScale = v);
+            AddWolfSlider(0, "[1] Ускорение (м/с²)", 3f, 25f, "0.0", "",
+                b => b.MoveAcceleration, (ref WolfBalanceData b, float v) => b.MoveAcceleration = v);
+            AddWolfSlider(0, "[2] Поворот на шаге (°/с)", 45f, 260f, "0", "°/с",
                 b => b.AngularTurnSpeed, (ref WolfBalanceData b, float v) => b.AngularTurnSpeed = v);
-            AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
+            AddWolfSlider(0, "[2] Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);
-            AddWolfSlider(0, "Сброс скорости в повороте", 0f, 0.75f, "0.00", "",
+            AddWolfSlider(0, "[2] Сброс скорости в дуге", 0f, 0.75f, "0.00", "",
                 b => b.TurnSlowdownMax, (ref WolfBalanceData b, float v) => b.TurnSlowdownMax = v);
+            AddWolfSlider(0, "[3] Угол разворота на месте", 35f, 130f, "0", "°",
+                b => b.PivotStopAngleDegrees, (ref WolfBalanceData b, float v) => b.PivotStopAngleDegrees = v);
+            AddWolfSlider(0, "[3] Угол выхода из разворота", 10f, 65f, "0", "°",
+                b => b.PivotExitAngleDegrees, (ref WolfBalanceData b, float v) => b.PivotExitAngleDegrees = v);
+            AddWolfSlider(0, "[3] Скорость разворота (°/с)", 90f, 320f, "0", "°/с",
+                b => b.PivotInPlaceTurnSpeed, (ref WolfBalanceData b, float v) => b.PivotInPlaceTurnSpeed = v);
+            AddWolfSlider(0, "[3] Темп лап (Разворот)", 0.7f, 2.4f, "0.00", "x",
+                b => b.PivotAnimSpeedScale, (ref WolfBalanceData b, float v) => b.PivotAnimSpeedScale = v);
             AddWolfSlider(0, "Инерция входа в поворот", 1.5f, 12f, "0.0", "",
                 b => b.TurnInertiaResponsiveness, (ref WolfBalanceData b, float v) => b.TurnInertiaResponsiveness = v);
-            AddWolfSlider(0, "Ускорение лап в повороте", 0f, 1f, "0.00", "",
+            AddWolfSlider(0, "Чувствительность изгиба", 0.4f, 2f, "0.00", "x",
+                b => b.TurnAnimSensitivity, (ref WolfBalanceData b, float v) => b.TurnAnimSensitivity = v);
+            AddWolfSlider(0, "Плавность смеш. поворота", 0.04f, 0.45f, "0.00", " с",
+                b => b.LocomotionTurnDampTime, (ref WolfBalanceData b, float v) => b.LocomotionTurnDampTime = v);
+            AddWolfSlider(0, "Ускорение лап в дуге", 0f, 1f, "0.00", "",
                 b => b.TurnCadenceBoostMax, (ref WolfBalanceData b, float v) => b.TurnCadenceBoostMax = v);
-            AddWolfSlider(0, "Угол разворота на месте", 35f, 130f, "0", "°",
-                b => b.PivotStopAngleDegrees, (ref WolfBalanceData b, float v) => b.PivotStopAngleDegrees = v);
-            AddWolfSlider(0, "Скорость разворота на месте", 90f, 320f, "0", "°/с",
-                b => b.PivotInPlaceTurnSpeed, (ref WolfBalanceData b, float v) => b.PivotInPlaceTurnSpeed = v);
-            AddWolfSlider(0, "Ускорение (м/с²)", 3f, 25f, "0.0", "",
-                b => b.MoveAcceleration, (ref WolfBalanceData b, float v) => b.MoveAcceleration = v);
+            AddWolfSlider(0, "Крен корпуса в повороте", 0f, 15f, "0.0", "°",
+                b => b.TurnBankMaxDegrees, (ref WolfBalanceData b, float v) => b.TurnBankMaxDegrees = v);
             AddWolfSlider(0, "Радиус патруля (м)", 4f, 35f, "0.0", " м",
                 b => b.PatrolRadius, (ref WolfBalanceData b, float v) => b.PatrolRadius = v);
             AddWolfSlider(0, "Ожидание после приказа (мин)", 0.5f, 15f, "0.0", " с",

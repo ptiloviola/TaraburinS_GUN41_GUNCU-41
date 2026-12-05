@@ -26,6 +26,7 @@ namespace WolfPack.Units
         private float _maxHorizontalOffset = DefaultMaxLungeDistance;
         private float _baseRandomSpeed = 1f;
         private float _currentBankAngle;
+        private bool _isInTemporaryReverseStep;
         private System.Random _rng;
 
         private void Awake()
@@ -99,19 +100,38 @@ namespace WolfPack.Units
 
         public void UpdateLocomotion(
             float currentSpeed,
-            float maxRunSpeed,
+            in WolfBalanceData balance,
             float deltaTime,
             float? explicitTurnNormalized = null,
             float turnSharpness = 0f,
-            float turnCadenceBoostMax = 0.42f,
-            bool isPivotingInPlace = false)
+            bool isPivotingInPlace = false,
+            float reverseStepIntensity = 0f,
+            float backwardPushSpeed = 0f)
         {
             if (_animator == null || deltaTime <= 0.0001f)
             {
                 return;
             }
 
-            float rawSpeedNorm = currentSpeed / Mathf.Max(0.5f, maxRunSpeed);
+            // If a standing idle wolf is pushed backward continuously, temporarily enter Locomotion
+            // so its paws step backward in sync with the push, then return smoothly to Wait once settled
+            if (_hasCurrentState && _currentStateHash == GameConstants.AnimatorStates.Wait && reverseStepIntensity > 0.14f)
+            {
+                _isInTemporaryReverseStep = true;
+                CrossFade(GameConstants.AnimatorStates.Locomotion, 0.09f);
+            }
+            else if (_isInTemporaryReverseStep && reverseStepIntensity < 0.03f && currentSpeed < 0.12f)
+            {
+                _isInTemporaryReverseStep = false;
+                CrossFade(GameConstants.AnimatorStates.Wait, 0.14f);
+            }
+            else if (_currentStateHash != GameConstants.AnimatorStates.Locomotion)
+            {
+                _isInTemporaryReverseStep = false;
+            }
+
+            float maxRunSpeed = Mathf.Max(0.5f, balance.SprintRunSpeed);
+            float rawSpeedNorm = currentSpeed / maxRunSpeed;
             float speedNorm = Mathf.Clamp01(rawSpeedNorm);
 
             Vector3 currentForward = GetFlatForward();
@@ -133,8 +153,11 @@ namespace WolfPack.Units
                     : 0f;
             }
 
+            bool isReverseStepping = !isPivotingInPlace && reverseStepIntensity > 0.02f;
+
             // During pivot-in-place, immediately step legs into Move_Walk_Curve_L/R (0.34) with crisp damping;
-            // during normal locomotion, use soft SmoothStep damping so straight->turn has zero abrupt seam
+            // during sustained backward push, blend smoothly into negative Speed (-0.33 * intensity)
+            float configuredTurnDamp = balance.LocomotionTurnDampTime > 0.02f ? balance.LocomotionTurnDampTime : TurnDampTime;
             float animSpeedNorm;
             float effectiveSpeedDamp;
             float effectiveTurnDamp;
@@ -144,13 +167,19 @@ namespace WolfPack.Units
                 effectiveSpeedDamp = 0.09f;
                 effectiveTurnDamp = 0.08f;
             }
+            else if (isReverseStepping)
+            {
+                animSpeedNorm = -0.33f * Mathf.Clamp01(reverseStepIntensity);
+                effectiveSpeedDamp = 0.09f;
+                effectiveTurnDamp = 0.14f;
+            }
             else
             {
                 float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
                 float minTurnBlendFloor = smoothSharpness * 0.30f;
                 animSpeedNorm = Mathf.Max(speedNorm, minTurnBlendFloor);
                 effectiveSpeedDamp = SpeedDampTime;
-                effectiveTurnDamp = TurnDampTime;
+                effectiveTurnDamp = configuredTurnDamp;
             }
 
             _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, animSpeedNorm, effectiveSpeedDamp, deltaTime);
@@ -159,16 +188,27 @@ namespace WolfPack.Units
             bool isLocomotion = _hasCurrentState && _currentStateHash == GameConstants.AnimatorStates.Locomotion;
             if (isLocomotion)
             {
+                float walkScale = balance.WalkAnimSpeedScale > 0.1f ? balance.WalkAnimSpeedScale : 1.0f;
+                float runScale = balance.RunAnimSpeedScale > 0.1f ? balance.RunAnimSpeedScale : 1.0f;
+                float pivotScale = balance.PivotAnimSpeedScale > 0.1f ? balance.PivotAnimSpeedScale : 1.55f;
+                float turnCadenceBoostMax = Mathf.Clamp(balance.TurnCadenceBoostMax, 0f, 1.0f);
+
                 float targetAnimSpeed;
                 if (isPivotingInPlace)
                 {
-                    // Brisk nimble paw-stepping while turning on the spot
-                    float pivotCadence = 1f + Mathf.Max(0.45f, Mathf.Clamp(turnCadenceBoostMax, 0f, 1.0f));
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * pivotCadence, 1.15f, 1.72f);
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * pivotScale, 0.70f, 2.40f);
+                }
+                else if (isReverseStepping)
+                {
+                    // Proportional nonlinear paw speed matching the backward push speed and its decay
+                    float pushRatio = Mathf.Clamp(backwardPushSpeed / Mathf.Max(1.0f, balance.PatrolWalkSpeed), 0.35f, 1.55f);
+                    float nonlinearCadence = Mathf.Lerp(0.65f, 1.45f, Mathf.Pow(Mathf.Clamp01(pushRatio / 1.4f), 0.8f));
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * walkScale * nonlinearCadence, 0.55f, 1.75f);
                 }
                 else
                 {
-                    // Ground-speed stride matching: reduces foot sliding when moving slower or faster than clip reference
+                    // Gait-specific cadence calibration (Walk vs Run) + ground-speed stride matching
+                    float gaitCalibration = Mathf.Lerp(walkScale, runScale, Mathf.SmoothStep(0f, 1f, speedNorm));
                     float groundMatch = 1f;
                     if (rawSpeedNorm > 0.04f && rawSpeedNorm < 0.28f)
                     {
@@ -176,15 +216,15 @@ namespace WolfPack.Units
                     }
                     else if (rawSpeedNorm > 1.0f)
                     {
-                        groundMatch = Mathf.Clamp(rawSpeedNorm, 1.0f, 1.25f);
+                        groundMatch = Mathf.Clamp(rawSpeedNorm, 1.0f, 1.30f);
                     }
 
                     float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
-                    float turnCadence = 1f + smoothSharpness * Mathf.Clamp(turnCadenceBoostMax, 0f, 1.0f);
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * groundMatch * turnCadence, 0.72f, 1.65f);
+                    float turnCadence = 1f + smoothSharpness * turnCadenceBoostMax;
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * gaitCalibration * groundMatch * turnCadence, 0.50f, 2.40f);
                 }
 
-                float cadenceLerp = isPivotingInPlace ? 10.0f : 6.5f;
+                float cadenceLerp = (isPivotingInPlace || isReverseStepping) ? 10.0f : 6.5f;
                 _animator.speed = Mathf.Lerp(_animator.speed, targetAnimSpeed, Mathf.Clamp01(cadenceLerp * deltaTime));
             }
             else
@@ -192,11 +232,12 @@ namespace WolfPack.Units
                 _animator.speed = Mathf.Lerp(_animator.speed, _baseRandomSpeed, Mathf.Clamp01(6.5f * deltaTime));
             }
 
-            // Subtle inward body bank lean on curved movement (zeroed while pivoting on the spot or idle)
+            // Subtle inward body bank lean on curved movement (zeroed while pivoting, reversing, or idle)
             if (_modelTransform != null)
             {
-                float targetBank = (isLocomotion && !isPivotingInPlace)
-                    ? -turnNorm * Mathf.Clamp01(speedNorm * 1.1f) * MaxTurnBankDegrees
+                float maxBank = Mathf.Clamp(balance.TurnBankMaxDegrees, 0f, 15f);
+                float targetBank = (isLocomotion && !isPivotingInPlace && !isReverseStepping)
+                    ? -turnNorm * Mathf.Clamp01(speedNorm * 1.1f) * maxBank
                     : 0f;
                 _currentBankAngle = Mathf.Lerp(_currentBankAngle, targetBank, Mathf.Clamp01(5.5f * deltaTime));
                 _modelTransform.localRotation = Quaternion.Euler(0f, 0f, _currentBankAngle);
@@ -246,6 +287,7 @@ namespace WolfPack.Units
             _currentStateHash = 0;
             _maxHorizontalOffset = DefaultMaxLungeDistance;
             _currentBankAngle = 0f;
+            _isInTemporaryReverseStep = false;
             _previousForward = GetFlatForward();
 
             if (_modelTransform != null)

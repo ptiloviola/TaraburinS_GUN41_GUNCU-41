@@ -38,6 +38,7 @@ namespace WolfPack.Infrastructure
             public static readonly int NoticeHearing = Animator.StringToHash("Notice_Hearing");
             public static readonly int NoticeLook = Animator.StringToHash("Notice_Look");
             public static readonly int BackStep = Animator.StringToHash("BackStep");
+            public static readonly int HitBackStep = Animator.StringToHash("Hit_BackStep");
             public static readonly int Dead = Animator.StringToHash("Dead");
             public static readonly int Appear = Animator.StringToHash("Appear");
         }
