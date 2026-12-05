@@ -10,8 +10,8 @@ namespace WolfPack.Units
         private const float MinAnimatorSpeedMultiplier = 0.86f;
         private const float MaxAnimatorSpeedMultiplier = 1.16f;
         private const float MaxTurnRateDegPerSec = 95f;
-        private const float SpeedDampTime = 0.20f;
-        private const float TurnDampTime = 0.22f;
+        private const float SpeedDampTime = 0.11f;
+        private const float TurnDampTime = 0.20f;
         private const float MaxTurnBankDegrees = 6.0f;
 
         [SerializeField] private Animator _animator;
@@ -103,7 +103,8 @@ namespace WolfPack.Units
             float deltaTime,
             float? explicitTurnNormalized = null,
             float turnSharpness = 0f,
-            float turnCadenceBoostMax = 0.58f)
+            float turnCadenceBoostMax = 0.42f,
+            bool isPivotingInPlace = false)
         {
             if (_animator == null || deltaTime <= 0.0001f)
             {
@@ -120,7 +121,7 @@ namespace WolfPack.Units
             float turnNorm;
             if (explicitTurnNormalized.HasValue)
             {
-                turnNorm = (speedNorm >= 0.05f || turnSharpness > 0.08f)
+                turnNorm = (isPivotingInPlace || speedNorm >= 0.05f || turnSharpness > 0.08f)
                     ? Mathf.Clamp(explicitTurnNormalized.Value, -1f, 1f)
                     : 0f;
             }
@@ -132,32 +133,69 @@ namespace WolfPack.Units
                     : 0f;
             }
 
-            // Smoothly keep a gentle walk-curve floor only during active turns so straight->turn has zero abrupt seam
-            float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
-            float minTurnBlendFloor = smoothSharpness * 0.30f;
-            float animSpeedNorm = Mathf.Max(speedNorm, minTurnBlendFloor);
+            // During pivot-in-place, immediately step legs into Move_Walk_Curve_L/R (0.34) with crisp damping;
+            // during normal locomotion, use soft SmoothStep damping so straight->turn has zero abrupt seam
+            float animSpeedNorm;
+            float effectiveSpeedDamp;
+            float effectiveTurnDamp;
+            if (isPivotingInPlace)
+            {
+                animSpeedNorm = Mathf.Max(speedNorm, 0.34f);
+                effectiveSpeedDamp = 0.09f;
+                effectiveTurnDamp = 0.08f;
+            }
+            else
+            {
+                float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
+                float minTurnBlendFloor = smoothSharpness * 0.30f;
+                animSpeedNorm = Mathf.Max(speedNorm, minTurnBlendFloor);
+                effectiveSpeedDamp = SpeedDampTime;
+                effectiveTurnDamp = TurnDampTime;
+            }
 
-            _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, animSpeedNorm, SpeedDampTime, deltaTime);
-            _animator.SetFloat(GameConstants.AnimatorStates.TurnParam, turnNorm, TurnDampTime, deltaTime);
+            _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, animSpeedNorm, effectiveSpeedDamp, deltaTime);
+            _animator.SetFloat(GameConstants.AnimatorStates.TurnParam, turnNorm, effectiveTurnDamp, deltaTime);
 
             bool isLocomotion = _hasCurrentState && _currentStateHash == GameConstants.AnimatorStates.Locomotion;
             if (isLocomotion)
             {
-                // Smoothly accelerate paw cadence proportionally to turn steepness + sprint overshoot
-                float turnCadence = 1f + smoothSharpness * Mathf.Clamp(turnCadenceBoostMax, 0f, 1.0f);
-                float sprintOvershoot = rawSpeedNorm > 1f ? Mathf.Clamp(rawSpeedNorm, 1f, 1.20f) : 1f;
-                float targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * turnCadence * sprintOvershoot, 0.80f, 1.65f);
-                _animator.speed = Mathf.Lerp(_animator.speed, targetAnimSpeed, Mathf.Clamp01(5.0f * deltaTime));
+                float targetAnimSpeed;
+                if (isPivotingInPlace)
+                {
+                    // Brisk nimble paw-stepping while turning on the spot
+                    float pivotCadence = 1f + Mathf.Max(0.45f, Mathf.Clamp(turnCadenceBoostMax, 0f, 1.0f));
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * pivotCadence, 1.15f, 1.72f);
+                }
+                else
+                {
+                    // Ground-speed stride matching: reduces foot sliding when moving slower or faster than clip reference
+                    float groundMatch = 1f;
+                    if (rawSpeedNorm > 0.04f && rawSpeedNorm < 0.28f)
+                    {
+                        groundMatch = Mathf.Lerp(0.74f, 1.0f, rawSpeedNorm / 0.28f);
+                    }
+                    else if (rawSpeedNorm > 1.0f)
+                    {
+                        groundMatch = Mathf.Clamp(rawSpeedNorm, 1.0f, 1.25f);
+                    }
+
+                    float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
+                    float turnCadence = 1f + smoothSharpness * Mathf.Clamp(turnCadenceBoostMax, 0f, 1.0f);
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * groundMatch * turnCadence, 0.72f, 1.65f);
+                }
+
+                float cadenceLerp = isPivotingInPlace ? 10.0f : 6.5f;
+                _animator.speed = Mathf.Lerp(_animator.speed, targetAnimSpeed, Mathf.Clamp01(cadenceLerp * deltaTime));
             }
             else
             {
                 _animator.speed = Mathf.Lerp(_animator.speed, _baseRandomSpeed, Mathf.Clamp01(6.5f * deltaTime));
             }
 
-            // Subtle inward body bank lean on curved movement (zeroed when idle or in other states)
+            // Subtle inward body bank lean on curved movement (zeroed while pivoting on the spot or idle)
             if (_modelTransform != null)
             {
-                float targetBank = isLocomotion
+                float targetBank = (isLocomotion && !isPivotingInPlace)
                     ? -turnNorm * Mathf.Clamp01(speedNorm * 1.1f) * MaxTurnBankDegrees
                     : 0f;
                 _currentBankAngle = Mathf.Lerp(_currentBankAngle, targetBank, Mathf.Clamp01(5.5f * deltaTime));
@@ -176,7 +214,16 @@ namespace WolfPack.Units
             _currentStateHash = stateHash;
             _hasCurrentState = true;
 
-            float effectiveFade = IsLyingOrLongIdle(_previousStateHash) ? 0.10f : fadeDuration;
+            float effectiveFade = fadeDuration;
+            if (IsLyingOrLongIdle(_previousStateHash))
+            {
+                effectiveFade = 0.10f;
+            }
+            else if (stateHash == GameConstants.AnimatorStates.Locomotion || _previousStateHash == GameConstants.AnimatorStates.Locomotion)
+            {
+                // Snappier transitions into/out of Locomotion prevent gliding on start and stop
+                effectiveFade = Mathf.Min(fadeDuration, 0.11f);
+            }
             if (_rng != null && IsLoopingState(stateHash))
             {
                 float randomTimeOffsetSeconds = (float)_rng.NextDouble() * 2.20f;

@@ -1539,6 +1539,8 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "TurnSlowdownMax", 0.44f);
             SetFloatIfZero(balance, "TurnInertiaResponsiveness", 4.6f);
             SetFloatIfZero(balance, "TurnCadenceBoostMax", 0.42f);
+            SetFloatIfZero(balance, "PivotStopAngleDegrees", 78f);
+            SetFloatIfZero(balance, "PivotInPlaceTurnSpeed", 185f);
             SetFloatIfZero(balance, "MoveAcceleration", 10.5f);
             SetFloatIfZero(balance, "PostCommandIdleMinDuration", 3.5f);
             SetFloatIfZero(balance, "PostCommandIdleMaxDuration", 8.5f);

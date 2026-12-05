@@ -17,8 +17,12 @@ namespace WolfPack.Units
         [Range(0f, 0.75f)] public float TurnSlowdownMax;
         [Tooltip("Плавность набора угловой скорости (инерция корпуса при входе/выходе из поворота)")]
         [Range(1.5f, 15f)] public float TurnInertiaResponsiveness;
-        [Tooltip("Ускорение перебора лап (Animator.speed) при крутых поворотах (0.55 = до +55% к частоте шагов)")]
+        [Tooltip("Ускорение перебора лап (Animator.speed) при крутых поворотах (0.42 = до +42% к частоте шагов)")]
         [Range(0f, 1.0f)] public float TurnCadenceBoostMax;
+        [Tooltip("Угол (°), свыше которого волк сначала разворачивается на месте, прежде чем начать движение")]
+        [Range(35f, 130f)] public float PivotStopAngleDegrees;
+        [Tooltip("Скорость разворота на месте (°/с) при переборе лапами с нулевой точки")]
+        [Range(90f, 320f)] public float PivotInPlaceTurnSpeed;
         [Min(2f)] public float MoveAcceleration;
 
         [Header("Patrol & Idle")]
@@ -130,6 +134,8 @@ namespace WolfPack.Units
             TurnSlowdownMax = 0.44f,
             TurnInertiaResponsiveness = 4.6f,
             TurnCadenceBoostMax = 0.42f,
+            PivotStopAngleDegrees = 78f,
+            PivotInPlaceTurnSpeed = 185f,
             MoveAcceleration = 10.5f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,

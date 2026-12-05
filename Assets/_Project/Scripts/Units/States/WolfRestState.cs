@@ -7,24 +7,14 @@ namespace WolfPack.Units.States
 {
     public sealed class WolfRestState : WolfStateBase
     {
-        private const float RetreatArrivalThreshold = 0.85f;
-        private const float RetreatTimeoutSeconds = 6.5f;
+        private const float RetreatArrivalThreshold = 0.90f;
         private const int RetreatCandidateSamples = 6;
         private const int YieldingAvoidancePriority = 84;
-
-        private static readonly int[] RestPoseHashes =
-        {
-            GameConstants.AnimatorStates.WaitRandomA,
-            GameConstants.AnimatorStates.WaitRandomB,
-            GameConstants.AnimatorStates.WaitRandomC,
-            GameConstants.AnimatorStates.WaitRandomD
-        };
 
         private enum RestPhase
         {
             SteppingAway,
             Settling,
-            LieDownStart,
             Resting
         }
 
@@ -34,8 +24,8 @@ namespace WolfPack.Units.States
         private float _restTimer;
         private bool _isLyingDown;
 
-        public bool IsLyingDown => (_phase == RestPhase.Resting || _phase == RestPhase.LieDownStart) && _isLyingDown;
-        public bool IsRestingInPlace => _phase == RestPhase.Resting || _phase == RestPhase.Settling || _phase == RestPhase.LieDownStart;
+        public bool IsLyingDown => _phase == RestPhase.Resting && _isLyingDown;
+        public bool IsRestingInPlace => _phase != RestPhase.SteppingAway;
 
         public WolfRestState(WolfStateContext context, WolfStateMachine stateMachine)
             : base(context, stateMachine)
@@ -46,19 +36,22 @@ namespace WolfPack.Units.States
         {
             WolfBalanceData balance = Context.Balance;
             _phase = RestPhase.SteppingAway;
-            _phaseTimer = RetreatTimeoutSeconds;
             _restTimer = Context.NextRandomRange(balance.RestDurationMin, balance.RestDurationMax);
             _isLyingDown = false;
 
             _retreatPoint = ChooseQuietRetreatPoint(balance);
 
+            float retreatDist = Vector3.Distance(Context.MoveAgent.Position, _retreatPoint);
+            float walkSpeed = Mathf.Max(1.0f, balance.PatrolWalkSpeed);
+            _phaseTimer = Mathf.Max(6.5f, (retreatDist / walkSpeed) * 2.2f + 2.5f);
+
             Context.InteractionTarget = null;
             Context.MoveAgent.SetUpdateRotation(true);
             // Temporarily yield priority while walking away so incoming hungry wolves slip straight into the food ring
             Context.MoveAgent.SetAvoidancePriority(YieldingAvoidancePriority);
-            Context.MoveAgent.SetSpeed(balance.PatrolWalkSpeed * Context.NextRandomRange(1.05f, 1.25f));
+            Context.MoveAgent.SetSpeed(walkSpeed * Context.NextRandomRange(1.05f, 1.25f));
             Context.MoveAgent.SetDestination(_retreatPoint, 0.35f);
-            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, 0.12f);
         }
 
         public override void Exit()
@@ -83,8 +76,8 @@ namespace WolfPack.Units.States
                     Context.MoveAgent.RestoreDominancePriority();
                     Context.PatrolOrigin = Context.MoveAgent.Position;
                     _phase = RestPhase.Settling;
-                    _phaseTimer = Context.NextRandomRange(0.25f, 1.15f);
-                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Wait, Context.Balance.DefaultCrossFadeDuration);
+                    _phaseTimer = Context.NextRandomRange(0.20f, 0.85f);
+                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Wait, 0.12f);
                 }
 
                 return;
@@ -95,43 +88,21 @@ namespace WolfPack.Units.States
                 _phaseTimer -= deltaTime;
                 if (_phaseTimer <= 0f)
                 {
-                    float lieChance = Context.Balance.SatiatedRestLieDownChance > 0.01f
-                        ? Context.Balance.SatiatedRestLieDownChance
-                        : 0.80f;
+                    _phase = RestPhase.Resting;
+                    float lieChance = Mathf.Clamp01(Context.Balance.SatiatedRestLieDownChance);
                     _isLyingDown = Context.Rng.NextDouble() < lieChance;
 
                     if (_isLyingDown)
                     {
-                        if (Context.Rng.NextDouble() < 0.50)
-                        {
-                            _phase = RestPhase.LieDownStart;
-                            _phaseTimer = Context.NextRandomRange(0.85f, 1.10f);
-                            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.WaitRandomEStart, Context.Balance.DefaultCrossFadeDuration, true);
-                        }
-                        else
-                        {
-                            _phase = RestPhase.Resting;
-                            int poseHash = RestPoseHashes[Context.Rng.Next(RestPoseHashes.Length)];
-                            Context.AnimatorView.CrossFade(poseHash, Context.Balance.DefaultCrossFadeDuration, true);
-                        }
+                        // Wait_Random_D (1140 frames) is the true curl-up & sleep animation in Wolf.fbx
+                        // (Wait_Random_E_St/Loop/Ed is sitting upright)
+                        _restTimer = Mathf.Max(_restTimer, Context.NextRandomRange(10.0f, 18.0f));
+                        Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.WaitRandomD, 0.16f, true);
                     }
                     else
                     {
-                        _phase = RestPhase.Resting;
-                        Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Wait, Context.Balance.DefaultCrossFadeDuration);
+                        Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Wait, 0.15f);
                     }
-                }
-
-                return;
-            }
-
-            if (_phase == RestPhase.LieDownStart)
-            {
-                _phaseTimer -= deltaTime;
-                if (_phaseTimer <= 0f)
-                {
-                    _phase = RestPhase.Resting;
-                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.WaitRandomELoop, Context.Balance.DefaultCrossFadeDuration);
                 }
 
                 return;

@@ -52,7 +52,7 @@ namespace WolfPack.Movement
                 Vector3 vel = agent.Velocity;
                 vel.y = 0f;
 
-                bool isMoving = agent.HasActiveDestination && vel.sqrMagnitude > 0.04f;
+                bool isMoving = agent.HasActiveDestination && !agent.IsPivotingInPlace && vel.sqrMagnitude > 0.04f;
                 WolfSteeringSnapshot snapshot = new WolfSteeringSnapshot(
                     pos,
                     vel,
@@ -396,10 +396,10 @@ namespace WolfPack.Movement
                                          + wanderForce;
                 targetSteering.y = 0f;
 
-                // Allow stronger lateral steering while moving/overtaking, gentle while idle
+                // Allow stronger lateral steering while moving/overtaking; keep idle/lying wolves anchored to prevent sliding
                 float dynamicCap = self.IsMoving
-                    ? Mathf.Min(balance.MaxSteeringSpeed + (strongestOvertakeUrgency > 0.05f ? 1.2f : 0f), Mathf.Max(1.4f, self.Velocity.magnitude * 0.62f))
-                    : Mathf.Min(balance.MaxSteeringSpeed, 0.85f);
+                    ? Mathf.Min(balance.MaxSteeringSpeed + (strongestOvertakeUrgency > 0.05f ? 1.2f : 0f), Mathf.Max(1.4f, self.Velocity.magnitude * 0.58f))
+                    : Mathf.Min(balance.MaxSteeringSpeed, 0.32f);
 
                 if (targetSteering.sqrMagnitude > dynamicCap * dynamicCap)
                 {
@@ -431,6 +431,12 @@ namespace WolfPack.Movement
                 agent.OvertakeCommitTimer = _computedOvertakeTimers[i];
 
                 Vector3 totalMove = smoothed * deltaTime + _hardCorrections[i];
+                if (agent.IsLyingDown)
+                {
+                    // Don't slide sleeping wolves across the grass unless deeply overlapped
+                    totalMove = _hardCorrections[i] * 0.35f;
+                }
+
                 if (totalMove.sqrMagnitude > 0.00001f)
                 {
                     agent.ApplySeparationOffset(totalMove);

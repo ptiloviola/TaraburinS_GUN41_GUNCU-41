@@ -24,11 +24,18 @@ namespace WolfPack.Movement
         private float _angularTurnSpeed = 110f;
         private float _runTurnRateMultiplier = 0.65f;
         private float _turnSlowdownMax = 0.44f;
-        private float _turnInertiaResponsiveness = 5.0f;
+        private float _turnInertiaResponsiveness = 4.6f;
+        private float _pivotStopAngle = 78f;
+        private float _pivotInPlaceTurnSpeed = 185f;
         private float _currentAngularVelocity;
         private float _currentTurnNormalized;
         private float _currentTurnSharpness;
         private bool _updateRotationEnabled = true;
+        private bool _isMovementPaused;
+        private bool _isPivotingInPlace;
+        private float _lockedPivotSign;
+        private float _cumulativeTurnDegrees;
+        private float _spinFuseTimer;
         private float _dynamicRepathTimer = 0.25f;
         private int _dominanceAvoidancePriority = 50;
 
@@ -42,6 +49,8 @@ namespace WolfPack.Movement
         public float RealWorldSpeed => _realWorldSpeed;
         public float CurrentTurnNormalized => _currentTurnNormalized;
         public float CurrentTurnSharpness => _currentTurnSharpness;
+        public bool IsPivotingInPlace => _isPivotingInPlace;
+        public bool IsLyingDown { get; set; }
         public float VisualScale { get; set; } = 1f;
         public bool HasActiveDestination => _hasActiveDestination;
         public bool HasIntermediateWaypoint => _hasIntermediateWaypoint;
@@ -84,6 +93,19 @@ namespace WolfPack.Movement
             _previousFramePosition = transform.position;
         }
 
+        public void SetMovementPaused(bool paused)
+        {
+            _isMovementPaused = paused;
+            if (_navMeshAgent != null && _navMeshAgent.enabled && _navMeshAgent.isOnNavMesh)
+            {
+                _navMeshAgent.isStopped = paused || !_hasActiveDestination || _isPivotingInPlace;
+                if (paused)
+                {
+                    _navMeshAgent.velocity = Vector3.zero;
+                }
+            }
+        }
+
         public void TickTurning(float deltaTime, float maxRunSpeed)
         {
             if (deltaTime <= 0.0001f || _navMeshAgent == null || !_navMeshAgent.enabled || !_navMeshAgent.isOnNavMesh)
@@ -91,8 +113,11 @@ namespace WolfPack.Movement
                 return;
             }
 
-            if (!_hasActiveDestination || !_updateRotationEnabled)
+            if (_isMovementPaused || !_hasActiveDestination || !_updateRotationEnabled)
             {
+                _isPivotingInPlace = false;
+                _lockedPivotSign = 0f;
+                _cumulativeTurnDegrees = Mathf.Max(0f, _cumulativeTurnDegrees - 160f * deltaTime);
                 float decayT = Mathf.Clamp01(8f * deltaTime);
                 _currentAngularVelocity = Mathf.Lerp(_currentAngularVelocity, 0f, decayT);
                 _currentTurnNormalized = Mathf.Lerp(_currentTurnNormalized, 0f, decayT);
@@ -106,17 +131,57 @@ namespace WolfPack.Movement
                 return;
             }
 
-            // Prefer NavMesh desiredVelocity (clean path intent, unpolluted by crowd separation pushes)
-            Vector3 desiredDir = _navMeshAgent.desiredVelocity;
-            desiredDir.y = 0f;
-            if (desiredDir.sqrMagnitude < 0.09f)
+            if (_spinFuseTimer > 0f)
             {
-                desiredDir = _navMeshAgent.steeringTarget - transform.position;
-                desiredDir.y = 0f;
+                _spinFuseTimer -= deltaTime;
+            }
+
+            // Decay rolling spin accumulator whenever not turning sharply
+            _cumulativeTurnDegrees = Mathf.Max(0f, _cumulativeTurnDegrees - 105f * deltaTime);
+
+            // Compute clean path heading from NavMesh steeringTarget (immune to RVO velocity spikes!),
+            // only blending desiredVelocity when it agrees with the path direction
+            Vector3 desiredDir = Vector3.zero;
+            if (!_navMeshAgent.pathPending && _navMeshAgent.hasPath)
+            {
+                Vector3 toSteeringTarget = _navMeshAgent.steeringTarget - transform.position;
+                toSteeringTarget.y = 0f;
+                if (toSteeringTarget.sqrMagnitude >= 0.09f)
+                {
+                    desiredDir = toSteeringTarget.normalized;
+                    if (!_isPivotingInPlace && _spinFuseTimer <= 0f)
+                    {
+                        Vector3 navDesVel = _navMeshAgent.desiredVelocity;
+                        navDesVel.y = 0f;
+                        if (navDesVel.sqrMagnitude > 0.25f)
+                        {
+                            Vector3 navDesDir = navDesVel.normalized;
+                            // Reject RVO spikes that point sideways/backwards relative to the actual path
+                            if (Vector3.Dot(desiredDir, navDesDir) > 0.40f)
+                            {
+                                desiredDir = Vector3.Lerp(desiredDir, navDesDir, 0.35f).normalized;
+                            }
+                        }
+                    }
+                }
             }
 
             if (desiredDir.sqrMagnitude < 0.04f)
             {
+                Vector3 fallbackTarget = _hasIntermediateWaypoint ? _intermediateWaypoint : _finalDestination;
+                Vector3 toFallback = fallbackTarget - transform.position;
+                toFallback.y = 0f;
+                if (toFallback.sqrMagnitude >= 0.09f)
+                {
+                    desiredDir = toFallback.normalized;
+                }
+            }
+
+            if (desiredDir.sqrMagnitude < 0.04f)
+            {
+                _isPivotingInPlace = false;
+                _lockedPivotSign = 0f;
+                _navMeshAgent.isStopped = false;
                 float decayT = Mathf.Clamp01(6f * deltaTime);
                 _currentAngularVelocity = Mathf.Lerp(_currentAngularVelocity, 0f, decayT);
                 _currentTurnNormalized = Mathf.Lerp(_currentTurnNormalized, 0f, decayT);
@@ -126,7 +191,6 @@ namespace WolfPack.Movement
                 return;
             }
 
-            desiredDir.Normalize();
             Vector3 currentFwd = transform.forward;
             currentFwd.y = 0f;
             if (currentFwd.sqrMagnitude < 0.001f) currentFwd = Vector3.forward;
@@ -135,16 +199,86 @@ namespace WolfPack.Movement
             float signedAngle = Vector3.SignedAngle(currentFwd, desiredDir, Vector3.up);
             float absAngle = Mathf.Abs(signedAngle);
 
-            // Speed-dependent turn rate: tighter arc at Walk, wider sweeping curve at Run
             float currentSpeed = CurrentSpeed;
             float speedRatio = Mathf.Clamp01(currentSpeed / Mathf.Max(0.5f, maxRunSpeed));
-            float effectiveMaxTurnRate = _angularTurnSpeed * Mathf.Lerp(1f, _runTurnRateMultiplier, speedRatio);
 
-            // Prevent stationary "spinning on a pin" when nearly halted in a jam
-            float movementTurnScale = Mathf.Lerp(0.45f, 1.0f, Mathf.Clamp01(Mathf.Max(currentSpeed, _realWorldSpeed) / 1.2f));
-            effectiveMaxTurnRate *= movementTurnScale;
+            // Anti-spin circuit breaker: if a wolf ever accumulates > 205 deg in ~1.8s (e.g. crowded corner),
+            // disengage pivot and smoothly align directly toward goal so spinning 1-2 revolutions is impossible
+            if (_cumulativeTurnDegrees > 205f && _spinFuseTimer <= 0f)
+            {
+                _spinFuseTimer = 1.25f;
+                _isPivotingInPlace = false;
+                _lockedPivotSign = 0f;
+                _cumulativeTurnDegrees = 0f;
+            }
 
-            // Smooth proportional target angular velocity with gentle ease-in near 0 deg (no jerk entering a turn)
+            float stopAngle = Mathf.Clamp(_pivotStopAngle, 35f, 130f);
+            float standstillEnterAngle = Mathf.Max(36f, stopAngle * 0.72f);
+            float enterAngle = currentSpeed < 1.25f ? standstillEnterAngle : stopAngle;
+            float exitAngle = Mathf.Clamp(stopAngle * 0.42f, 20f, 36f);
+            bool farEnoughToPivot = DistanceToGoal > 1.20f;
+
+            if (_spinFuseTimer > 0f || !farEnoughToPivot)
+            {
+                _isPivotingInPlace = false;
+                _lockedPivotSign = 0f;
+            }
+            else if (!_isPivotingInPlace)
+            {
+                if (absAngle >= enterAngle)
+                {
+                    _isPivotingInPlace = true;
+                    // Lock turn sign for the entire pivot so crossing +-180 deg can NEVER flip direction!
+                    _lockedPivotSign = signedAngle >= 0f ? 1f : -1f;
+                }
+            }
+            else if (absAngle <= exitAngle)
+            {
+                _isPivotingInPlace = false;
+                _lockedPivotSign = 0f;
+            }
+
+            bool holdPosition = _isPivotingInPlace || (_navMeshAgent.pathPending && farEnoughToPivot && absAngle >= standstillEnterAngle);
+            _navMeshAgent.isStopped = holdPosition;
+
+            if (_isPivotingInPlace)
+            {
+                // Rapidly damp residual forward velocity so a running wolf brakes cleanly without coasting while pivoting
+                if (_navMeshAgent.velocity.sqrMagnitude > 0.01f)
+                {
+                    _navMeshAgent.velocity = Vector3.MoveTowards(_navMeshAgent.velocity, Vector3.zero, 20f * deltaTime);
+                }
+
+                float turnSign = Mathf.Abs(_lockedPivotSign) > 0.5f ? _lockedPivotSign : (signedAngle >= 0f ? 1f : -1f);
+                float pivotMaxRate = Mathf.Clamp(_pivotInPlaceTurnSpeed, 90f, 320f);
+                float pivotAngleResponse = Mathf.SmoothStep(0.32f, 1f, Mathf.Clamp01(absAngle / 65f));
+                float desiredPivotVel = turnSign * pivotAngleResponse * pivotMaxRate;
+                float pivotInertia = Mathf.Clamp01(Mathf.Max(9f, _turnInertiaResponsiveness * 2.0f) * deltaTime);
+                _currentAngularVelocity = Mathf.Lerp(_currentAngularVelocity, desiredPivotVel, pivotInertia);
+
+                float stepDeg = _currentAngularVelocity * deltaTime;
+                // Strictly clamp step so rotation can NEVER overshoot target angle
+                if (Mathf.Sign(stepDeg) == Mathf.Sign(signedAngle) && Mathf.Abs(stepDeg) > absAngle)
+                {
+                    stepDeg = signedAngle;
+                }
+
+                transform.Rotate(0f, stepDeg, 0f, Space.World);
+                _cumulativeTurnDegrees += Mathf.Abs(stepDeg);
+
+                _currentTurnSharpness = Mathf.Lerp(_currentTurnSharpness, 1f, Mathf.Clamp01(14f * deltaTime));
+                _currentTurnNormalized = Mathf.Lerp(_currentTurnNormalized, turnSign, Mathf.Clamp01(14f * deltaTime));
+
+                _turnSpeedMultiplier = 0.36f;
+                ApplyEffectiveSpeed();
+                return;
+            }
+
+            // Normal moving / smooth post-pivot launch (or calm anti-spin recovery)
+            float effectiveMaxTurnRate = _spinFuseTimer > 0f
+                ? Mathf.Min(_angularTurnSpeed, 95f)
+                : _angularTurnSpeed * Mathf.Lerp(1f, _runTurnRateMultiplier, speedRatio);
+
             float angleRatio = Mathf.Clamp01(absAngle / 55f);
             float smoothAngleResponse = Mathf.SmoothStep(0f, 1f, angleRatio);
             float desiredAngularVel = Mathf.Sign(signedAngle) * smoothAngleResponse * effectiveMaxTurnRate;
@@ -153,21 +287,34 @@ namespace WolfPack.Movement
 
             if (Mathf.Abs(_currentAngularVelocity) > 0.05f)
             {
-                transform.Rotate(0f, _currentAngularVelocity * deltaTime, 0f, Space.World);
+                float stepDeg = _currentAngularVelocity * deltaTime;
+                if (Mathf.Sign(stepDeg) == Mathf.Sign(signedAngle) && Mathf.Abs(stepDeg) > absAngle)
+                {
+                    stepDeg = signedAngle;
+                }
+
+                transform.Rotate(0f, stepDeg, 0f, Space.World);
+                if (_spinFuseTimer <= 0f)
+                {
+                    _cumulativeTurnDegrees += Mathf.Abs(stepDeg);
+                }
             }
 
-            // Smooth C1 cornering deceleration (works for both Walk and Run without fighting NavMeshAgent.velocity)
+            // Smooth C1 heading gate + cornering deceleration
+            float headingGate = _spinFuseTimer > 0f
+                ? 0.85f
+                : Mathf.SmoothStep(0.35f, 1f, Mathf.InverseLerp(stopAngle, 12f, absAngle));
             float angleFactor = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((absAngle - 6f) / 68f));
             float rateFactor = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Mathf.Abs(_currentAngularVelocity) / Mathf.Max(22f, effectiveMaxTurnRate)));
             float turnSeverity = Mathf.Max(angleFactor * 0.75f, rateFactor * 0.85f);
 
-            float minFloorMultiplier = Mathf.Lerp(0.62f, 0.50f, speedRatio);
-            float targetTurnSpeedMult = Mathf.Max(minFloorMultiplier, 1f - _turnSlowdownMax * turnSeverity);
+            float minFloorMultiplier = Mathf.Lerp(0.60f, 0.48f, speedRatio);
+            float cornerSlowdown = Mathf.Max(minFloorMultiplier, 1f - _turnSlowdownMax * turnSeverity);
+            float targetTurnSpeedMult = Mathf.Min(headingGate, cornerSlowdown);
 
-            _turnSpeedMultiplier = Mathf.Lerp(_turnSpeedMultiplier, Mathf.Clamp(targetTurnSpeedMult, 0.45f, 1f), Mathf.Clamp01(5.0f * deltaTime));
+            _turnSpeedMultiplier = Mathf.Lerp(_turnSpeedMultiplier, Mathf.Clamp(targetTurnSpeedMult, 0.32f, 1f), Mathf.Clamp01(5.5f * deltaTime));
             ApplyEffectiveSpeed();
 
-            // Smooth turn sharpness [0..1] for paw cadence boost & S-curved normalized turn [-1..1] for Blend Tree
             bool isActuallyMoving = currentSpeed > 0.15f || _realWorldSpeed > 0.15f;
             float targetSharpness = isActuallyMoving ? Mathf.Clamp01(turnSeverity) : 0f;
             _currentTurnSharpness = Mathf.Lerp(_currentTurnSharpness, targetSharpness, Mathf.Clamp01(5.5f * deltaTime));
@@ -181,7 +328,6 @@ namespace WolfPack.Movement
                 float normFromRate = Mathf.Clamp(_currentAngularVelocity / Mathf.Max(25f, effectiveMaxTurnRate * 0.78f), -1f, 1f);
                 float normFromAngle = Mathf.Clamp(signedAngle / 50f, -1f, 1f);
                 float rawTurn = Mathf.Clamp(normFromRate * 0.72f + normFromAngle * 0.28f, -1f, 1f);
-                // S-curve around 0 eliminates any abrupt visual boundary when transitioning from straight to curved clips
                 float smoothMag = Mathf.SmoothStep(0f, 1f, Mathf.Abs(rawTurn));
                 float targetTurnNorm = Mathf.Sign(rawTurn) * smoothMag;
                 _currentTurnNormalized = Mathf.Lerp(_currentTurnNormalized, targetTurnNorm, Mathf.Clamp01(5.5f * deltaTime));
@@ -206,7 +352,8 @@ namespace WolfPack.Movement
 
         private void TickDynamicObstacleRepath(float dt)
         {
-            if (!_hasActiveDestination || _navMeshAgent == null || !_navMeshAgent.enabled || !_navMeshAgent.isOnNavMesh)
+            if (!_hasActiveDestination || _isMovementPaused || _isPivotingInPlace
+                || _navMeshAgent == null || !_navMeshAgent.enabled || !_navMeshAgent.isOnNavMesh)
             {
                 return;
             }
@@ -251,6 +398,8 @@ namespace WolfPack.Movement
             float runTurnRateMultiplier,
             float turnSlowdownMax,
             float turnInertiaResponsiveness,
+            float pivotStopAngle,
+            float pivotInPlaceTurnSpeed,
             float acceleration)
         {
             Dominance = Mathf.Clamp(dominance, 0f, 100f);
@@ -261,11 +410,12 @@ namespace WolfPack.Movement
             _currentAngularVelocity = 0f;
             _currentTurnNormalized = 0f;
             _currentTurnSharpness = 0f;
+            _isPivotingInPlace = false;
             SmoothedSteering = Vector3.zero;
             PreferredOvertakeSign = 0;
             OvertakeCommitTimer = 0f;
 
-            ApplyTurningProfile(angularTurnSpeed, runTurnRateMultiplier, turnSlowdownMax, turnInertiaResponsiveness, acceleration);
+            ApplyTurningProfile(angularTurnSpeed, runTurnRateMultiplier, turnSlowdownMax, turnInertiaResponsiveness, pivotStopAngle, pivotInPlaceTurnSpeed, acceleration);
 
             // Higher dominance gets lower NavMesh priority value (higher NavMesh avoidance authority)
             _dominanceAvoidancePriority = Mathf.RoundToInt(Mathf.Lerp(75f, 15f, Dominance / 100f));
@@ -280,12 +430,14 @@ namespace WolfPack.Movement
             float runTurnRateMultiplier,
             float turnSlowdownMax,
             float turnInertiaResponsiveness,
+            float pivotStopAngle,
+            float pivotInPlaceTurnSpeed,
             float acceleration)
         {
             Dominance = Mathf.Clamp(dominance, 0f, 100f);
             _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.6f, 1.85f);
 
-            ApplyTurningProfile(angularTurnSpeed, runTurnRateMultiplier, turnSlowdownMax, turnInertiaResponsiveness, acceleration);
+            ApplyTurningProfile(angularTurnSpeed, runTurnRateMultiplier, turnSlowdownMax, turnInertiaResponsiveness, pivotStopAngle, pivotInPlaceTurnSpeed, acceleration);
 
             _dominanceAvoidancePriority = Mathf.RoundToInt(Mathf.Lerp(75f, 15f, Dominance / 100f));
             SetAvoidancePriority(_dominanceAvoidancePriority);
@@ -297,12 +449,16 @@ namespace WolfPack.Movement
             float runTurnRateMultiplier,
             float turnSlowdownMax,
             float turnInertiaResponsiveness,
+            float pivotStopAngle,
+            float pivotInPlaceTurnSpeed,
             float acceleration)
         {
             _angularTurnSpeed = Mathf.Clamp(angularTurnSpeed, 40f, 360f);
             _runTurnRateMultiplier = Mathf.Clamp(runTurnRateMultiplier, 0.25f, 1f);
             _turnSlowdownMax = Mathf.Clamp(turnSlowdownMax, 0f, 0.75f);
             _turnInertiaResponsiveness = Mathf.Clamp(turnInertiaResponsiveness, 1.5f, 15f);
+            _pivotStopAngle = Mathf.Clamp(pivotStopAngle, 35f, 130f);
+            _pivotInPlaceTurnSpeed = Mathf.Clamp(pivotInPlaceTurnSpeed, 90f, 320f);
 
             if (_navMeshAgent != null)
             {
@@ -345,8 +501,8 @@ namespace WolfPack.Movement
             _hasIntermediateWaypoint = false;
             _hasActiveDestination = true;
             _navMeshAgent.stoppingDistance = stoppingDistance;
-            _navMeshAgent.isStopped = false;
             _navMeshAgent.SetDestination(destination);
+            _navMeshAgent.isStopped = _isMovementPaused || ShouldHoldForInitialPivot(destination);
         }
 
         public void SetDestinationWithCornerWaypoint(
@@ -367,8 +523,45 @@ namespace WolfPack.Movement
             _hasActiveDestination = true;
 
             _navMeshAgent.stoppingDistance = stoppingDistance;
-            _navMeshAgent.isStopped = false;
             _navMeshAgent.SetDestination(intermediateWaypoint);
+            _navMeshAgent.isStopped = _isMovementPaused || ShouldHoldForInitialPivot(intermediateWaypoint);
+        }
+
+        private bool ShouldHoldForInitialPivot(Vector3 targetPoint)
+        {
+            if (!_updateRotationEnabled)
+            {
+                return false;
+            }
+
+            Vector3 toTarget = targetPoint - transform.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude < 0.04f)
+            {
+                return false;
+            }
+
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.001f)
+            {
+                return false;
+            }
+
+            float signedAngle = Vector3.SignedAngle(fwd.normalized, toTarget.normalized, Vector3.up);
+            float absAngle = Mathf.Abs(signedAngle);
+            float enterAngle = CurrentSpeed < 1.25f
+                ? Mathf.Max(36f, _pivotStopAngle * 0.72f)
+                : _pivotStopAngle;
+
+            if (absAngle >= enterAngle && toTarget.sqrMagnitude > 1.44f && _spinFuseTimer <= 0f)
+            {
+                _isPivotingInPlace = true;
+                _lockedPivotSign = signedAngle >= 0f ? 1f : -1f;
+                return true;
+            }
+
+            return false;
         }
 
         public void TickWaypoints()
@@ -463,6 +656,11 @@ namespace WolfPack.Movement
         {
             _hasActiveDestination = false;
             _hasIntermediateWaypoint = false;
+            _isMovementPaused = false;
+            _isPivotingInPlace = false;
+            _lockedPivotSign = 0f;
+            _cumulativeTurnDegrees = 0f;
+            _spinFuseTimer = 0f;
             _dynamicSpeedMultiplier = 1f;
             _turnSpeedMultiplier = 1f;
             _currentAngularVelocity = 0f;
@@ -484,6 +682,11 @@ namespace WolfPack.Movement
         {
             _hasActiveDestination = false;
             _hasIntermediateWaypoint = false;
+            _isMovementPaused = false;
+            _isPivotingInPlace = false;
+            _lockedPivotSign = 0f;
+            _cumulativeTurnDegrees = 0f;
+            _spinFuseTimer = 0f;
             _dynamicSpeedMultiplier = 1f;
             _turnSpeedMultiplier = 1f;
             _currentAngularVelocity = 0f;

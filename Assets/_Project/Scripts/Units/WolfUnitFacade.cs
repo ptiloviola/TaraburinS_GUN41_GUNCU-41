@@ -351,10 +351,12 @@ namespace WolfPack.Units
         {
             WolfTraits traits = _context.Traits;
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-            float angularSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 125f;
-            float runTurnScale = balance.RunTurnRateMultiplier > 0.1f ? balance.RunTurnRateMultiplier : 0.62f;
+            float angularSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 110f;
+            float runTurnScale = balance.RunTurnRateMultiplier > 0.1f ? balance.RunTurnRateMultiplier : 0.65f;
             float turnSlowdown = Mathf.Clamp(balance.TurnSlowdownMax, 0f, 0.75f);
-            float turnInertia = balance.TurnInertiaResponsiveness > 0.5f ? balance.TurnInertiaResponsiveness : 5.5f;
+            float turnInertia = balance.TurnInertiaResponsiveness > 0.5f ? balance.TurnInertiaResponsiveness : 4.6f;
+            float pivotStopAngle = balance.PivotStopAngleDegrees > 20f ? balance.PivotStopAngleDegrees : 78f;
+            float pivotTurnSpeed = balance.PivotInPlaceTurnSpeed > 40f ? balance.PivotInPlaceTurnSpeed : 185f;
             float acceleration = balance.MoveAcceleration > 1f ? balance.MoveAcceleration : 10.5f;
 
             // High rank grants a strong, visible speed advantage over lower-rank wolves
@@ -372,6 +374,8 @@ namespace WolfPack.Units
                     runTurnScale,
                     turnSlowdown,
                     turnInertia,
+                    pivotStopAngle,
+                    pivotTurnSpeed,
                     acceleration);
             }
             else
@@ -383,6 +387,8 @@ namespace WolfPack.Units
                     runTurnScale,
                     turnSlowdown,
                     turnInertia,
+                    pivotStopAngle,
+                    pivotTurnSpeed,
                     acceleration);
             }
 
@@ -523,6 +529,7 @@ namespace WolfPack.Units
             if (_moveAgent != null)
             {
                 _moveAgent.IsDesperatelyHungry = IsDesperatelyHungry;
+                _moveAgent.IsLyingDown = _stateMachine != null && _stateMachine.CurrentState == _restState && _restState.IsLyingDown;
             }
 
             _stateMachine?.Tick(deltaTime);
@@ -534,14 +541,18 @@ namespace WolfPack.Units
 
             if (_animatorView != null && _moveAgent != null && _balanceService != null)
             {
-                float visualSpeed = Mathf.Max(_moveAgent.CurrentSpeed, _moveAgent.RealWorldSpeed);
+                // Track true ground travel speed (RealWorldSpeed) closely to prevent leg gliding
+                float visualSpeed = _moveAgent.HasActiveDestination
+                    ? Mathf.Lerp(_moveAgent.RealWorldSpeed, _moveAgent.CurrentSpeed, 0.35f)
+                    : _moveAgent.RealWorldSpeed;
                 _animatorView.UpdateLocomotion(
                     visualSpeed,
                     _balanceService.Wolf.SprintRunSpeed,
                     deltaTime,
                     _moveAgent.CurrentTurnNormalized,
                     _moveAgent.CurrentTurnSharpness,
-                    _balanceService.Wolf.TurnCadenceBoostMax);
+                    _balanceService.Wolf.TurnCadenceBoostMax,
+                    _moveAgent.IsPivotingInPlace);
             }
         }
 

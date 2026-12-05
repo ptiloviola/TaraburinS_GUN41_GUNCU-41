@@ -140,6 +140,10 @@ namespace WolfPack.UI.Presenters
                 b => b.TurnInertiaResponsiveness, (ref WolfBalanceData b, float v) => b.TurnInertiaResponsiveness = v);
             AddWolfSlider(0, "Ускорение лап в повороте", 0f, 1f, "0.00", "",
                 b => b.TurnCadenceBoostMax, (ref WolfBalanceData b, float v) => b.TurnCadenceBoostMax = v);
+            AddWolfSlider(0, "Угол разворота на месте", 35f, 130f, "0", "°",
+                b => b.PivotStopAngleDegrees, (ref WolfBalanceData b, float v) => b.PivotStopAngleDegrees = v);
+            AddWolfSlider(0, "Скорость разворота на месте", 90f, 320f, "0", "°/с",
+                b => b.PivotInPlaceTurnSpeed, (ref WolfBalanceData b, float v) => b.PivotInPlaceTurnSpeed = v);
             AddWolfSlider(0, "Ускорение (м/с²)", 3f, 25f, "0.0", "",
                 b => b.MoveAcceleration, (ref WolfBalanceData b, float v) => b.MoveAcceleration = v);
             AddWolfSlider(0, "Радиус патруля (м)", 4f, 35f, "0.0", " м",

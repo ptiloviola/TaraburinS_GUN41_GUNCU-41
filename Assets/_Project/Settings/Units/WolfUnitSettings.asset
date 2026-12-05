@@ -21,6 +21,8 @@ MonoBehaviour:
     TurnSlowdownMax: 0.44
     TurnInertiaResponsiveness: 4.6
     TurnCadenceBoostMax: 1
+    PivotStopAngleDegrees: 78
+    PivotInPlaceTurnSpeed: 185
     MoveAcceleration: 10.5
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
@@ -62,7 +64,7 @@ MonoBehaviour:
     KeepCorpsesAsObstaclesByDefault: 1
     HungerAggressionMultiplier: 6
     SatiatedIdleRestChance: 0.45
-    SatiatedRestLieDownChance: 0.8
+    SatiatedRestLieDownChance: 1
     SatietyPerEatSecond: 22
     SatietyPerAttackHit: 6
     HungerDecayPerSecond: 1.35

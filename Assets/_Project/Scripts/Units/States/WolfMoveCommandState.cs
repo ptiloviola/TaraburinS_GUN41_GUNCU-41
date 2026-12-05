@@ -33,13 +33,15 @@ namespace WolfPack.Units.States
             _aggroScanTimer = Context.NextRandomRange(0f, AggroScanInterval);
             _reactionDelayTimer = Context.Traits.ReactionDelay + Context.NextRandomRange(0f, 0.20f);
 
+            Context.MoveAgent.SetSpeed(_targetBaseSpeed);
             if (_reactionDelayTimer > 0.01f)
             {
-                Context.MoveAgent.SetSpeed(0.6f);
+                // Stay genuinely stationary during reaction delay instead of sliding in Wait pose!
+                Context.MoveAgent.SetMovementPaused(true);
             }
             else
             {
-                Context.MoveAgent.SetSpeed(_targetBaseSpeed);
+                Context.MoveAgent.SetMovementPaused(false);
                 Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
             }
 
@@ -48,6 +50,7 @@ namespace WolfPack.Units.States
 
         public override void Exit()
         {
+            Context.MoveAgent.SetMovementPaused(false);
             Context.GroupAgent.OnGroupMovementCompleted -= HandleGroupMovementCompleted;
         }
 
@@ -58,6 +61,7 @@ namespace WolfPack.Units.States
                 _reactionDelayTimer -= deltaTime;
                 if (_reactionDelayTimer <= 0f)
                 {
+                    Context.MoveAgent.SetMovementPaused(false);
                     Context.MoveAgent.SetSpeed(_targetBaseSpeed);
                     Context.AnimatorView.CrossFade(
                         GameConstants.AnimatorStates.Locomotion,
