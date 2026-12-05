@@ -13,7 +13,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             Context.MoveAgent.Stop();
             _remainingTime = balance.AppearDuration;
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Appear, 0.05f, true);

@@ -19,8 +19,8 @@ MonoBehaviour:
     BodyLengthBack: 0.85
     BodyCapsuleRadius: 0.44
     HardOverlapResolution: 0.72
-    MinSeparationDistance: 1.75
-    SeparationWeight: 5.5
+    MinSeparationDistance: 2.0792398
+    SeparationWeight: 6.272704
     PredictiveLookaheadTime: 0.55
     AvoidanceRadius: 2.8
     PredictiveAvoidanceWeight: 2.4

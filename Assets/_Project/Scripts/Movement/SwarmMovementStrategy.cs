@@ -29,7 +29,7 @@ namespace WolfPack.Movement
                 snapped,
                 agents.Count,
                 1.2f,
-                Mathf.Max(1.3f, balance.MinWolfSeparationDistance),
+                Mathf.Max(1.3f, balance.FormationUnitSpacing * 0.8f),
                 results);
         }
 

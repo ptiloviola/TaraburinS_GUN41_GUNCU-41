@@ -36,7 +36,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             Context.MoveAgent.Stop();
 
             if (_usePostCommandDuration)
@@ -70,8 +70,7 @@ namespace WolfPack.Units.States
             _remainingTime -= deltaTime;
             if (_remainingTime <= 0f)
             {
-                float satiety = Context.GetSatiety != null ? Context.GetSatiety() : 50f;
-                if (satiety >= 70f && Context.Rng.NextDouble() < Context.Config.Balance.SatiatedIdleRestChance)
+                if (Context.Actions.Satiety >= 70f && Context.Rng.NextDouble() < Context.Balance.SatiatedIdleRestChance)
                 {
                     StateMachine.ChangeState<WolfRestState>();
                     return;

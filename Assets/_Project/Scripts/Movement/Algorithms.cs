@@ -235,70 +235,60 @@ namespace WolfPack.Movement
             }
         }
 
-        public static void ApplyCrowdSeparation(
-            IReadOnlyList<MoveAgent> agents,
-            float minSeparationDistance,
-            float separationStrength,
-            float deltaTime)
+        public static bool PushPointOutOfOrientedBoxXZ(
+            Transform boxTransform,
+            Vector3 boxHalfExtents,
+            Vector3 point,
+            float objectRadius,
+            Vector3 velocityHint,
+            out Vector3 pushVector)
         {
-            int count = agents.Count;
-            if (count < 2 || minSeparationDistance <= 0.01f)
+            pushVector = Vector3.zero;
+            Vector3 localPos = boxTransform.InverseTransformPoint(point);
+
+            // Convert world radius into local box space
+            Vector3 lossyScale = boxTransform.lossyScale;
+            float scaleX = Mathf.Max(0.01f, Mathf.Abs(lossyScale.x));
+            float scaleZ = Mathf.Max(0.01f, Mathf.Abs(lossyScale.z));
+
+            float halfX = boxHalfExtents.x + objectRadius / scaleX;
+            float halfZ = boxHalfExtents.z + objectRadius / scaleZ;
+
+            if (Mathf.Abs(localPos.x) >= halfX || Mathf.Abs(localPos.z) >= halfZ)
             {
-                return;
+                return false;
             }
 
-            float minDistSqr = minSeparationDistance * minSeparationDistance;
-            float maxStep = minSeparationDistance * 0.35f;
+            float penXWorld = (halfX - Mathf.Abs(localPos.x)) * scaleX;
+            float penZWorld = (halfZ - Mathf.Abs(localPos.z)) * scaleZ;
 
-            for (int i = 0; i < count; i++)
+            Vector3 localVel = boxTransform.InverseTransformDirection(velocityHint);
+            Vector3 localPush;
+
+            if (penXWorld < penZWorld)
             {
-                MoveAgent agentA = agents[i];
-                if (agentA == null || !agentA.gameObject.activeInHierarchy)
+                float signX = localPos.x >= 0f ? 1f : -1f;
+                if (Mathf.Abs(localVel.x) > 0.25f)
                 {
-                    continue;
+                    signX = localVel.x >= 0f ? 1f : -1f;
                 }
 
-                Vector3 posA = agentA.Position;
-
-                for (int j = i + 1; j < count; j++)
-                {
-                    MoveAgent agentB = agents[j];
-                    if (agentB == null || !agentB.gameObject.activeInHierarchy)
-                    {
-                        continue;
-                    }
-
-                    Vector3 delta = posA - agentB.Position;
-                    delta.y = 0f;
-                    float sqrMag = delta.sqrMagnitude;
-
-                    if (sqrMag >= minDistSqr)
-                    {
-                        continue;
-                    }
-
-                    Vector3 dir;
-                    float dist;
-                    if (sqrMag < 0.0001f)
-                    {
-                        float angle = (i * 1.618f + j) * Mathf.PI;
-                        dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                        dist = 0.01f;
-                    }
-                    else
-                    {
-                        dist = Mathf.Sqrt(sqrMag);
-                        dir = delta / dist;
-                    }
-
-                    float overlap = minSeparationDistance - dist;
-                    float pushAmount = Mathf.Min(overlap * 0.5f * separationStrength * deltaTime, maxStep);
-                    Vector3 push = dir * pushAmount;
-
-                    agentA.ApplySeparationOffset(push);
-                    agentB.ApplySeparationOffset(-push);
-                }
+                localPush = new Vector3(signX * (halfX - Mathf.Abs(localPos.x) + 0.08f / scaleX), 0f, 0f);
             }
+            else
+            {
+                float signZ = localPos.z >= 0f ? 1f : -1f;
+                if (Mathf.Abs(localVel.z) > 0.25f)
+                {
+                    signZ = localVel.z >= 0f ? 1f : -1f;
+                }
+
+                localPush = new Vector3(0f, 0f, signZ * (halfZ - Mathf.Abs(localPos.z) + 0.08f / scaleZ));
+            }
+
+            pushVector = boxTransform.TransformVector(localPush);
+            pushVector.y = 0f;
+            return true;
         }
 
         public static void ClosestPointsBetweenSegmentsXZ(

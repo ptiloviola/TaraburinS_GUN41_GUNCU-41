@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Movement;
 using WolfPack.Units.WorldTargets;
@@ -13,11 +14,12 @@ namespace WolfPack.Units
         private readonly ComponentPool<WolfUnitFacade> _wolfPool;
         private readonly ComponentPool<OrderMarkerView> _markerPool;
         private readonly PackSpawnSettings _spawnSettings;
-        private readonly WolfUnitConfig _wolfConfig;
+        private readonly RuntimeBalanceService _balanceService;
         private readonly CrowdSteeringSystem _crowdSteeringSystem;
         private readonly List<WolfUnitFacade> _activeWolves = new List<WolfUnitFacade>();
         private readonly List<WolfUnitFacade> _persistedCorpses = new List<WolfUnitFacade>();
         private readonly List<MoveAgent> _activeMoveAgentsBuffer = new List<MoveAgent>();
+        private readonly List<WolfUnitFacade> _despawnBuffer = new List<WolfUnitFacade>();
         private readonly Vector3 _spawnCenter;
         private readonly System.Random _rng = new System.Random(42);
         private float _duelCheckTimer;
@@ -37,21 +39,21 @@ namespace WolfPack.Units
             ComponentPool<WolfUnitFacade> wolfPool,
             ComponentPool<OrderMarkerView> markerPool,
             PackSpawnSettings spawnSettings,
-            WolfUnitConfig wolfConfig,
+            RuntimeBalanceService balanceService,
             CrowdSteeringSystem crowdSteeringSystem,
             Vector3 spawnCenter)
         {
             _wolfPool = wolfPool ?? throw new ArgumentNullException(nameof(wolfPool));
             _markerPool = markerPool ?? throw new ArgumentNullException(nameof(markerPool));
             _spawnSettings = spawnSettings != null ? spawnSettings : throw new ArgumentNullException(nameof(spawnSettings));
-            _wolfConfig = wolfConfig != null ? wolfConfig : throw new ArgumentNullException(nameof(wolfConfig));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _crowdSteeringSystem = crowdSteeringSystem ?? throw new ArgumentNullException(nameof(crowdSteeringSystem));
             _spawnCenter = spawnCenter;
         }
 
         public void Initialize()
         {
-            _keepCorpsesAsObstacles = _wolfConfig.Balance.KeepCorpsesAsObstaclesByDefault;
+            _keepCorpsesAsObstacles = _balanceService.Wolf.KeepCorpsesAsObstaclesByDefault;
             PackSpawnBalanceData balance = _spawnSettings.Balance;
             _wolfPool.Prewarm(Mathf.Max(balance.InitialPackSize, balance.PrewarmCount));
             _markerPool.Prewarm(balance.MarkerPrewarmCount);
@@ -141,7 +143,7 @@ namespace WolfPack.Units
 
         private void TickRivalryDuels(float deltaTime)
         {
-            WolfBalanceData balance = _wolfConfig.Balance;
+            ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
             float interval = balance.DuelCheckInterval > 0.1f ? balance.DuelCheckInterval : 1.0f;
             _duelCheckTimer -= deltaTime;
             if (_duelCheckTimer > 0f)
@@ -236,16 +238,16 @@ namespace WolfPack.Units
                 return;
             }
 
-            // Copy to avoid modifying caller's collection while notifying OnWolfDespawned
-            WolfUnitFacade[] snapshot = new WolfUnitFacade[wolves.Count];
+            // Copy to reusable buffer to avoid modifying caller's collection while notifying OnWolfDespawned
+            _despawnBuffer.Clear();
             for (int i = 0; i < wolves.Count; i++)
             {
-                snapshot[i] = wolves[i];
+                _despawnBuffer.Add(wolves[i]);
             }
 
-            for (int i = 0; i < snapshot.Length; i++)
+            for (int i = 0; i < _despawnBuffer.Count; i++)
             {
-                WolfUnitFacade wolf = snapshot[i];
+                WolfUnitFacade wolf = _despawnBuffer[i];
                 if (wolf != null && _activeWolves.Remove(wolf))
                 {
                     _wolfPool.Despawn(wolf);
@@ -253,6 +255,7 @@ namespace WolfPack.Units
                 }
             }
 
+            _despawnBuffer.Clear();
             NotifyPoolStatsChanged();
         }
 

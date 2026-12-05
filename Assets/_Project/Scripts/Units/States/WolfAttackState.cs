@@ -39,7 +39,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             _phase = AttackPhase.Approaching;
             _phaseTimer = 0f;
             _repathTimer = RepathInterval;
@@ -73,7 +73,7 @@ namespace WolfPack.Units.States
                 return;
             }
 
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             Vector3 targetPos = Context.InteractionTarget.Position;
             Vector3 toTarget = targetPos - Context.MoveAgent.Position;
             toTarget.y = 0f;
@@ -159,21 +159,20 @@ namespace WolfPack.Units.States
             }
 
             bool wasAlive = !Context.InteractionTarget.IsDepleted;
-            float powerMult = Context.GetCombatPowerMultiplier != null ? Context.GetCombatPowerMultiplier() : 1f;
-            Context.InteractionTarget.ApplyInteraction(balance.AttackDamagePerHit * powerMult);
-            Context.AddDominance?.Invoke(balance.DominancePerAttackHit);
-            Context.AddSatiety?.Invoke(balance.SatietyPerAttackHit);
+            Context.InteractionTarget.ApplyInteraction(balance.AttackDamagePerHit * Context.Actions.CombatPowerMultiplier);
+            Context.Actions.AddDominance(balance.DominancePerAttackHit);
+            Context.Actions.AddSatiety(balance.SatietyPerAttackHit);
 
             if (wasAlive && Context.InteractionTarget.IsDepleted)
             {
-                Context.AddDominance?.Invoke(balance.DominancePerKillBonus);
+                Context.Actions.AddDominance(balance.DominancePerKillBonus);
                 TransitionAfterKill();
                 return;
             }
 
-            if (Context.IsFullSatiety != null && Context.IsFullSatiety() && Context.EnterRestAfterFeeding != null)
+            if (Context.Actions.IsFullSatiety)
             {
-                Context.EnterRestAfterFeeding();
+                Context.Actions.EnterRestAfterFeeding();
                 return;
             }
 
@@ -215,14 +214,7 @@ namespace WolfPack.Units.States
             Context.MoveAgent.SetUpdateRotation(true);
             Context.AnimatorView.SetClampHorizontalMotion(false);
             Context.InteractionTarget = null;
-
-            if (Context.OnEnemyKilled != null)
-            {
-                Context.OnEnemyKilled();
-                return;
-            }
-
-            TransitionToIdle();
+            Context.Actions.NotifyEnemyKilled();
         }
 
         private void TransitionToIdle()
@@ -230,15 +222,7 @@ namespace WolfPack.Units.States
             Context.MoveAgent.SetUpdateRotation(true);
             Context.AnimatorView.SetClampHorizontalMotion(false);
             Context.InteractionTarget = null;
-
-            if (Context.OnOrderCompleted != null)
-            {
-                Context.OnOrderCompleted();
-                return;
-            }
-
-            _idleState.SetAutoReturnToPatrol(true);
-            StateMachine.ChangeState<WolfIdleState>();
+            Context.Actions.NotifyOrderCompleted();
         }
     }
 }

@@ -40,9 +40,9 @@ namespace WolfPack.Units
             _animator.applyRootMotion = false;
             _modelTransform = _animator.transform;
             _rootTransform = transform.parent != null ? transform.parent : transform;
-            _trackedBodyBone = FindDescendantByName(_modelTransform, "Waist")
-                               ?? FindDescendantByName(_modelTransform, "Skl_Root")
-                               ?? FindDescendantByName(_modelTransform, "Root");
+            _trackedBodyBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Waist)
+                               ?? FindDescendantByName(_modelTransform, GameConstants.BoneNames.SklRoot)
+                               ?? FindDescendantByName(_modelTransform, GameConstants.BoneNames.Root);
 
             _previousForward = GetFlatForward();
         }

@@ -14,10 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _unitId: wolf_standard
   _balance:
-    PatrolWalkSpeed: 2.4
-    CommandTrotSpeed: 4.6
+    PatrolWalkSpeed: 2.7930062
     SprintRunSpeed: 7.2
-    SprintDistanceThreshold: 10
     AngularTurnSpeed: 195
     MoveAcceleration: 10.5
     IdleMinDuration: 2
@@ -27,14 +25,10 @@ MonoBehaviour:
     PatrolRadius: 14
     PatrolArrivalThreshold: 0.7
     RandomIdleVariantChance: 0.35
-    AttackRange: 2.2
     AttackStartDuration: 0.45
     AttackCycleDuration: 1.1
     AttackDamagePerHit: 12
-    EatRange: 2
     EatStartDuration: 0.5
-    EatLoopDuration: 3.5
-    EatEndDuration: 0.5
     EatAmountPerSecond: 10
     RingSlotSpacing: 1.85
     AlphaChance: 0.16
@@ -49,14 +43,14 @@ MonoBehaviour:
     DominancePerDuelWin: 14
     DominancePerDuelKillBonus: 28
     DominancePerDuelLoss: 9
-    DominanceDecayPerSecond: 0.55
+    DominanceDecayPerSecond: 1.2598462
     HungryDecaySatietyThreshold: 35
     HungryDominanceDecayMultiplier: 2.6
     RankSpeedBonusMax: 0.42
     RankDamageBonusMax: 1.1
-    SatietyDamageBonusMax: 0.35
-    DuelPowerInfluence: 0.65
-    MaxHealth: 100
+    SatietyDamageBonusMax: 0.29540676
+    DuelPowerInfluence: 1
+    MaxHealth: 200.47267
     DuelLoserDamage: 28
     DuelWinnerDamage: 10
     HealthRegenWhenSatiatedPerSec: 3.5
@@ -89,5 +83,3 @@ MonoBehaviour:
     AppearDuration: 0.7
     VictoryHowlChance: 0.45
     VictoryHowlDuration: 1.85
-    TrotGaitSpeedThreshold: 3.5
-    RunGaitSpeedThreshold: 5.4

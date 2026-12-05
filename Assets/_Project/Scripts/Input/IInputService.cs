@@ -12,6 +12,7 @@ namespace WolfPack.Input
         event Action OnPatrolHotkeyPressed;
         event Action OnSelectAllHotkeyPressed;
         event Action OnAttackMoveHotkeyPressed;
+        event Action OnBalanceWindowHotkeyPressed;
         event Action<int> OnControlGroupHotkeyPressed;
 
         Vector2 PointerScreenPosition { get; }

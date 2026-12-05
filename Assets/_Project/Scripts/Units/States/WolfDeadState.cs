@@ -14,7 +14,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             _remainingTime = balance.DeathAnimationDuration > 0.2f ? balance.DeathAnimationDuration : 2.0f;
             _notified = false;
 
@@ -41,7 +41,7 @@ namespace WolfPack.Units.States
             if (_remainingTime <= 0f)
             {
                 _notified = true;
-                Context.OnDeathFinished?.Invoke();
+                Context.Actions.NotifyDeathFinished();
             }
         }
     }

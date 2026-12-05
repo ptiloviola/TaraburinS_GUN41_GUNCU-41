@@ -43,7 +43,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             _phase = EatPhase.Approaching;
             _phaseTimer = 0f;
             _repathTimer = RepathInterval;
@@ -77,7 +77,7 @@ namespace WolfPack.Units.States
                 return;
             }
 
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             _phase = EatPhase.Snarling;
             _phaseTimer = balance.SnarlDuration * 0.85f;
             _snarlCooldownTimer = balance.SnarlCooldown;
@@ -89,7 +89,7 @@ namespace WolfPack.Units.States
 
         public override void Tick(float deltaTime)
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             if (Context.InteractionTarget == null || Context.InteractionTarget.IsDepleted)
             {
                 FinishOrReturnToIdle();
@@ -197,29 +197,29 @@ namespace WolfPack.Units.States
 
             bool wasAvailable = !Context.InteractionTarget.IsDepleted;
             Context.InteractionTarget.ApplyInteraction(balance.EatAmountPerSecond * deltaTime);
-            Context.AddDominance?.Invoke(balance.DominancePerEatSecond * deltaTime);
-            Context.AddSatiety?.Invoke(balance.SatietyPerEatSecond * deltaTime);
+            Context.Actions.AddDominance(balance.DominancePerEatSecond * deltaTime);
+            Context.Actions.AddSatiety(balance.SatietyPerEatSecond * deltaTime);
 
             if (wasAvailable && Context.InteractionTarget.IsDepleted)
             {
-                Context.AddDominance?.Invoke(balance.DominancePerLastBiteBonus);
+                Context.Actions.AddDominance(balance.DominancePerLastBiteBonus);
                 FinishOrReturnToIdle();
                 return;
             }
 
-            if (Context.IsFullSatiety != null && Context.IsFullSatiety() && Context.EnterRestAfterFeeding != null)
+            if (Context.Actions.IsFullSatiety)
             {
-                Context.EnterRestAfterFeeding();
+                Context.Actions.EnterRestAfterFeeding();
                 return;
             }
 
-            if (_snarlCooldownTimer <= 0f && Context.FindNearbyEatingNeighbor != null)
+            if (_snarlCooldownTimer <= 0f)
             {
                 _snarlCheckTimer -= deltaTime;
                 if (_snarlCheckTimer <= 0f)
                 {
                     _snarlCheckTimer = balance.SnarlCheckInterval;
-                    WolfUnitFacade neighbor = Context.FindNearbyEatingNeighbor(balance.SnarlTriggerDistance);
+                    WolfUnitFacade neighbor = Context.Actions.FindNearbyEatingNeighbor(balance.SnarlTriggerDistance);
                     float dominanceFactor = Mathf.Lerp(0.6f, 1.55f, Context.Traits.NormalizedDominance);
                     if (neighbor != null && Context.Rng.NextDouble() < balance.SnarlChancePerCheck * dominanceFactor)
                     {
@@ -262,15 +262,7 @@ namespace WolfPack.Units.States
             Context.MoveAgent.SetUpdateRotation(true);
             Context.AnimatorView.SetClampHorizontalMotion(false);
             Context.InteractionTarget = null;
-
-            if (Context.OnOrderCompleted != null)
-            {
-                Context.OnOrderCompleted();
-                return;
-            }
-
-            _idleState.SetAutoReturnToPatrol(true);
-            StateMachine.ChangeState<WolfIdleState>();
+            Context.Actions.NotifyOrderCompleted();
         }
     }
 }

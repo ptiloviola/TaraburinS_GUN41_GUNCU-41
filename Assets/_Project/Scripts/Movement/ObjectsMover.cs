@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WolfPack.Infrastructure.Balance;
 
 namespace WolfPack.Movement
 {
     public sealed class ObjectsMover
     {
         private readonly MovingGroupManager _groupManager;
-        private readonly GroupMovementConfig _config;
+        private readonly RuntimeBalanceService _balanceService;
         private readonly IReadOnlyList<IGroupMovementStrategy> _strategies;
         private int _activeStrategyIndex;
 
@@ -17,11 +18,11 @@ namespace WolfPack.Movement
 
         public ObjectsMover(
             MovingGroupManager groupManager,
-            GroupMovementConfig config,
+            RuntimeBalanceService balanceService,
             IReadOnlyList<IGroupMovementStrategy> strategies)
         {
             _groupManager = groupManager != null ? groupManager : throw new ArgumentNullException(nameof(groupManager));
-            _config = config != null ? config : throw new ArgumentNullException(nameof(config));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
 
             if (strategies == null || strategies.Count == 0)
             {
@@ -44,7 +45,7 @@ namespace WolfPack.Movement
                 return;
             }
 
-            ActiveStrategy.CalculateDestinationSlots(agents, destination, customForward, _config.Balance, results);
+            ActiveStrategy.CalculateDestinationSlots(agents, destination, customForward, _balanceService.Group, results);
         }
 
         public void MoveGroup(IReadOnlyList<MovingGroupAgent> agents, Vector3 destination, Vector3? customForward = null)
@@ -55,7 +56,7 @@ namespace WolfPack.Movement
             }
 
             IGroupMovementStrategy strategy = ActiveStrategy;
-            strategy.AssignDestinations(agents, destination, customForward, _config.Balance);
+            strategy.AssignDestinations(agents, destination, customForward, _balanceService.Group);
             _groupManager.AddGroup(agents, strategy.UsesChainStopping);
         }
 

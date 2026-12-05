@@ -37,15 +37,16 @@ namespace WolfPack.Infrastructure
             public static readonly int Appear = Animator.StringToHash("Appear");
         }
 
-        public static class Physics
+        public static class BoneNames
         {
-            public const float RaycastMaxDistance = 500f;
-            public const float NavMeshSampleDistance = 6f;
+            public const string Waist = "Waist";
+            public const string SklRoot = "Skl_Root";
+            public const string Root = "Root";
         }
 
-        public static class Selection
+        public static class Physics
         {
-            public const float DragThresholdPixels = 10f;
+            public const float NavMeshSampleDistance = 6f;
         }
     }
 }

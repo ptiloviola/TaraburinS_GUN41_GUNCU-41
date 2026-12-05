@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WolfPack.Infrastructure.Balance;
 
 namespace WolfPack.Movement
 {
     public sealed class CrowdSteeringSystem
     {
-        private readonly CrowdSteeringSettings _settings;
+        private readonly RuntimeBalanceService _balanceService;
         private readonly SpatialHashGrid _grid = new SpatialHashGrid();
         private readonly List<WolfSteeringSnapshot> _snapshots = new List<WolfSteeringSnapshot>(64);
         private readonly List<Vector3> _computedDisplacements = new List<Vector3>(64);
@@ -14,9 +15,9 @@ namespace WolfPack.Movement
         private readonly List<float> _computedSpeedMultipliers = new List<float>(64);
         private readonly List<int> _neighborIndicesBuffer = new List<int>(32);
 
-        public CrowdSteeringSystem(CrowdSteeringSettings settings)
+        public CrowdSteeringSystem(RuntimeBalanceService balanceService)
         {
-            _settings = settings != null ? settings : throw new ArgumentNullException(nameof(settings));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
         }
 
         public void Tick(IReadOnlyList<MoveAgent> agents, float deltaTime, float elapsedTime)
@@ -27,7 +28,7 @@ namespace WolfPack.Movement
                 return;
             }
 
-            CrowdSteeringBalanceData balance = _settings.Balance;
+            CrowdSteeringBalanceData balance = _balanceService.Steering;
             _grid.SetCellSize(balance.SpatialCellSize);
             _grid.Clear();
             _snapshots.Clear();

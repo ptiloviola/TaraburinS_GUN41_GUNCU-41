@@ -32,6 +32,7 @@ namespace WolfPack.UI.Views
         [SerializeField] private Button _selectAllButton;
         [SerializeField] private Button _patrolButton;
         [SerializeField] private Button _stopButton;
+        [SerializeField] private Button _balanceWindowButton;
 
         public event Action OnSpawnOneClicked;
         public event Action OnSpawnFiveClicked;
@@ -45,6 +46,7 @@ namespace WolfPack.UI.Views
         public event Action OnSelectAllClicked;
         public event Action OnPatrolClicked;
         public event Action OnStopClicked;
+        public event Action OnBalanceWindowClicked;
 
         private void OnEnable()
         {
@@ -60,6 +62,7 @@ namespace WolfPack.UI.Views
             BindButton(_selectAllButton, HandleSelectAll);
             BindButton(_patrolButton, HandlePatrol);
             BindButton(_stopButton, HandleStop);
+            BindButton(_balanceWindowButton, HandleBalanceWindow);
         }
 
         private void OnDisable()
@@ -76,6 +79,7 @@ namespace WolfPack.UI.Views
             UnbindButton(_selectAllButton, HandleSelectAll);
             UnbindButton(_patrolButton, HandlePatrol);
             UnbindButton(_stopButton, HandleStop);
+            UnbindButton(_balanceWindowButton, HandleBalanceWindow);
         }
 
         public void SetPoolStats(int activeCount, int pooledCount)
@@ -140,6 +144,7 @@ namespace WolfPack.UI.Views
         private void HandleSelectAll() => OnSelectAllClicked?.Invoke();
         private void HandlePatrol() => OnPatrolClicked?.Invoke();
         private void HandleStop() => OnStopClicked?.Invoke();
+        private void HandleBalanceWindow() => OnBalanceWindowClicked?.Invoke();
 
         private static void BindButton(Button button, UnityEngine.Events.UnityAction action)
         {

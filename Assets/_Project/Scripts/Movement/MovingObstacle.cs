@@ -10,14 +10,13 @@ namespace WolfPack.Movement
     public sealed class MovingObstacle : MonoBehaviour
     {
         private const float CorpseBodyRadius = 0.72f;
-        private const float PushExtraClearance = 0.08f;
+        private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);
 
         [SerializeField] private Vector3 _moveAxis = Vector3.right;
         [SerializeField] private float _amplitude = 4f;
         [SerializeField] private float _speed = 1.2f;
 
         private WolfSpawnerService _spawnerService;
-        private Collider _obstacleCollider;
         private Vector3 _origin;
         private Vector3 _previousPosition;
         private float _phase;
@@ -32,7 +31,6 @@ namespace WolfPack.Movement
         {
             _origin = transform.position;
             _previousPosition = _origin;
-            _obstacleCollider = GetComponent<Collider>();
         }
 
         private void Update()
@@ -49,7 +47,7 @@ namespace WolfPack.Movement
 
         private void PushOverlappingCorpses(Vector3 moveDelta)
         {
-            if (_spawnerService == null || _obstacleCollider == null)
+            if (_spawnerService == null)
             {
                 return;
             }
@@ -60,18 +58,7 @@ namespace WolfPack.Movement
                 return;
             }
 
-            Bounds bounds = _obstacleCollider.bounds;
-            float halfX = bounds.extents.x + CorpseBodyRadius;
-            float halfZ = bounds.extents.z + CorpseBodyRadius;
-            Vector3 center = bounds.center;
-
-            Vector3 moveDir = moveDelta;
-            moveDir.y = 0f;
-            bool hasMoveDir = moveDir.sqrMagnitude > 0.00001f;
-            if (hasMoveDir)
-            {
-                moveDir.Normalize();
-            }
+            Vector3 velocityHint = moveDelta.sqrMagnitude > 0.00001f ? moveDelta.normalized : Vector3.zero;
 
             for (int i = 0; i < corpses.Count; i++)
             {
@@ -82,51 +69,24 @@ namespace WolfPack.Movement
                 }
 
                 Transform corpseTransform = corpse.transform;
-                Vector3 pos = corpseTransform.position;
-                float dx = pos.x - center.x;
-                float dz = pos.z - center.z;
-
-                if (Mathf.Abs(dx) >= halfX || Mathf.Abs(dz) >= halfZ)
+                if (Algorithms.PushPointOutOfOrientedBoxXZ(
+                        transform,
+                        UnitCubeHalfExtents,
+                        corpseTransform.position,
+                        CorpseBodyRadius,
+                        velocityHint,
+                        out Vector3 push))
                 {
-                    continue;
-                }
-
-                float penX = halfX - Mathf.Abs(dx);
-                float penZ = halfZ - Mathf.Abs(dz);
-
-                Vector3 push;
-                if (penX < penZ)
-                {
-                    float signX = dx >= 0f ? 1f : -1f;
-                    if (hasMoveDir && Mathf.Abs(moveDir.x) > 0.35f)
+                    Vector3 pushedPos = corpseTransform.position + push;
+                    if (NavMesh.SamplePosition(pushedPos, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
                     {
-                        signX = moveDir.x >= 0f ? 1f : -1f;
+                        pushedPos.y = hit.position.y;
                     }
 
-                    push = new Vector3(signX * (penX + PushExtraClearance), 0f, 0f);
+                    corpseTransform.position = pushedPos;
+                    float spinSign = (i % 2 == 0) ? 1f : -1f;
+                    corpseTransform.Rotate(0f, spinSign * push.magnitude * 28f, 0f, Space.World);
                 }
-                else
-                {
-                    float signZ = dz >= 0f ? 1f : -1f;
-                    if (hasMoveDir && Mathf.Abs(moveDir.z) > 0.35f)
-                    {
-                        signZ = moveDir.z >= 0f ? 1f : -1f;
-                    }
-
-                    push = new Vector3(0f, 0f, signZ * (penZ + PushExtraClearance));
-                }
-
-                Vector3 pushedPos = pos + push;
-                if (NavMesh.SamplePosition(pushedPos, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
-                {
-                    pushedPos.y = hit.position.y;
-                }
-
-                corpseTransform.position = pushedPos;
-
-                // Subtle spin as the obstacle shoves the corpse aside
-                float spinSign = (i % 2 == 0) ? 1f : -1f;
-                corpseTransform.Rotate(0f, spinSign * push.magnitude * 28f, 0f, Space.World);
             }
         }
     }

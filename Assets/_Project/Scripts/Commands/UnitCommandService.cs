@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using WolfPack.Infrastructure.Balance;
 using WolfPack.Input;
 using WolfPack.Movement;
 using WolfPack.Units;
@@ -12,6 +13,17 @@ namespace WolfPack.Commands
 {
     public sealed class UnitCommandService : IInitializable, ITickable, IDisposable
     {
+        private enum HoverCacheKind
+        {
+            Hidden = 0,
+            DragFormation = 1,
+            AttackTarget = 2,
+            ResourcePoint = 3,
+            Wolf = 4,
+            GroundMove = 5,
+            GroundAttackMove = 6
+        }
+
         private const float HoverTargetSphereCastRadius = 0.45f;
 
         private static readonly Color AttackColor = new Color(1f, 0.35f, 0.35f, 1f);
@@ -26,7 +38,7 @@ namespace WolfPack.Commands
         private readonly SelectionService _selectionService;
         private readonly ObjectsMover _objectsMover;
         private readonly WolfSpawnerService _spawnerService;
-        private readonly WolfUnitConfig _wolfConfig;
+        private readonly RuntimeBalanceService _balanceService;
         private readonly Camera _camera;
         private readonly List<MovingGroupAgent> _groupAgentsBuffer = new List<MovingGroupAgent>();
         private readonly List<Vector3> _slotsBuffer = new List<Vector3>();
@@ -42,6 +54,17 @@ namespace WolfPack.Commands
         private Vector2 _secondaryDownScreenPos;
         private Vector3 _secondaryDownWorldPoint;
 
+        private HoverCacheKind _cachedHoverKind;
+        private int _cachedHoverTargetId;
+        private int _cachedHoverStatA;
+        private int _cachedHoverStatB;
+        private int _cachedHoverStatC;
+        private int _cachedHoverStatD;
+        private int _cachedHoverFlags;
+        private string _cachedHoverDynamicTag;
+        private string _cachedHoverLabel = string.Empty;
+        private Color _cachedHoverColor;
+
         public event Action<ContextCommandPreview> OnHoverContextChanged;
         public event Action<bool> OnAttackMoveArmedChanged;
         public event Action<bool, IReadOnlyList<Vector3>, Vector3, Vector3> OnFormationPreviewUpdated;
@@ -55,7 +78,7 @@ namespace WolfPack.Commands
             SelectionService selectionService,
             ObjectsMover objectsMover,
             WolfSpawnerService spawnerService,
-            WolfUnitConfig wolfConfig,
+            RuntimeBalanceService balanceService,
             Camera camera)
         {
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
@@ -63,7 +86,7 @@ namespace WolfPack.Commands
             _selectionService = selectionService ?? throw new ArgumentNullException(nameof(selectionService));
             _objectsMover = objectsMover ?? throw new ArgumentNullException(nameof(objectsMover));
             _spawnerService = spawnerService ?? throw new ArgumentNullException(nameof(spawnerService));
-            _wolfConfig = wolfConfig != null ? wolfConfig : throw new ArgumentNullException(nameof(wolfConfig));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _camera = camera != null ? camera : throw new ArgumentNullException(nameof(camera));
         }
 
@@ -266,7 +289,12 @@ namespace WolfPack.Commands
         {
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             {
-                OnHoverContextChanged?.Invoke(ContextCommandPreview.Hidden);
+                if (_cachedHoverKind != HoverCacheKind.Hidden)
+                {
+                    _cachedHoverKind = HoverCacheKind.Hidden;
+                    OnHoverContextChanged?.Invoke(ContextCommandPreview.Hidden);
+                }
+
                 return;
             }
 
@@ -274,7 +302,16 @@ namespace WolfPack.Commands
             if (_isSecondaryDragging && _secondaryDragOnGround
                 && Vector2.Distance(_secondaryDownScreenPos, pointerPos) >= _inputSettings.Balance.DragThresholdPixels)
             {
-                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, $"Ориентация строя: {_objectsMover.ActiveStrategy.DisplayName}", MoveColor, pointerPos));
+                string stratName = _objectsMover.ActiveStrategy.DisplayName;
+                if (_cachedHoverKind != HoverCacheKind.DragFormation || _cachedHoverDynamicTag != stratName)
+                {
+                    _cachedHoverKind = HoverCacheKind.DragFormation;
+                    _cachedHoverDynamicTag = stratName;
+                    _cachedHoverLabel = $"Ориентация строя: {stratName}";
+                    _cachedHoverColor = MoveColor;
+                }
+
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, _cachedHoverLabel, _cachedHoverColor, pointerPos));
                 return;
             }
 
@@ -312,60 +349,131 @@ namespace WolfPack.Commands
 
             bool hasSelection = _selectionService.SelectedCount > 0;
             bool isQueueing = _inputService.IsAdditiveModifierHeld;
-            string queueSuffix = isQueueing ? " [В очередь]" : string.Empty;
+            int baseFlags = (hasSelection ? 1 : 0) | (isQueueing ? 2 : 0);
 
             if (attackTarget != null)
             {
+                int targetId = attackTarget.GetInstanceID();
                 int hp = Mathf.CeilToInt(attackTarget.CurrentHealth);
                 int maxHp = Mathf.CeilToInt(attackTarget.MaxHealth);
-                string label = hasSelection
-                    ? $"Атака (ПКМ){queueSuffix}  [{hp}/{maxHp} HP]"
-                    : $"Цель атаки  [{hp}/{maxHp} HP]";
-                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, label, AttackColor, pointerPos));
+                if (_cachedHoverKind != HoverCacheKind.AttackTarget
+                    || _cachedHoverTargetId != targetId
+                    || _cachedHoverStatA != hp
+                    || _cachedHoverStatB != maxHp
+                    || _cachedHoverFlags != baseFlags)
+                {
+                    _cachedHoverKind = HoverCacheKind.AttackTarget;
+                    _cachedHoverTargetId = targetId;
+                    _cachedHoverStatA = hp;
+                    _cachedHoverStatB = maxHp;
+                    _cachedHoverFlags = baseFlags;
+                    string queueSuffix = isQueueing ? " [В очередь]" : string.Empty;
+                    _cachedHoverLabel = hasSelection
+                        ? $"Атака (ПКМ){queueSuffix}  [{hp}/{maxHp} HP]"
+                        : $"Цель атаки  [{hp}/{maxHp} HP]";
+                    _cachedHoverColor = AttackColor;
+                }
+
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, _cachedHoverLabel, _cachedHoverColor, pointerPos));
                 return;
             }
 
             if (resourcePoint != null)
             {
+                int targetId = resourcePoint.GetInstanceID();
                 int hp = Mathf.CeilToInt(resourcePoint.CurrentHealth);
                 int maxHp = Mathf.CeilToInt(resourcePoint.MaxHealth);
-                string label = hasSelection
-                    ? $"Поедание (ПКМ){queueSuffix}  [{hp}/{maxHp}]"
-                    : $"Еда / Ресурс  [{hp}/{maxHp}]";
-                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, label, EatColor, pointerPos));
+                if (_cachedHoverKind != HoverCacheKind.ResourcePoint
+                    || _cachedHoverTargetId != targetId
+                    || _cachedHoverStatA != hp
+                    || _cachedHoverStatB != maxHp
+                    || _cachedHoverFlags != baseFlags)
+                {
+                    _cachedHoverKind = HoverCacheKind.ResourcePoint;
+                    _cachedHoverTargetId = targetId;
+                    _cachedHoverStatA = hp;
+                    _cachedHoverStatB = maxHp;
+                    _cachedHoverFlags = baseFlags;
+                    string queueSuffix = isQueueing ? " [В очередь]" : string.Empty;
+                    _cachedHoverLabel = hasSelection
+                        ? $"Поедание (ПКМ){queueSuffix}  [{hp}/{maxHp}]"
+                        : $"Еда / Ресурс  [{hp}/{maxHp}]";
+                    _cachedHoverColor = EatColor;
+                }
+
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, _cachedHoverLabel, _cachedHoverColor, pointerPos));
                 return;
             }
 
             if (hoveredWolf != null)
             {
+                int targetId = hoveredWolf.GetInstanceID();
                 int hp = Mathf.CeilToInt(hoveredWolf.CurrentHealth);
                 int rank = Mathf.RoundToInt(hoveredWolf.Dominance);
                 int satiety = Mathf.RoundToInt(hoveredWolf.Satiety);
-                string power = hoveredWolf.CombatPowerMultiplier.ToString("0.0");
-                string hungerTag = hoveredWolf.IsDesperatelyHungry ? " [ЗЛОЙ/ГОЛОД!]" : string.Empty;
-                string wolfLabel = $"{hoveredWolf.RankTitle} [HP {hp} | Ранг {rank} | Сытость {satiety}% | Сила x{power}{hungerTag}] • {hoveredWolf.CurrentStatusLabel}";
-                Color color = hoveredWolf.IsDesperatelyHungry
-                    ? AttackColor
-                    : (hoveredWolf.IsAlpha ? AlphaSelectColor : SelectColor);
-                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, wolfLabel, color, pointerPos));
+                int powerTenths = Mathf.RoundToInt(hoveredWolf.CombatPowerMultiplier * 10f);
+                int wolfFlags = (hoveredWolf.IsDesperatelyHungry ? 1 : 0) | (hoveredWolf.IsAlpha ? 2 : 0);
+                string statusLabel = hoveredWolf.CurrentStatusLabel;
+
+                if (_cachedHoverKind != HoverCacheKind.Wolf
+                    || _cachedHoverTargetId != targetId
+                    || _cachedHoverStatA != hp
+                    || _cachedHoverStatB != rank
+                    || _cachedHoverStatC != satiety
+                    || _cachedHoverStatD != powerTenths
+                    || _cachedHoverFlags != wolfFlags
+                    || _cachedHoverDynamicTag != statusLabel)
+                {
+                    _cachedHoverKind = HoverCacheKind.Wolf;
+                    _cachedHoverTargetId = targetId;
+                    _cachedHoverStatA = hp;
+                    _cachedHoverStatB = rank;
+                    _cachedHoverStatC = satiety;
+                    _cachedHoverStatD = powerTenths;
+                    _cachedHoverFlags = wolfFlags;
+                    _cachedHoverDynamicTag = statusLabel;
+
+                    string power = (powerTenths * 0.1f).ToString("0.0");
+                    string hungerTag = hoveredWolf.IsDesperatelyHungry ? " [ЗЛОЙ/ГОЛОД!]" : string.Empty;
+                    _cachedHoverLabel = $"{hoveredWolf.RankTitle} [HP {hp} | Ранг {rank} | Сытость {satiety}% | Сила x{power}{hungerTag}] • {statusLabel}";
+                    _cachedHoverColor = hoveredWolf.IsDesperatelyHungry
+                        ? AttackColor
+                        : (hoveredWolf.IsAlpha ? AlphaSelectColor : SelectColor);
+                }
+
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, _cachedHoverLabel, _cachedHoverColor, pointerPos));
                 return;
             }
 
             if (hasSelection && Physics.Raycast(ray, maxDist))
             {
-                if (_isAttackMoveArmed)
+                HoverCacheKind groundKind = _isAttackMoveArmed ? HoverCacheKind.GroundAttackMove : HoverCacheKind.GroundMove;
+                if (_cachedHoverKind != groundKind || _cachedHoverFlags != baseFlags)
                 {
-                    OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, $"Атака-движение (ПКМ){queueSuffix}", AttackMoveColor, pointerPos));
-                }
-                else
-                {
-                    OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, $"Перемещение (ПКМ / 2x Бег / Тянуть строй){queueSuffix}", MoveColor, pointerPos));
+                    _cachedHoverKind = groundKind;
+                    _cachedHoverFlags = baseFlags;
+                    string queueSuffix = isQueueing ? " [В очередь]" : string.Empty;
+                    if (_isAttackMoveArmed)
+                    {
+                        _cachedHoverLabel = $"Атака-движение (ПКМ){queueSuffix}";
+                        _cachedHoverColor = AttackMoveColor;
+                    }
+                    else
+                    {
+                        _cachedHoverLabel = $"Перемещение (ПКМ / 2x Бег / Тянуть строй){queueSuffix}";
+                        _cachedHoverColor = MoveColor;
+                    }
                 }
 
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, _cachedHoverLabel, _cachedHoverColor, pointerPos));
                 return;
             }
 
-            OnHoverContextChanged?.Invoke(ContextCommandPreview.Hidden);
+            if (_cachedHoverKind != HoverCacheKind.Hidden)
+            {
+                _cachedHoverKind = HoverCacheKind.Hidden;
+                OnHoverContextChanged?.Invoke(ContextCommandPreview.Hidden);
+            }
         }
 
         private Vector3? ComputeDragForward(Vector2 currentScreenPos)
@@ -438,7 +546,7 @@ namespace WolfPack.Commands
                 target.Position,
                 _sortedWolvesBuffer.Count,
                 target.InteractionRadius,
-                _wolfConfig.Balance.RingSlotSpacing,
+                _balanceService.Wolf.RingSlotSpacing,
                 _slotsBuffer);
 
             for (int i = 0; i < _sortedWolvesBuffer.Count; i++)
@@ -467,7 +575,7 @@ namespace WolfPack.Commands
                 resource.Position,
                 _sortedWolvesBuffer.Count,
                 resource.InteractionRadius,
-                _wolfConfig.Balance.RingSlotSpacing,
+                _balanceService.Wolf.RingSlotSpacing,
                 _slotsBuffer);
 
             for (int i = 0; i < _sortedWolvesBuffer.Count; i++)

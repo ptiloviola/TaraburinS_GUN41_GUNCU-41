@@ -18,7 +18,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             Context.MoveAgent.Stop();
             _remainingTime = balance.VictoryHowlDuration;
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Howling, balance.DefaultCrossFadeDuration, true);

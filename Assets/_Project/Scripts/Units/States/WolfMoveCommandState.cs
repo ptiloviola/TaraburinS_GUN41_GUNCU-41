@@ -28,7 +28,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             _targetBaseSpeed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
             _aggroScanTimer = 0f;
             _reactionDelayTimer = Context.Traits.ReactionDelay;
@@ -61,7 +61,7 @@ namespace WolfPack.Units.States
                     Context.MoveAgent.SetSpeed(_targetBaseSpeed);
                     Context.AnimatorView.CrossFade(
                         GameConstants.AnimatorStates.Locomotion,
-                        Context.Config.Balance.DefaultCrossFadeDuration);
+                        Context.Balance.DefaultCrossFadeDuration);
                 }
                 else
                 {
@@ -69,7 +69,7 @@ namespace WolfPack.Units.States
                 }
             }
 
-            if (!Context.IsAttackMoveActive || Context.FindNearestEnemy == null || _engageEnemyCallback == null)
+            if (!Context.IsAttackMoveActive || _engageEnemyCallback == null)
             {
                 return;
             }
@@ -81,8 +81,8 @@ namespace WolfPack.Units.States
             }
 
             _aggroScanTimer = AggroScanInterval;
-            WolfBalanceData balance = Context.Config.Balance;
-            AttackTargetView enemy = Context.FindNearestEnemy(Context.MoveAgent.Position, balance.AttackMoveAggroRadius);
+            WolfBalanceData balance = Context.Balance;
+            AttackTargetView enemy = Context.Actions.FindNearestEnemy(Context.MoveAgent.Position, balance.AttackMoveAggroRadius);
             if (enemy != null && !enemy.IsDepleted)
             {
                 _engageEnemyCallback(enemy, Context.CommandTargetPosition, Context.ShouldSprint);
@@ -92,15 +92,7 @@ namespace WolfPack.Units.States
         private void HandleGroupMovementCompleted(MovingGroupAgent _)
         {
             Context.IsAttackMoveActive = false;
-
-            if (Context.OnOrderCompleted != null)
-            {
-                Context.OnOrderCompleted();
-                return;
-            }
-
-            _idleState.SetPostCommandReturnToPatrol();
-            StateMachine.ChangeState<WolfIdleState>();
+            Context.Actions.NotifyOrderCompleted();
         }
     }
 }

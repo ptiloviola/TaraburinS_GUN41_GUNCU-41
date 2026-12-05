@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 using Zenject;
 
@@ -20,6 +21,7 @@ namespace WolfPack.Installers
 
             Container.Bind<GroupMovementConfig>().FromInstance(_movementConfig).AsSingle();
             Container.Bind<CrowdSteeringSettings>().FromInstance(_steeringSettings).AsSingle();
+            Container.BindInterfacesAndSelfTo<RuntimeBalanceService>().AsSingle();
             Container.Bind<MovingGroupManager>().FromInstance(_movingGroupManager).AsSingle();
             Container.Bind<CrowdSteeringSystem>().AsSingle();
 

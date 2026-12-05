@@ -533,6 +533,8 @@ namespace WolfPack.Editor
             Material hillMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_Hill.mat", new Color(0.38f, 0.52f, 0.30f, 1f));
             Material obstacleMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_StaticObstacle.mat", new Color(0.45f, 0.45f, 0.48f, 1f));
             Material dynamicObsMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_DynamicObstacle.mat", new Color(0.85f, 0.42f, 0.15f, 1f));
+            Material turnstileHubMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileHub.mat", new Color(0.22f, 0.26f, 0.32f, 1f));
+            Material turnstileBladeMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileBlade.mat", new Color(0.16f, 0.72f, 0.85f, 1f));
 
             // 1. Environment + Relief + NavMeshSurface
             GameObject envRoot = new GameObject("Environment");
@@ -551,6 +553,14 @@ namespace WolfPack.Editor
 
             CreateMovingObstacle(envRoot.transform, "DynamicObstacle_1", new Vector3(-2f, 1f, -9f), new Vector3(3.5f, 2f, 1.2f), Vector3.right, 5f, 1.1f, dynamicObsMat);
             CreateMovingObstacle(envRoot.transform, "DynamicObstacle_2", new Vector3(10f, 1f, 3f), new Vector3(1.2f, 2f, 3.5f), Vector3.forward, 4.5f, 0.9f, dynamicObsMat);
+
+            CreateTurnstileCorridor(
+                envRoot.transform,
+                "TurnstileCorridor",
+                new Vector3(17f, 0f, 15f),
+                obstacleMat,
+                turnstileHubMat,
+                turnstileBladeMat);
 
             NavMeshSurface navSurface = envRoot.AddComponent<NavMeshSurface>();
             navSurface.collectObjects = CollectObjects.Children;
@@ -598,7 +608,7 @@ namespace WolfPack.Editor
 
             // 5. Strict MVP HUD Canvas & Tactical Visuals
             TMP_FontAsset cyrillicFont = CreateOrLoadCyrillicFontAsset();
-            (ControlHudView hudView, SelectionBoxView selectionBoxView, ContextTooltipView tooltipView) = CreateHudCanvas(cyrillicFont);
+            (ControlHudView hudView, SelectionBoxView selectionBoxView, ContextTooltipView tooltipView, RuntimeBalanceWindowView balanceWindowView) = CreateHudCanvas(cyrillicFont);
 
             FormationPreviewView formationPreviewView = CreateFormationPreview(systemsRoot.transform, formationSlotPrefab);
             OrderQueueLineView orderQueueLineView = CreateOrderQueueLine(systemsRoot.transform);
@@ -636,6 +646,7 @@ namespace WolfPack.Editor
             SetSerializedReference(hudInstaller, "_contextTooltipView", tooltipView);
             SetSerializedReference(hudInstaller, "_formationPreviewView", formationPreviewView);
             SetSerializedReference(hudInstaller, "_orderQueueLineView", orderQueueLineView);
+            SetSerializedReference(hudInstaller, "_runtimeBalanceWindowView", balanceWindowView);
 
             sceneContext.Installers = new MonoInstaller[]
             {
@@ -691,7 +702,7 @@ namespace WolfPack.Editor
             return dynamicFont;
         }
 
-        private static (ControlHudView, SelectionBoxView, ContextTooltipView) CreateHudCanvas(TMP_FontAsset uiFont)
+        private static (ControlHudView, SelectionBoxView, ContextTooltipView, RuntimeBalanceWindowView) CreateHudCanvas(TMP_FontAsset uiFont)
         {
             GameObject canvasGo = new GameObject("HUD_Canvas");
             Canvas canvas = canvasGo.AddComponent<Canvas>();
@@ -766,6 +777,10 @@ namespace WolfPack.Editor
             Button patrolBtn = CreateButton(cmdRow, "Патруль (P)", new Color(0.24f, 0.34f, 0.46f, 1f), uiFont);
             Button stopBtn = CreateButton(cmdRow, "Стоп / Idle", new Color(0.24f, 0.34f, 0.46f, 1f), uiFont);
 
+            Button balanceWindowBtn = CreateButton(panelGo.transform, "Настройки баланса (F1)", new Color(0.16f, 0.48f, 0.62f, 1f), uiFont);
+
+            RuntimeBalanceWindowView balanceWindowView = CreateRuntimeBalanceWindow(canvasGo, uiFont);
+
             ControlHudView hudView = canvasGo.AddComponent<ControlHudView>();
             SetSerializedReference(hudView, "_poolStatsText", poolStatsText);
             SetSerializedReference(hudView, "_targetsStatsText", targetsStatsText);
@@ -785,8 +800,9 @@ namespace WolfPack.Editor
             SetSerializedReference(hudView, "_selectAllButton", selectAllBtn);
             SetSerializedReference(hudView, "_patrolButton", patrolBtn);
             SetSerializedReference(hudView, "_stopButton", stopBtn);
+            SetSerializedReference(hudView, "_balanceWindowButton", balanceWindowBtn);
 
-            return (hudView, selectionBoxView, tooltipView);
+            return (hudView, selectionBoxView, tooltipView, balanceWindowView);
         }
 
         private static SelectionBoxView CreateSelectionBox(GameObject canvasGo, Canvas canvas)
@@ -984,6 +1000,9 @@ namespace WolfPack.Editor
             obs.transform.localScale = scale;
             obs.GetComponent<Renderer>().sharedMaterial = mat;
 
+            NavMeshModifier ignoreStaticBake = obs.AddComponent<NavMeshModifier>();
+            ignoreStaticBake.ignoreFromBuild = true;
+
             NavMeshObstacle navObs = obs.AddComponent<NavMeshObstacle>();
             navObs.carving = true;
             navObs.carveOnlyStationary = false;
@@ -994,6 +1013,412 @@ namespace WolfPack.Editor
             so.FindProperty("_amplitude").floatValue = amplitude;
             so.FindProperty("_speed").floatValue = speed;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void CreateTurnstileCorridor(
+            Transform parent,
+            string objName,
+            Vector3 centerPosition,
+            Material wallMat,
+            Material hubMat,
+            Material bladeMat)
+        {
+            GameObject corridorRoot = new GameObject(objName);
+            corridorRoot.transform.SetParent(parent, false);
+            corridorRoot.transform.position = centerPosition;
+
+            // Flanking static corridor walls (clear inner width = 7.8m, length = 8.6m)
+            CreateStaticObstacle(corridorRoot.transform, "Corridor_Wall_Left", centerPosition + new Vector3(-4.5f, 1.5f, 0f), new Vector3(1.2f, 3f, 8.6f), wallMat);
+            CreateStaticObstacle(corridorRoot.transform, "Corridor_Wall_Right", centerPosition + new Vector3(4.5f, 1.5f, 0f), new Vector3(1.2f, 3f, 8.6f), wallMat);
+
+            // Central rotating turnstile hub + 2 crossed carving blades (4-wing turnstile)
+            GameObject rotorGo = new GameObject("TurnstileRotor");
+            rotorGo.transform.SetParent(corridorRoot.transform, false);
+            rotorGo.transform.localPosition = new Vector3(0f, 1.0f, 0f);
+
+            GameObject hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            hub.name = "Hub";
+            hub.transform.SetParent(rotorGo.transform, false);
+            hub.transform.localPosition = Vector3.zero;
+            hub.transform.localScale = new Vector3(1.1f, 1.15f, 1.1f);
+            hub.GetComponent<Renderer>().sharedMaterial = hubMat;
+
+            NavMeshModifier hubIgnoreBake = hub.AddComponent<NavMeshModifier>();
+            hubIgnoreBake.ignoreFromBuild = true;
+
+            NavMeshObstacle hubObs = hub.AddComponent<NavMeshObstacle>();
+            hubObs.shape = NavMeshObstacleShape.Capsule;
+            hubObs.carving = true;
+            hubObs.carveOnlyStationary = true;
+
+            Transform bladeA = CreateTurnstileBlade(rotorGo.transform, "Blade_A", new Vector3(6.4f, 1.8f, 0.45f), bladeMat);
+            Transform bladeB = CreateTurnstileBlade(rotorGo.transform, "Blade_B", new Vector3(0.45f, 1.8f, 6.4f), bladeMat);
+
+            RotatingTurnstile turnstile = rotorGo.AddComponent<RotatingTurnstile>();
+            SerializedObject so = new SerializedObject(turnstile);
+            so.FindProperty("_rotorTransform").objectReferenceValue = rotorGo.transform;
+            so.FindProperty("_rotationSpeedDegPerSec").floatValue = 32f;
+
+            SerializedProperty bladesProp = so.FindProperty("_bladeTransforms");
+            bladesProp.arraySize = 2;
+            bladesProp.GetArrayElementAtIndex(0).objectReferenceValue = bladeA;
+            bladesProp.GetArrayElementAtIndex(1).objectReferenceValue = bladeB;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static Transform CreateTurnstileBlade(Transform parent, string bladeName, Vector3 scale, Material mat)
+        {
+            GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            blade.name = bladeName;
+            blade.transform.SetParent(parent, false);
+            blade.transform.localPosition = Vector3.zero;
+            blade.transform.localScale = scale;
+            blade.GetComponent<Renderer>().sharedMaterial = mat;
+
+            NavMeshModifier bladeIgnoreBake = blade.AddComponent<NavMeshModifier>();
+            bladeIgnoreBake.ignoreFromBuild = true;
+
+            NavMeshObstacle obs = blade.AddComponent<NavMeshObstacle>();
+            obs.carving = true;
+            obs.carveOnlyStationary = false;
+            obs.carvingMoveThreshold = 0.08f;
+            obs.carvingTimeToStationary = 0.05f;
+            return blade.transform;
+        }
+
+        private static RuntimeBalanceWindowView CreateRuntimeBalanceWindow(GameObject canvasGo, TMP_FontAsset uiFont)
+        {
+            GameObject windowGo = new GameObject("RuntimeBalanceWindow");
+            windowGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform windowRect = windowGo.AddComponent<RectTransform>();
+            windowRect.anchorMin = new Vector2(1f, 0.5f);
+            windowRect.anchorMax = new Vector2(1f, 0.5f);
+            windowRect.pivot = new Vector2(1f, 0.5f);
+            windowRect.anchoredPosition = new Vector2(-20f, 0f);
+            windowRect.sizeDelta = new Vector2(610f, 760f);
+
+            Image bg = windowGo.AddComponent<Image>();
+            bg.color = new Color(0.07f, 0.09f, 0.13f, 0.94f);
+
+            VerticalLayoutGroup rootLayout = windowGo.AddComponent<VerticalLayoutGroup>();
+            rootLayout.padding = new RectOffset(14, 14, 12, 12);
+            rootLayout.spacing = 8f;
+            rootLayout.childControlWidth = true;
+            rootLayout.childControlHeight = true;
+            rootLayout.childForceExpandWidth = true;
+            rootLayout.childForceExpandHeight = false;
+
+            // Header bar
+            GameObject headerGo = new GameObject("Header");
+            headerGo.transform.SetParent(windowGo.transform, false);
+            HorizontalLayoutGroup headerHlg = headerGo.AddComponent<HorizontalLayoutGroup>();
+            headerHlg.spacing = 8f;
+            headerHlg.childControlWidth = true;
+            headerHlg.childControlHeight = true;
+            headerHlg.childForceExpandWidth = false;
+            headerHlg.childForceExpandHeight = true;
+            LayoutElement headerLe = headerGo.AddComponent<LayoutElement>();
+            headerLe.preferredHeight = 36f;
+
+            TMP_Text titleText = CreateLabel(headerGo.transform, "Настройка баланса стаи в Play Mode (F1)", 18f, FontStyles.Bold, Color.white, uiFont);
+            LayoutElement titleLe = titleText.GetComponent<LayoutElement>();
+            titleLe.flexibleWidth = 1f;
+
+            Button headerCloseBtn = CreateButton(headerGo.transform, "X", new Color(0.62f, 0.22f, 0.22f, 1f), uiFont);
+            LayoutElement closeLe = headerCloseBtn.GetComponent<LayoutElement>();
+            closeLe.preferredWidth = 36f;
+            closeLe.minWidth = 36f;
+
+            // Tabs row
+            string[] tabTitles = { "Движение", "Ранг и Бонусы", "Бой и Голод", "Стая и Физика" };
+            Transform tabRow = CreateButtonRow(windowGo.transform);
+            Button[] tabButtons = new Button[tabTitles.Length];
+            Image[] tabImages = new Image[tabTitles.Length];
+            for (int i = 0; i < tabTitles.Length; i++)
+            {
+                Button btn = CreateButton(tabRow, tabTitles[i], new Color(0.18f, 0.21f, 0.26f, 1f), uiFont);
+                TMP_Text tabTxt = btn.GetComponentInChildren<TMP_Text>();
+                if (tabTxt != null) tabTxt.fontSize = 13.5f;
+                tabButtons[i] = btn;
+                tabImages[i] = btn.GetComponent<Image>();
+            }
+
+            // Tab pages container
+            GameObject bodyGo = new GameObject("TabPagesBody");
+            bodyGo.transform.SetParent(windowGo.transform, false);
+            LayoutElement bodyLe = bodyGo.AddComponent<LayoutElement>();
+            bodyLe.flexibleHeight = 1f;
+            bodyLe.minHeight = 420f;
+
+            GameObject[] tabPages = new GameObject[tabTitles.Length];
+            Transform[] tabContentRoots = new Transform[tabTitles.Length];
+            for (int i = 0; i < tabTitles.Length; i++)
+            {
+                (GameObject pageGo, Transform contentRoot) = CreateScrollableTabPage(bodyGo.transform, $"TabPage_{i}");
+                tabPages[i] = pageGo;
+                tabContentRoots[i] = contentRoot;
+            }
+
+            // Inactive slider row template
+            RuntimeBalanceSliderRowView rowTemplate = CreateSliderRowTemplate(windowGo.transform, uiFont);
+            rowTemplate.gameObject.SetActive(false);
+
+            // Status bar
+            TMP_Text statusText = CreateLabel(windowGo.transform, "Изменения применяются в реальном времени", 13f, FontStyles.Italic, new Color(0.75f, 0.85f, 0.95f, 1f), uiFont);
+            statusText.alignment = TextAlignmentOptions.Center;
+
+            // Footer buttons
+            Transform footerRow = CreateButtonRow(windowGo.transform);
+            Button saveToSoBtn = CreateButton(footerRow, "Переписать SO конфиги", new Color(0.16f, 0.54f, 0.30f, 1f), uiFont);
+            TMP_Text saveToSoBtnText = saveToSoBtn.GetComponentInChildren<TMP_Text>();
+            Button resetToSoBtn = CreateButton(footerRow, "Сбросить к SO", new Color(0.28f, 0.36f, 0.50f, 1f), uiFont);
+
+            RuntimeBalanceWindowView view = canvasGo.AddComponent<RuntimeBalanceWindowView>();
+            SerializedObject so = new SerializedObject(view);
+            so.FindProperty("_windowRoot").objectReferenceValue = windowGo;
+            so.FindProperty("_rowTemplate").objectReferenceValue = rowTemplate;
+            so.FindProperty("_saveToSoButton").objectReferenceValue = saveToSoBtn;
+            so.FindProperty("_saveToSoButtonText").objectReferenceValue = saveToSoBtnText;
+            so.FindProperty("_resetToSoButton").objectReferenceValue = resetToSoBtn;
+            so.FindProperty("_closeButton").objectReferenceValue = headerCloseBtn;
+            so.FindProperty("_statusText").objectReferenceValue = statusText;
+            SetObjectArrayProperty(so, "_tabButtons", tabButtons);
+            SetObjectArrayProperty(so, "_tabButtonImages", tabImages);
+            SetObjectArrayProperty(so, "_tabPages", tabPages);
+            SetObjectArrayProperty(so, "_tabContentRoots", tabContentRoots);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(view);
+
+            windowGo.SetActive(false);
+            return view;
+        }
+
+        private static (GameObject, Transform) CreateScrollableTabPage(Transform parent, string pageName)
+        {
+            GameObject pageGo = new GameObject(pageName);
+            pageGo.transform.SetParent(parent, false);
+            RectTransform pageRect = pageGo.AddComponent<RectTransform>();
+            pageRect.anchorMin = Vector2.zero;
+            pageRect.anchorMax = Vector2.one;
+            pageRect.offsetMin = Vector2.zero;
+            pageRect.offsetMax = Vector2.zero;
+
+            Image pageBg = pageGo.AddComponent<Image>();
+            pageBg.color = new Color(0.05f, 0.06f, 0.09f, 0.72f);
+
+            ScrollRect scrollRect = pageGo.AddComponent<ScrollRect>();
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.scrollSensitivity = 32f;
+
+            // Viewport
+            GameObject viewportGo = new GameObject("Viewport");
+            viewportGo.transform.SetParent(pageGo.transform, false);
+            RectTransform viewportRect = viewportGo.AddComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = new Vector2(4f, 4f);
+            viewportRect.offsetMax = new Vector2(-18f, -4f);
+            viewportGo.AddComponent<RectMask2D>();
+            Image viewportImg = viewportGo.AddComponent<Image>();
+            viewportImg.color = new Color(0f, 0f, 0f, 0f);
+
+            // Content
+            GameObject contentGo = new GameObject("Content");
+            contentGo.transform.SetParent(viewportGo.transform, false);
+            RectTransform contentRect = contentGo.AddComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = Vector2.zero;
+
+            VerticalLayoutGroup contentVlg = contentGo.AddComponent<VerticalLayoutGroup>();
+            contentVlg.padding = new RectOffset(6, 6, 6, 6);
+            contentVlg.spacing = 6f;
+            contentVlg.childControlWidth = true;
+            contentVlg.childControlHeight = true;
+            contentVlg.childForceExpandWidth = true;
+            contentVlg.childForceExpandHeight = false;
+
+            ContentSizeFitter contentFitter = contentGo.AddComponent<ContentSizeFitter>();
+            contentFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            contentFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            // Vertical Scrollbar
+            GameObject scrollbarGo = new GameObject("Scrollbar");
+            scrollbarGo.transform.SetParent(pageGo.transform, false);
+            RectTransform sbRect = scrollbarGo.AddComponent<RectTransform>();
+            sbRect.anchorMin = new Vector2(1f, 0f);
+            sbRect.anchorMax = Vector2.one;
+            sbRect.pivot = new Vector2(1f, 0.5f);
+            sbRect.offsetMin = new Vector2(-14f, 4f);
+            sbRect.offsetMax = new Vector2(-2f, -4f);
+
+            Image sbBg = scrollbarGo.AddComponent<Image>();
+            sbBg.color = new Color(0.12f, 0.14f, 0.18f, 0.9f);
+            Scrollbar scrollbar = scrollbarGo.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            GameObject slideArea = new GameObject("SlidingArea");
+            slideArea.transform.SetParent(scrollbarGo.transform, false);
+            RectTransform slideRect = slideArea.AddComponent<RectTransform>();
+            slideRect.anchorMin = Vector2.zero;
+            slideRect.anchorMax = Vector2.one;
+            slideRect.offsetMin = Vector2.zero;
+            slideRect.offsetMax = Vector2.zero;
+
+            GameObject handleGo = new GameObject("Handle");
+            handleGo.transform.SetParent(slideArea.transform, false);
+            RectTransform handleRect = handleGo.AddComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            Image handleImg = handleGo.AddComponent<Image>();
+            handleImg.color = new Color(0.38f, 0.52f, 0.68f, 1f);
+
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImg;
+
+            scrollRect.viewport = viewportRect;
+            scrollRect.content = contentRect;
+            scrollRect.verticalScrollbar = scrollbar;
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+
+            return (pageGo, contentGo.transform);
+        }
+
+        private static RuntimeBalanceSliderRowView CreateSliderRowTemplate(Transform parent, TMP_FontAsset uiFont)
+        {
+            GameObject rowGo = new GameObject("SliderRowTemplate");
+            rowGo.transform.SetParent(parent, false);
+            Image rowBg = rowGo.AddComponent<Image>();
+            rowBg.color = new Color(0.11f, 0.14f, 0.19f, 0.85f);
+
+            LayoutElement rowLe = rowGo.AddComponent<LayoutElement>();
+            rowLe.minHeight = 38f;
+            rowLe.preferredHeight = 38f;
+
+            HorizontalLayoutGroup hlg = rowGo.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(10, 10, 4, 4);
+            hlg.spacing = 10f;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+
+            // Label
+            GameObject labelGo = new GameObject("Label");
+            labelGo.transform.SetParent(rowGo.transform, false);
+            TextMeshProUGUI labelTmp = labelGo.AddComponent<TextMeshProUGUI>();
+            if (uiFont != null) labelTmp.font = uiFont;
+            labelTmp.text = "Параметр";
+            labelTmp.fontSize = 13.5f;
+            labelTmp.color = new Color(0.92f, 0.94f, 0.98f, 1f);
+            labelTmp.alignment = TextAlignmentOptions.MidlineLeft;
+            labelTmp.enableWordWrapping = false;
+            LayoutElement labelLe = labelGo.AddComponent<LayoutElement>();
+            labelLe.minWidth = 235f;
+            labelLe.preferredWidth = 235f;
+            labelLe.preferredHeight = 28f;
+
+            // Slider
+            GameObject sliderGo = new GameObject("Slider");
+            sliderGo.transform.SetParent(rowGo.transform, false);
+            sliderGo.AddComponent<RectTransform>();
+            Slider slider = sliderGo.AddComponent<Slider>();
+            LayoutElement sliderLe = sliderGo.AddComponent<LayoutElement>();
+            sliderLe.flexibleWidth = 1f;
+            sliderLe.minWidth = 165f;
+            sliderLe.preferredHeight = 22f;
+
+            GameObject bgGo = new GameObject("Background");
+            bgGo.transform.SetParent(sliderGo.transform, false);
+            RectTransform bgRect = bgGo.AddComponent<RectTransform>();
+            bgRect.anchorMin = new Vector2(0f, 0.3f);
+            bgRect.anchorMax = new Vector2(1f, 0.7f);
+            bgRect.offsetMin = Vector2.zero;
+            bgRect.offsetMax = Vector2.zero;
+            Image bgImg = bgGo.AddComponent<Image>();
+            bgImg.color = new Color(0.22f, 0.26f, 0.34f, 1f);
+
+            GameObject fillAreaGo = new GameObject("FillArea");
+            fillAreaGo.transform.SetParent(sliderGo.transform, false);
+            RectTransform fillAreaRect = fillAreaGo.AddComponent<RectTransform>();
+            fillAreaRect.anchorMin = new Vector2(0f, 0.3f);
+            fillAreaRect.anchorMax = new Vector2(1f, 0.7f);
+            fillAreaRect.offsetMin = new Vector2(4f, 0f);
+            fillAreaRect.offsetMax = new Vector2(-4f, 0f);
+
+            GameObject fillGo = new GameObject("Fill");
+            fillGo.transform.SetParent(fillAreaGo.transform, false);
+            RectTransform fillRect = fillGo.AddComponent<RectTransform>();
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = Vector2.zero;
+            fillRect.offsetMax = Vector2.zero;
+            Image fillImg = fillGo.AddComponent<Image>();
+            fillImg.color = new Color(0.24f, 0.68f, 0.92f, 1f);
+
+            GameObject handleAreaGo = new GameObject("HandleSlideArea");
+            handleAreaGo.transform.SetParent(sliderGo.transform, false);
+            RectTransform handleAreaRect = handleAreaGo.AddComponent<RectTransform>();
+            handleAreaRect.anchorMin = Vector2.zero;
+            handleAreaRect.anchorMax = Vector2.one;
+            handleAreaRect.offsetMin = new Vector2(8f, 0f);
+            handleAreaRect.offsetMax = new Vector2(-8f, 0f);
+
+            GameObject handleGo = new GameObject("Handle");
+            handleGo.transform.SetParent(handleAreaGo.transform, false);
+            RectTransform handleRect = handleGo.AddComponent<RectTransform>();
+            handleRect.sizeDelta = new Vector2(16f, 20f);
+            Image handleImg = handleGo.AddComponent<Image>();
+            handleImg.color = Color.white;
+
+            slider.fillRect = fillRect;
+            slider.handleRect = handleRect;
+            slider.targetGraphic = handleImg;
+            slider.direction = Slider.Direction.LeftToRight;
+
+            // Value label
+            GameObject valueGo = new GameObject("Value");
+            valueGo.transform.SetParent(rowGo.transform, false);
+            TextMeshProUGUI valueTmp = valueGo.AddComponent<TextMeshProUGUI>();
+            if (uiFont != null) valueTmp.font = uiFont;
+            valueTmp.text = "0.00";
+            valueTmp.fontSize = 13.5f;
+            valueTmp.fontStyle = FontStyles.Bold;
+            valueTmp.color = new Color(0.55f, 0.92f, 1f, 1f);
+            valueTmp.alignment = TextAlignmentOptions.MidlineRight;
+            valueTmp.enableWordWrapping = false;
+            LayoutElement valueLe = valueGo.AddComponent<LayoutElement>();
+            valueLe.minWidth = 76f;
+            valueLe.preferredWidth = 76f;
+            valueLe.preferredHeight = 28f;
+
+            RuntimeBalanceSliderRowView rowView = rowGo.AddComponent<RuntimeBalanceSliderRowView>();
+            SetSerializedReference(rowView, "_labelText", labelTmp);
+            SetSerializedReference(rowView, "_slider", slider);
+            SetSerializedReference(rowView, "_valueText", valueTmp);
+            return rowView;
+        }
+
+        private static void SetObjectArrayProperty<T>(SerializedObject so, string propertyName, T[] values) where T : UnityEngine.Object
+        {
+            SerializedProperty prop = so.FindProperty(propertyName);
+            if (prop == null)
+            {
+                throw new InvalidOperationException($"SerializedProperty '{propertyName}' not found.");
+            }
+
+            prop.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+            {
+                prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            }
         }
 
         private static T CreateOrLoadAsset<T>(string assetPath) where T : ScriptableObject
@@ -1092,8 +1517,8 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "DominanceDecayPerSecond", 0.55f);
             SetFloatIfZero(balance, "HungryDecaySatietyThreshold", 35f);
             SetFloatIfZero(balance, "HungryDominanceDecayMultiplier", 2.6f);
-            SetFloatIfZero(balance, "RankSpeedBonusMax", 0.22f);
-            SetFloatIfZero(balance, "RankDamageBonusMax", 0.55f);
+            SetFloatIfZero(balance, "RankSpeedBonusMax", 0.42f);
+            SetFloatIfZero(balance, "RankDamageBonusMax", 1.10f);
             SetFloatIfZero(balance, "SatietyDamageBonusMax", 0.35f);
             SetFloatIfZero(balance, "DuelPowerInfluence", 0.65f);
             SetFloatIfZero(balance, "MaxHealth", 100f);
@@ -1127,8 +1552,6 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "AppearDuration", 0.7f);
             SetFloatIfZero(balance, "VictoryHowlChance", 0.45f);
             SetFloatIfZero(balance, "VictoryHowlDuration", 1.85f);
-            SetFloatIfZero(balance, "TrotGaitSpeedThreshold", 3.5f);
-            SetFloatIfZero(balance, "RunGaitSpeedThreshold", 5.4f);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(config);
         }
@@ -1177,8 +1600,6 @@ namespace WolfPack.Editor
                 return;
             }
 
-            SetFloatIfZero(balance, "MinWolfSeparationDistance", 1.55f);
-            SetFloatIfZero(balance, "CrowdSeparationStrength", 5.5f);
             SetFloatIfZero(balance, "FormationUnitSpacing", 2.0f);
             SetFloatIfZero(balance, "CircleFormationBaseRadius", 2.6f);
             so.ApplyModifiedPropertiesWithoutUndo();

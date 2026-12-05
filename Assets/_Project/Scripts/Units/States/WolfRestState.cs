@@ -35,7 +35,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             _phase = RestPhase.SteppingAway;
             _restTimer = Context.NextRandomRange(balance.RestDurationMin, balance.RestDurationMax);
 
@@ -82,7 +82,7 @@ namespace WolfPack.Units.States
                     Context.MoveAgent.Stop();
                     _phase = RestPhase.LyingDown;
                     int poseHash = RestPoseHashes[Context.Rng.Next(RestPoseHashes.Length)];
-                    Context.AnimatorView.CrossFade(poseHash, Context.Config.Balance.DefaultCrossFadeDuration, true);
+                    Context.AnimatorView.CrossFade(poseHash, Context.Balance.DefaultCrossFadeDuration, true);
                 }
 
                 return;

@@ -32,7 +32,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             Context.MoveAgent.Stop();
             Context.MoveAgent.SetUpdateRotation(false);
             Context.AnimatorView.SetClampHorizontalMotion(true, DuelMaxLungeDistance);
@@ -57,7 +57,7 @@ namespace WolfPack.Units.States
                 return;
             }
 
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             Vector3 opponentPos = Context.DuelOpponent.Position;
             Context.RotateTowards(opponentPos, deltaTime, FacingTurnSpeed);
 
@@ -96,8 +96,8 @@ namespace WolfPack.Units.States
 
                 if (Context.IsDuelWinner)
                 {
-                    Context.AddDominance?.Invoke(balance.DominancePerDuelWin);
-                    Context.ApplyDamage?.Invoke(balance.DuelWinnerDamage * opponentPower);
+                    Context.Actions.AddDominance(balance.DominancePerDuelWin);
+                    Context.Actions.ApplyDamage(balance.DuelWinnerDamage * opponentPower);
                     if (StateMachine.CurrentState != this)
                     {
                         Context.DuelOpponent?.AwardDuelKillBonus();
@@ -108,8 +108,8 @@ namespace WolfPack.Units.States
                 }
                 else
                 {
-                    Context.AddDominance?.Invoke(-balance.DominancePerDuelLoss);
-                    Context.ApplyDamage?.Invoke(balance.DuelLoserDamage * opponentPower);
+                    Context.Actions.AddDominance(-balance.DominancePerDuelLoss);
+                    Context.Actions.ApplyDamage(balance.DuelLoserDamage * opponentPower);
                     if (StateMachine.CurrentState != this)
                     {
                         Context.DuelOpponent?.AwardDuelKillBonus();

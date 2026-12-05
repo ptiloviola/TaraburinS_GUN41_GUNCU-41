@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WolfPack.Infrastructure.Balance;
 using Zenject;
 
 namespace WolfPack.Movement
@@ -8,14 +9,14 @@ namespace WolfPack.Movement
     public sealed class MovingGroupManager : MonoBehaviour
     {
         private readonly List<MovingGroup> _activeGroups = new List<MovingGroup>();
-        private GroupMovementConfig _config;
+        private RuntimeBalanceService _balanceService;
 
         public int ActiveGroupsCount => _activeGroups.Count;
 
         [Inject]
-        public void Construct(GroupMovementConfig config)
+        public void Construct(RuntimeBalanceService balanceService)
         {
-            _config = config != null ? config : throw new ArgumentNullException(nameof(config));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
         }
 
         public void AddGroup(IReadOnlyList<MovingGroupAgent> agents, bool useChainStopping)
@@ -25,9 +26,9 @@ namespace WolfPack.Movement
                 return;
             }
 
-            if (_config == null)
+            if (_balanceService == null)
             {
-                throw new InvalidOperationException($"{nameof(MovingGroupManager)} is not initialized with {nameof(GroupMovementConfig)}.");
+                throw new InvalidOperationException($"{nameof(MovingGroupManager)} is not initialized with {nameof(RuntimeBalanceService)}.");
             }
 
             for (int i = 0; i < agents.Count; i++)
@@ -35,7 +36,7 @@ namespace WolfPack.Movement
                 RemoveAgentFromAllGroups(agents[i]);
             }
 
-            GroupMovementBalanceData balance = _config.Balance;
+            GroupMovementBalanceData balance = _balanceService.Group;
             MovingGroup group = new MovingGroup(
                 agents,
                 balance.ArrivalThreshold,

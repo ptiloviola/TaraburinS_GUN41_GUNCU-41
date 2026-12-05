@@ -13,6 +13,7 @@ namespace WolfPack.Installers
         [SerializeField] private ContextTooltipView _contextTooltipView;
         [SerializeField] private FormationPreviewView _formationPreviewView;
         [SerializeField] private OrderQueueLineView _orderQueueLineView;
+        [SerializeField] private RuntimeBalanceWindowView _runtimeBalanceWindowView;
 
         public override void InstallBindings()
         {
@@ -21,13 +22,16 @@ namespace WolfPack.Installers
             if (_contextTooltipView == null) throw new InvalidOperationException($"{nameof(HudInstaller)} requires {nameof(ContextTooltipView)}.");
             if (_formationPreviewView == null) throw new InvalidOperationException($"{nameof(HudInstaller)} requires {nameof(FormationPreviewView)}.");
             if (_orderQueueLineView == null) throw new InvalidOperationException($"{nameof(HudInstaller)} requires {nameof(OrderQueueLineView)}.");
+            if (_runtimeBalanceWindowView == null) throw new InvalidOperationException($"{nameof(HudInstaller)} requires {nameof(RuntimeBalanceWindowView)}.");
 
             Container.Bind<ControlHudView>().FromInstance(_controlHudView).AsSingle();
             Container.Bind<SelectionBoxView>().FromInstance(_selectionBoxView).AsSingle();
             Container.Bind<ContextTooltipView>().FromInstance(_contextTooltipView).AsSingle();
             Container.Bind<FormationPreviewView>().FromInstance(_formationPreviewView).AsSingle();
             Container.Bind<OrderQueueLineView>().FromInstance(_orderQueueLineView).AsSingle();
+            Container.Bind<RuntimeBalanceWindowView>().FromInstance(_runtimeBalanceWindowView).AsSingle();
             Container.BindInterfacesTo<ControlHudPresenter>().AsSingle();
+            Container.BindInterfacesTo<RuntimeBalanceWindowPresenter>().AsSingle();
         }
     }
 }

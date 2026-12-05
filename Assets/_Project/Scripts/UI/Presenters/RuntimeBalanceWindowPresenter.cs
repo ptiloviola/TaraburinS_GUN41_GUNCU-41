@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using WolfPack.Infrastructure.Balance;
+using WolfPack.Input;
+using WolfPack.Movement;
+using WolfPack.UI.Views;
+using WolfPack.Units;
+using Zenject;
+
+namespace WolfPack.UI.Presenters
+{
+    public sealed class RuntimeBalanceWindowPresenter : IInitializable, IDisposable
+    {
+        private static readonly Color InfoColor = new Color(0.75f, 0.85f, 0.95f, 1f);
+        private static readonly Color SuccessColor = new Color(0.45f, 0.95f, 0.55f, 1f);
+        private static readonly Color WarningColor = new Color(1f, 0.78f, 0.35f, 1f);
+
+        private readonly RuntimeBalanceWindowView _windowView;
+        private readonly ControlHudView _hudView;
+        private readonly IInputService _inputService;
+        private readonly RuntimeBalanceService _balanceService;
+        private readonly List<BoundSliderRow> _rows = new List<BoundSliderRow>(48);
+
+        private int _activeTabIndex;
+
+        public RuntimeBalanceWindowPresenter(
+            RuntimeBalanceWindowView windowView,
+            ControlHudView hudView,
+            IInputService inputService,
+            RuntimeBalanceService balanceService)
+        {
+            _windowView = windowView != null ? windowView : throw new ArgumentNullException(nameof(windowView));
+            _hudView = hudView != null ? hudView : throw new ArgumentNullException(nameof(hudView));
+            _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+        }
+
+        public void Initialize()
+        {
+            _inputService.OnBalanceWindowHotkeyPressed += ToggleWindow;
+            _hudView.OnBalanceWindowClicked += ToggleWindow;
+            _windowView.OnTabSelected += HandleTabSelected;
+            _windowView.OnSaveToSoClicked += HandleSaveToSo;
+            _windowView.OnResetToSoClicked += HandleResetToSo;
+            _windowView.OnCloseClicked += HandleClose;
+
+            BuildSliderRows();
+            _windowView.SetActiveTab(0);
+            _windowView.SetVisible(false);
+
+            bool canSave = _balanceService.CanSaveToAssets;
+            _windowView.SetSaveButtonInteractable(
+                canSave,
+                canSave ? "Переписать SO конфиги" : "SO запись (только Editor)");
+            _windowView.SetStatusMessage("Изменения применяются в реальном времени (SO не изменены)", InfoColor);
+        }
+
+        public void Dispose()
+        {
+            _inputService.OnBalanceWindowHotkeyPressed -= ToggleWindow;
+            _hudView.OnBalanceWindowClicked -= ToggleWindow;
+            _windowView.OnTabSelected -= HandleTabSelected;
+            _windowView.OnSaveToSoClicked -= HandleSaveToSo;
+            _windowView.OnResetToSoClicked -= HandleResetToSo;
+            _windowView.OnCloseClicked -= HandleClose;
+
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                _rows[i].Dispose();
+            }
+
+            _rows.Clear();
+        }
+
+        private void ToggleWindow()
+        {
+            bool nextVisible = !_windowView.IsVisible;
+            if (nextVisible)
+            {
+                SyncAllSlidersFromService();
+                _windowView.SetActiveTab(_activeTabIndex);
+            }
+
+            _windowView.SetVisible(nextVisible);
+        }
+
+        private void HandleClose()
+        {
+            _windowView.SetVisible(false);
+        }
+
+        private void HandleTabSelected(int tabIndex)
+        {
+            _activeTabIndex = tabIndex;
+            _windowView.SetActiveTab(tabIndex);
+        }
+
+        private void HandleSaveToSo()
+        {
+            if (_balanceService.SaveToScriptableObjects())
+            {
+                _windowView.SetStatusMessage("SO конфиги успешно перезаписаны!", SuccessColor);
+            }
+            else
+            {
+                _windowView.SetStatusMessage("Запись в SO доступна только в Unity Editor.", WarningColor);
+            }
+        }
+
+        private void HandleResetToSo()
+        {
+            _balanceService.ResetToBlueprints();
+            SyncAllSlidersFromService();
+            _windowView.SetStatusMessage("Параметры сброшены к значениям из SO конфигов.", InfoColor);
+        }
+
+        private void SyncAllSlidersFromService()
+        {
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                _rows[i].SyncFromService(_balanceService);
+            }
+        }
+
+        private void BuildSliderRows()
+        {
+            // Tab 0: Движение и Патруль
+            AddWolfSlider(0, "Скорость патруля (м/с)", 0.8f, 6f, "0.0", " м/с",
+                b => b.PatrolWalkSpeed, (ref WolfBalanceData b, float v) => b.PatrolWalkSpeed = v);
+            AddWolfSlider(0, "Скорость бега (м/с)", 3f, 14f, "0.0", " м/с",
+                b => b.SprintRunSpeed, (ref WolfBalanceData b, float v) => b.SprintRunSpeed = v);
+            AddWolfSlider(0, "Скорость поворота (°/с)", 80f, 420f, "0", "°/с",
+                b => b.AngularTurnSpeed, (ref WolfBalanceData b, float v) => b.AngularTurnSpeed = v);
+            AddWolfSlider(0, "Ускорение (м/с²)", 3f, 25f, "0.0", "",
+                b => b.MoveAcceleration, (ref WolfBalanceData b, float v) => b.MoveAcceleration = v);
+            AddWolfSlider(0, "Радиус патруля (м)", 4f, 35f, "0.0", " м",
+                b => b.PatrolRadius, (ref WolfBalanceData b, float v) => b.PatrolRadius = v);
+            AddWolfSlider(0, "Ожидание после приказа (мин)", 0.5f, 15f, "0.0", " с",
+                b => b.PostCommandIdleMinDuration, (ref WolfBalanceData b, float v) =>
+                {
+                    b.PostCommandIdleMinDuration = v;
+                    if (b.PostCommandIdleMaxDuration < v + 0.5f) b.PostCommandIdleMaxDuration = v + 0.5f;
+                });
+            AddWolfSlider(0, "Ожидание после приказа (макс)", 1f, 25f, "0.0", " с",
+                b => b.PostCommandIdleMaxDuration, (ref WolfBalanceData b, float v) =>
+                {
+                    b.PostCommandIdleMaxDuration = v;
+                    if (b.PostCommandIdleMinDuration > v) b.PostCommandIdleMinDuration = v;
+                });
+            AddWolfSlider(0, "Пауза в патруле (мин)", 0.5f, 10f, "0.0", " с",
+                b => b.IdleMinDuration, (ref WolfBalanceData b, float v) =>
+                {
+                    b.IdleMinDuration = v;
+                    if (b.IdleMaxDuration < v) b.IdleMaxDuration = v;
+                });
+            AddWolfSlider(0, "Пауза в патруле (макс)", 1f, 15f, "0.0", " с",
+                b => b.IdleMaxDuration, (ref WolfBalanceData b, float v) =>
+                {
+                    b.IdleMaxDuration = v;
+                    if (b.IdleMinDuration > v) b.IdleMinDuration = v;
+                });
+            AddWolfSlider(0, "Радиус агро Attack-Move", 3f, 20f, "0.0", " м",
+                b => b.AttackMoveAggroRadius, (ref WolfBalanceData b, float v) => b.AttackMoveAggroRadius = v);
+
+            // Tab 1: Ранг и Иерархия
+            AddWolfSlider(1, "Таяние ранга (/сек)", 0f, 3f, "0.00", "",
+                b => b.DominanceDecayPerSecond, (ref WolfBalanceData b, float v) => b.DominanceDecayPerSecond = v);
+            AddWolfSlider(1, "Порог голода для таяния", 5f, 70f, "0", "%",
+                b => b.HungryDecaySatietyThreshold, (ref WolfBalanceData b, float v) => b.HungryDecaySatietyThreshold = v);
+            AddWolfSlider(1, "Множитель таяния при голоде", 1f, 6f, "0.0", "x",
+                b => b.HungryDominanceDecayMultiplier, (ref WolfBalanceData b, float v) => b.HungryDominanceDecayMultiplier = v);
+            AddWolfSlider(1, "Бонус скорости от ранга", 0f, 0.8f, "0.00", "",
+                b => b.RankSpeedBonusMax, (ref WolfBalanceData b, float v) => b.RankSpeedBonusMax = v);
+            AddWolfSlider(1, "Бонус урона от ранга", 0f, 2.5f, "0.00", "",
+                b => b.RankDamageBonusMax, (ref WolfBalanceData b, float v) => b.RankDamageBonusMax = v);
+            AddWolfSlider(1, "Бонус урона от сытости", 0f, 1f, "0.00", "",
+                b => b.SatietyDamageBonusMax, (ref WolfBalanceData b, float v) => b.SatietyDamageBonusMax = v);
+            AddWolfSlider(1, "Порог ранга Альфы", 50f, 95f, "0", "",
+                b => b.AlphaRankThreshold, (ref WolfBalanceData b, float v) => b.AlphaRankThreshold = v);
+            AddWolfSlider(1, "Бонус размера Альфы", 0f, 0.3f, "0.00", "",
+                b => b.AlphaVisualScaleBonus, (ref WolfBalanceData b, float v) => b.AlphaVisualScaleBonus = v);
+            AddWolfSlider(1, "Ранг за победу в дуэли", 0f, 40f, "0.0", "",
+                b => b.DominancePerDuelWin, (ref WolfBalanceData b, float v) => b.DominancePerDuelWin = v);
+            AddWolfSlider(1, "Ранг за убийство в дуэли", 0f, 60f, "0.0", "",
+                b => b.DominancePerDuelKillBonus, (ref WolfBalanceData b, float v) => b.DominancePerDuelKillBonus = v);
+            AddWolfSlider(1, "Ранг за удар по цели", 0f, 15f, "0.0", "",
+                b => b.DominancePerAttackHit, (ref WolfBalanceData b, float v) => b.DominancePerAttackHit = v);
+            AddWolfSlider(1, "Ранг за еду (/сек)", 0f, 10f, "0.0", "",
+                b => b.DominancePerEatSecond, (ref WolfBalanceData b, float v) => b.DominancePerEatSecond = v);
+
+            // Tab 2: Бой, Голод и Отдых
+            AddWolfSlider(2, "Макс. здоровье (HP)", 25f, 300f, "0", " HP",
+                b => b.MaxHealth, (ref WolfBalanceData b, float v) => b.MaxHealth = v);
+            AddWolfSlider(2, "Базовый урон по целям", 2f, 40f, "0.0", "",
+                b => b.AttackDamagePerHit, (ref WolfBalanceData b, float v) => b.AttackDamagePerHit = v);
+            AddWolfSlider(2, "Урон проигравшему в дуэли", 0f, 80f, "0.0", "",
+                b => b.DuelLoserDamage, (ref WolfBalanceData b, float v) => b.DuelLoserDamage = v);
+            AddWolfSlider(2, "Урон победителю в дуэли", 0f, 40f, "0.0", "",
+                b => b.DuelWinnerDamage, (ref WolfBalanceData b, float v) => b.DuelWinnerDamage = v);
+            AddWolfSlider(2, "Влияние силы на исход дуэли", 0f, 1f, "0.00", "",
+                b => b.DuelPowerInfluence, (ref WolfBalanceData b, float v) => b.DuelPowerInfluence = v);
+            AddWolfSlider(2, "Базовый шанс стычки", 0f, 1f, "0.00", "",
+                b => b.DuelChancePerCheck, (ref WolfBalanceData b, float v) => b.DuelChancePerCheck = v);
+            AddWolfSlider(2, "Злость от голода (множ.)", 1f, 6f, "0.0", "x",
+                b => b.HungerAggressionMultiplier, (ref WolfBalanceData b, float v) => b.HungerAggressionMultiplier = v);
+            AddWolfSlider(2, "Расход сытости (/сек)", 0f, 5f, "0.00", "",
+                b => b.HungerDecayPerSecond, (ref WolfBalanceData b, float v) => b.HungerDecayPerSecond = v);
+            AddWolfSlider(2, "Порог крайнего голода", 5f, 40f, "0", "%",
+                b => b.DesperateHungerThreshold, (ref WolfBalanceData b, float v) => b.DesperateHungerThreshold = v);
+            AddWolfSlider(2, "Реген HP при сытости (/сек)", 0f, 15f, "0.0", "",
+                b => b.HealthRegenWhenSatiatedPerSec, (ref WolfBalanceData b, float v) => b.HealthRegenWhenSatiatedPerSec = v);
+            AddWolfSlider(2, "Шанс лечь отдохнуть сытым", 0f, 1f, "0.00", "",
+                b => b.SatiatedIdleRestChance, (ref WolfBalanceData b, float v) => b.SatiatedIdleRestChance = v);
+            AddWolfSlider(2, "Дистанция отхода на отдых", 2f, 12f, "0.0", " м",
+                b => b.RestRetreatDistance, (ref WolfBalanceData b, float v) => b.RestRetreatDistance = v);
+
+            // Tab 3: Стая и Физика
+            AddSteeringSlider(3, "Мин. дистанция сепарации", 0.7f, 3.5f, "0.00", " м",
+                b => b.MinSeparationDistance, (ref CrowdSteeringBalanceData b, float v) => b.MinSeparationDistance = v);
+            AddSteeringSlider(3, "Сила расталкивания", 0.5f, 12f, "0.0", "",
+                b => b.SeparationWeight, (ref CrowdSteeringBalanceData b, float v) => b.SeparationWeight = v);
+            AddSteeringSlider(3, "Жёсткость капсул (overlap)", 0.1f, 1f, "0.00", "",
+                b => b.HardOverlapResolution, (ref CrowdSteeringBalanceData b, float v) => b.HardOverlapResolution = v);
+            AddSteeringSlider(3, "Уступание высшему рангу", 0f, 1f, "0.00", "",
+                b => b.DominanceYieldBias, (ref CrowdSteeringBalanceData b, float v) => b.DominanceYieldBias = v);
+            AddSteeringSlider(3, "Сила обхода Альф", 0f, 6f, "0.0", "",
+                b => b.HighRankAvoidanceWeight, (ref CrowdSteeringBalanceData b, float v) => b.HighRankAvoidanceWeight = v);
+            AddSteeringSlider(3, "Радиус обхода Альф", 1.5f, 7f, "0.0", " м",
+                b => b.HighRankAvoidanceRadius, (ref CrowdSteeringBalanceData b, float v) => b.HighRankAvoidanceRadius = v);
+            AddSteeringSlider(3, "Предиктивный обход", 0f, 6f, "0.0", "",
+                b => b.PredictiveAvoidanceWeight, (ref CrowdSteeringBalanceData b, float v) => b.PredictiveAvoidanceWeight = v);
+            AddSteeringSlider(3, "Выравнивание в стае", 0f, 3f, "0.00", "",
+                b => b.AlignmentWeight, (ref CrowdSteeringBalanceData b, float v) => b.AlignmentWeight = v);
+            AddSteeringSlider(3, "Амплитуда блуждания (Perlin)", 0f, 3f, "0.00", "",
+                b => b.LateralWanderAmplitude, (ref CrowdSteeringBalanceData b, float v) => b.LateralWanderAmplitude = v);
+            AddSteeringSlider(3, "Пульсация скорости (Perlin)", 0f, 0.35f, "0.00", "",
+                b => b.SpeedPulseAmplitude, (ref CrowdSteeringBalanceData b, float v) => b.SpeedPulseAmplitude = v);
+            AddGroupSlider(3, "Интервал в формациях", 1f, 4.5f, "0.0", " м",
+                b => b.FormationUnitSpacing, (ref GroupMovementBalanceData b, float v) => b.FormationUnitSpacing = v);
+            AddGroupSlider(3, "Сглаживание углов пути", 0.2f, 3f, "0.00", " м",
+                b => b.CornerRoundingOffset, (ref GroupMovementBalanceData b, float v) => b.CornerRoundingOffset = v);
+        }
+
+        private delegate void WolfMutator(ref WolfBalanceData data, float value);
+        private delegate void SteeringMutator(ref CrowdSteeringBalanceData data, float value);
+        private delegate void GroupMutator(ref GroupMovementBalanceData data, float value);
+
+        private void AddWolfSlider(
+            int tabIndex,
+            string label,
+            float min,
+            float max,
+            string format,
+            string suffix,
+            Func<WolfBalanceData, float> getter,
+            WolfMutator mutator)
+        {
+            RuntimeBalanceSliderRowView rowView = _windowView.CreateSliderRow(tabIndex);
+            float initial = getter(_balanceService.Wolf);
+            rowView.Configure(label, min, max, initial, format, suffix);
+
+            Action<float> handler = value =>
+            {
+                WolfBalanceData copy = _balanceService.Wolf;
+                mutator(ref copy, value);
+                _balanceService.UpdateWolfBalance(in copy);
+                _windowView.SetStatusMessage("Изменено в реальном времени (не сохранено в SO)", WarningColor);
+            };
+
+            rowView.OnValueChanged += handler;
+            _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Wolf)));
+        }
+
+        private void AddSteeringSlider(
+            int tabIndex,
+            string label,
+            float min,
+            float max,
+            string format,
+            string suffix,
+            Func<CrowdSteeringBalanceData, float> getter,
+            SteeringMutator mutator)
+        {
+            RuntimeBalanceSliderRowView rowView = _windowView.CreateSliderRow(tabIndex);
+            float initial = getter(_balanceService.Steering);
+            rowView.Configure(label, min, max, initial, format, suffix);
+
+            Action<float> handler = value =>
+            {
+                CrowdSteeringBalanceData copy = _balanceService.Steering;
+                mutator(ref copy, value);
+                _balanceService.UpdateSteeringBalance(in copy);
+                _windowView.SetStatusMessage("Изменено в реальном времени (не сохранено в SO)", WarningColor);
+            };
+
+            rowView.OnValueChanged += handler;
+            _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Steering)));
+        }
+
+        private void AddGroupSlider(
+            int tabIndex,
+            string label,
+            float min,
+            float max,
+            string format,
+            string suffix,
+            Func<GroupMovementBalanceData, float> getter,
+            GroupMutator mutator)
+        {
+            RuntimeBalanceSliderRowView rowView = _windowView.CreateSliderRow(tabIndex);
+            float initial = getter(_balanceService.Group);
+            rowView.Configure(label, min, max, initial, format, suffix);
+
+            Action<float> handler = value =>
+            {
+                GroupMovementBalanceData copy = _balanceService.Group;
+                mutator(ref copy, value);
+                _balanceService.UpdateGroupBalance(in copy);
+                _windowView.SetStatusMessage("Изменено в реальном времени (не сохранено в SO)", WarningColor);
+            };
+
+            rowView.OnValueChanged += handler;
+            _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Group)));
+        }
+
+        private readonly struct BoundSliderRow
+        {
+            private readonly RuntimeBalanceSliderRowView _view;
+            private readonly Action<float> _handler;
+            private readonly Func<RuntimeBalanceService, float> _getter;
+
+            public BoundSliderRow(
+                RuntimeBalanceSliderRowView view,
+                Action<float> handler,
+                Func<RuntimeBalanceService, float> getter)
+            {
+                _view = view;
+                _handler = handler;
+                _getter = getter;
+            }
+
+            public void SyncFromService(RuntimeBalanceService service)
+            {
+                if (_view != null)
+                {
+                    _view.SetValueWithoutNotify(_getter(service));
+                }
+            }
+
+            public void Dispose()
+            {
+                if (_view != null)
+                {
+                    _view.OnValueChanged -= _handler;
+                }
+            }
+        }
+    }
+}

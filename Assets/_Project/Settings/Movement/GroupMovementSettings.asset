@@ -21,8 +21,5 @@ MonoBehaviour:
     MaxPlatoonOffsetRadius: 7
     ObstacleProbeDistance: 2.5
     ObstacleDetourOffset: 2
-    DefaultMoveSpeed: 5.5
-    MinWolfSeparationDistance: 1.55
-    CrowdSeparationStrength: 5.5
     FormationUnitSpacing: 2
     CircleFormationBaseRadius: 2.6

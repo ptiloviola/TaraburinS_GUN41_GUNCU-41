@@ -19,7 +19,7 @@ namespace WolfPack.Units.States
 
         public override void Enter()
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             Context.MoveAgent.SetSpeed(balance.PatrolWalkSpeed);
 
             Vector3 randomOffset = GetRandomPointInCircle(balance.PatrolRadius);
@@ -32,7 +32,7 @@ namespace WolfPack.Units.States
 
         public override void Tick(float deltaTime)
         {
-            WolfBalanceData balance = Context.Config.Balance;
+            WolfBalanceData balance = Context.Balance;
             if (Context.MoveAgent.HasReachedDestination(balance.PatrolArrivalThreshold))
             {
                 _idleState.SetAutoReturnToPatrol(true);
