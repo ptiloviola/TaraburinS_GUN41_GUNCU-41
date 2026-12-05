@@ -17,6 +17,10 @@ namespace WolfPack.Units
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
+        [Tooltip("Мин. время ожидания на точке после приказа перемещения до авто-перехода в патруль")]
+        [Min(0.5f)] public float PostCommandIdleMinDuration;
+        [Tooltip("Макс. время ожидания на точке после приказа перемещения (разбежка по стае)")]
+        [Min(1f)] public float PostCommandIdleMaxDuration;
         [Min(2f)] public float PatrolRadius;
         [Min(0.2f)] public float PatrolArrivalThreshold;
         [Range(0f, 1f)] public float RandomIdleVariantChance;
@@ -122,6 +126,8 @@ namespace WolfPack.Units
             MoveAcceleration = 10.5f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
+            PostCommandIdleMinDuration = 3.5f,
+            PostCommandIdleMaxDuration = 8.5f,
             PatrolRadius = 14f,
             PatrolArrivalThreshold = 0.7f,
             RandomIdleVariantChance = 0.35f,

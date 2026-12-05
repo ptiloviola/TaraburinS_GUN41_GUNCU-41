@@ -319,17 +319,19 @@ namespace WolfPack.Editor
                 WolfAnimatorView animatorView = visualPivot.AddComponent<WolfAnimatorView>();
                 SetSerializedReference(animatorView, "_animator", animator);
 
-                GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                ring.name = "SelectionRing";
+                GameObject ring = new GameObject("SelectionRing");
                 ring.transform.SetParent(root.transform, false);
-                ring.transform.localPosition = new Vector3(0f, 0.04f, 0f);
-                ring.transform.localScale = new Vector3(1.45f, 0.02f, 1.45f);
-                UnityEngine.Object.DestroyImmediate(ring.GetComponent<Collider>());
-                ring.GetComponent<Renderer>().sharedMaterial = selectionMat;
+                ring.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+                LineRenderer ringLine = ring.AddComponent<LineRenderer>();
+                ringLine.sharedMaterial = selectionMat;
+                ringLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                ringLine.receiveShadows = false;
+                WolfSelectionVisual.BuildHollowRingGeometry(ringLine, 1.08f, 0.08f);
                 ring.SetActive(false);
 
                 WolfSelectionVisual selectionVisual = root.AddComponent<WolfSelectionVisual>();
                 SetSerializedReference(selectionVisual, "_selectionRing", ring);
+                SetSerializedReference(selectionVisual, "_ringLineRenderer", ringLine);
 
                 Material rankMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_AlphaCrown.mat", new Color(1f, 0.82f, 0.15f, 1f));
                 GameObject rankCube = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1070,6 +1072,8 @@ namespace WolfPack.Editor
 
             SetFloatIfZero(balance, "AngularTurnSpeed", 195f);
             SetFloatIfZero(balance, "MoveAcceleration", 10.5f);
+            SetFloatIfZero(balance, "PostCommandIdleMinDuration", 3.5f);
+            SetFloatIfZero(balance, "PostCommandIdleMaxDuration", 8.5f);
             SetFloatIfZero(balance, "AttackDamagePerHit", 12f);
             SetFloatIfZero(balance, "EatAmountPerSecond", 10f);
             SetFloatIfZero(balance, "RingSlotSpacing", 1.85f);

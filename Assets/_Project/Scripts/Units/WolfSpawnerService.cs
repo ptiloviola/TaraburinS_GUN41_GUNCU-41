@@ -28,6 +28,7 @@ namespace WolfPack.Units
         public event Action<bool> OnCorpseModeChanged;
 
         public IReadOnlyList<WolfUnitFacade> ActiveWolves => _activeWolves;
+        public IReadOnlyList<WolfUnitFacade> PersistedCorpses => _persistedCorpses;
         public int ActiveCount => _wolfPool.ActiveCount;
         public int PooledCount => _wolfPool.PooledCount;
         public bool KeepCorpsesAsObstacles => _keepCorpsesAsObstacles;

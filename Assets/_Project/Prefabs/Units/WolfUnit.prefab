@@ -162,6 +162,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _selectionRing: {fileID: 5344226778915111860}
+  _ringLineRenderer: {fileID: 1319742655978917106}
+  _ringRadius: 1.08
+  _ringWidth: 0.08
 --- !u!1 &3590736378566322505
 GameObject:
   m_ObjectHideFlags: 0
@@ -268,8 +271,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3625068181713497104}
-  - component: {fileID: 1702793670229092529}
-  - component: {fileID: 8890571456439090930}
+  - component: {fileID: 1319742655978917106}
   m_Layer: 0
   m_Name: SelectionRing
   m_TagString: Untagged
@@ -286,36 +288,29 @@ Transform:
   m_GameObject: {fileID: 5344226778915111860}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.04, z: 0}
-  m_LocalScale: {x: 1.45, y: 0.02, z: 1.45}
+  m_LocalPosition: {x: 0, y: 0.08, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8710736642159573246}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &1702793670229092529
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5344226778915111860}
-  m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &8890571456439090930
-MeshRenderer:
+--- !u!120 &1319742655978917106
+LineRenderer:
+  serializedVersion: 2
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5344226778915111860}
   m_Enabled: 1
-  m_CastShadows: 1
-  m_ReceiveShadows: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
+  m_MotionVectors: 0
+  m_LightProbeUsage: 0
+  m_ReflectionProbeUsage: 0
+  m_RayTracingMode: 0
   m_RayTraceProcedural: 0
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
@@ -329,7 +324,7 @@ MeshRenderer:
   m_LightProbeVolumeOverride: {fileID: 0}
   m_ScaleInLightmap: 1
   m_ReceiveGI: 1
-  m_PreserveUVs: 1
+  m_PreserveUVs: 0
   m_IgnoreNormalsForChartDetection: 0
   m_ImportantGI: 0
   m_StitchLightmapSeams: 1
@@ -341,7 +336,111 @@ MeshRenderer:
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
-  m_AdditionalVertexStreams: {fileID: 0}
+  m_Positions:
+  - {x: 1.08, y: 0, z: 0}
+  - {x: 1.0635924, y: 0, z: 0.18754005}
+  - {x: 1.014868, y: 0, z: 0.3693818}
+  - {x: 0.93530744, y: 0, z: 0.54}
+  - {x: 0.827328, y: 0, z: 0.69421065}
+  - {x: 0.69421065, y: 0, z: 0.827328}
+  - {x: 0.53999996, y: 0, z: 0.9353075}
+  - {x: 0.3693818, y: 0, z: 1.014868}
+  - {x: 0.18753996, y: 0, z: 1.0635924}
+  - {x: -0.0000000472083, y: 0, z: 1.08}
+  - {x: -0.18754005, y: 0, z: 1.0635924}
+  - {x: -0.36938187, y: 0, z: 1.014868}
+  - {x: -0.5400001, y: 0, z: 0.93530744}
+  - {x: -0.69421065, y: 0, z: 0.827328}
+  - {x: -0.827328, y: 0, z: 0.69421065}
+  - {x: -0.93530744, y: 0, z: 0.5400001}
+  - {x: -1.0148681, y: 0, z: 0.3693816}
+  - {x: -1.0635924, y: 0, z: 0.1875399}
+  - {x: -1.08, y: 0, z: -0.0000000944166}
+  - {x: -1.0635924, y: 0, z: -0.18754008}
+  - {x: -1.014868, y: 0, z: -0.3693818}
+  - {x: -0.9353073, y: 0, z: -0.5400002}
+  - {x: -0.8273279, y: 0, z: -0.6942108}
+  - {x: -0.6942105, y: 0, z: -0.82732815}
+  - {x: -0.5399999, y: 0, z: -0.9353075}
+  - {x: -0.3693817, y: 0, z: -1.0148681}
+  - {x: -0.18754, y: 0, z: -1.0635924}
+  - {x: 0.000000012878871, y: 0, z: -1.08}
+  - {x: 0.18754001, y: 0, z: -1.0635924}
+  - {x: 0.36938173, y: 0, z: -1.014868}
+  - {x: 0.5399999, y: 0, z: -0.9353075}
+  - {x: 0.69421095, y: 0, z: -0.8273278}
+  - {x: 0.8273282, y: 0, z: -0.6942104}
+  - {x: 0.9353076, y: 0, z: -0.5399998}
+  - {x: 1.0148681, y: 0, z: -0.36938152}
+  - {x: 1.0635924, y: 0, z: -0.18753982}
+  m_Parameters:
+    serializedVersion: 3
+    widthMultiplier: 1
+    widthCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.08
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.08
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    colorGradient:
+      serializedVersion: 2
+      key0: {r: 1, g: 1, b: 1, a: 1}
+      key1: {r: 1, g: 1, b: 1, a: 1}
+      key2: {r: 0, g: 0, b: 0, a: 0}
+      key3: {r: 0, g: 0, b: 0, a: 0}
+      key4: {r: 0, g: 0, b: 0, a: 0}
+      key5: {r: 0, g: 0, b: 0, a: 0}
+      key6: {r: 0, g: 0, b: 0, a: 0}
+      key7: {r: 0, g: 0, b: 0, a: 0}
+      ctime0: 0
+      ctime1: 65535
+      ctime2: 0
+      ctime3: 0
+      ctime4: 0
+      ctime5: 0
+      ctime6: 0
+      ctime7: 0
+      atime0: 0
+      atime1: 65535
+      atime2: 0
+      atime3: 0
+      atime4: 0
+      atime5: 0
+      atime6: 0
+      atime7: 0
+      m_Mode: 0
+      m_ColorSpace: -1
+      m_NumColorKeys: 2
+      m_NumAlphaKeys: 2
+    numCornerVertices: 0
+    numCapVertices: 0
+    alignment: 0
+    textureMode: 0
+    textureScale: {x: 1, y: 1}
+    shadowBias: 0.5
+    generateLightingData: 0
+  m_MaskInteraction: 0
+  m_UseWorldSpace: 0
+  m_Loop: 1
+  m_ApplyActiveColorSpace: 1
 --- !u!1 &6108053329909092542
 GameObject:
   m_ObjectHideFlags: 0

@@ -99,7 +99,7 @@ namespace WolfPack.Units.States
                 return;
             }
 
-            _idleState.SetAutoReturnToPatrol(false);
+            _idleState.SetPostCommandReturnToPatrol();
             StateMachine.ChangeState<WolfIdleState>();
         }
     }

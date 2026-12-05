@@ -1,3 +1,4 @@
+using UnityEngine;
 using WolfPack.Infrastructure;
 
 namespace WolfPack.Units.States
@@ -14,6 +15,7 @@ namespace WolfPack.Units.States
 
         private float _remainingTime;
         private bool _autoReturnToPatrol;
+        private bool _usePostCommandDuration;
 
         public WolfIdleState(WolfStateContext context, WolfStateMachine stateMachine)
             : base(context, stateMachine)
@@ -23,6 +25,13 @@ namespace WolfPack.Units.States
         public void SetAutoReturnToPatrol(bool enabled)
         {
             _autoReturnToPatrol = enabled;
+            _usePostCommandDuration = false;
+        }
+
+        public void SetPostCommandReturnToPatrol()
+        {
+            _autoReturnToPatrol = true;
+            _usePostCommandDuration = true;
         }
 
         public override void Enter()
@@ -30,7 +39,18 @@ namespace WolfPack.Units.States
             WolfBalanceData balance = Context.Config.Balance;
             Context.MoveAgent.Stop();
 
-            _remainingTime = Context.NextRandomRange(balance.IdleMinDuration, balance.IdleMaxDuration);
+            if (_usePostCommandDuration)
+            {
+                float minDur = balance.PostCommandIdleMinDuration > 0.1f ? balance.PostCommandIdleMinDuration : 3.5f;
+                float maxDur = Mathf.Max(minDur, balance.PostCommandIdleMaxDuration > 0.1f ? balance.PostCommandIdleMaxDuration : 8.5f);
+                _remainingTime = Context.NextRandomRange(minDur, maxDur);
+                Context.PatrolOrigin = Context.MoveAgent.Position;
+                _usePostCommandDuration = false;
+            }
+            else
+            {
+                _remainingTime = Context.NextRandomRange(balance.IdleMinDuration, balance.IdleMaxDuration);
+            }
 
             bool playVariant = Context.Rng.NextDouble() < balance.RandomIdleVariantChance;
             int animHash = playVariant

@@ -22,6 +22,8 @@ MonoBehaviour:
     MoveAcceleration: 10.5
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
+    PostCommandIdleMinDuration: 3.5
+    PostCommandIdleMaxDuration: 8.5
     PatrolRadius: 14
     PatrolArrivalThreshold: 0.7
     RandomIdleVariantChance: 0.35
