@@ -78,6 +78,7 @@ namespace WolfPack.Editor
             "Ex_Roar",
             "Notice",
             "BackStep",
+            "Dead",
             "Appear"
         };
 
@@ -322,16 +323,22 @@ namespace WolfPack.Editor
                 WolfSelectionVisual selectionVisual = root.AddComponent<WolfSelectionVisual>();
                 SetSerializedReference(selectionVisual, "_selectionRing", ring);
 
-                Material alphaMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_AlphaCrown.mat", new Color(1f, 0.82f, 0.15f, 1f));
-                GameObject alphaCrown = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                alphaCrown.name = "AlphaCrown";
-                alphaCrown.transform.SetParent(root.transform, false);
-                alphaCrown.transform.localPosition = new Vector3(0f, 1.95f, 0f);
-                alphaCrown.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-                alphaCrown.transform.localScale = new Vector3(0.28f, 0.28f, 0.28f);
-                UnityEngine.Object.DestroyImmediate(alphaCrown.GetComponent<Collider>());
-                alphaCrown.GetComponent<Renderer>().sharedMaterial = alphaMat;
-                alphaCrown.SetActive(false);
+                Material rankMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_AlphaCrown.mat", new Color(1f, 0.82f, 0.15f, 1f));
+                GameObject rankCube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                rankCube.name = "RankIndicator";
+                rankCube.transform.SetParent(root.transform, false);
+                rankCube.transform.localPosition = new Vector3(0f, 2.05f, 0f);
+                rankCube.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
+                rankCube.transform.localScale = new Vector3(0.24f, 0.24f, 0.24f);
+                UnityEngine.Object.DestroyImmediate(rankCube.GetComponent<Collider>());
+                rankCube.GetComponent<Renderer>().sharedMaterial = rankMat;
+                WolfRankIndicatorView rankIndicatorView = rankCube.AddComponent<WolfRankIndicatorView>();
+                SetSerializedReference(rankIndicatorView, "_cubeRenderer", rankCube.GetComponent<Renderer>());
+
+                Material barBgMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarBg.mat", new Color(0.12f, 0.12f, 0.14f, 1f));
+                Material wolfHpFillMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_WolfHealthGreen.mat", new Color(0.22f, 0.90f, 0.36f, 1f));
+                WorldHealthBarView wolfHealthBar = AttachWorldHealthBar(root.transform, 1.65f, barBgMat, wolfHpFillMat);
+                wolfHealthBar.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
 
                 SetSerializedReference(moveAgent, "_navMeshAgent", agent);
                 SetSerializedReference(groupAgent, "_moveAgent", moveAgent);
@@ -339,7 +346,9 @@ namespace WolfPack.Editor
                 SetSerializedReference(facade, "_groupAgent", groupAgent);
                 SetSerializedReference(facade, "_animatorView", animatorView);
                 SetSerializedReference(facade, "_selectionVisual", selectionVisual);
-                SetSerializedReference(facade, "_alphaCrownVisual", alphaCrown);
+                SetSerializedReference(facade, "_rankIndicatorView", rankIndicatorView);
+                SetSerializedReference(facade, "_healthBarView", wolfHealthBar);
+                SetSerializedReference(facade, "_bodyCollider", collider);
 
                 GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, WolfPrefabPath);
                 return savedPrefab.GetComponent<WolfUnitFacade>();
@@ -1061,6 +1070,20 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "DominancePerLastBiteBonus", 6.0f);
             SetFloatIfZero(balance, "DominancePerDuelWin", 14.0f);
             SetFloatIfZero(balance, "DominancePerDuelLoss", 9.0f);
+            SetFloatIfZero(balance, "DominanceDecayPerSecond", 0.55f);
+            SetFloatIfZero(balance, "HungryDecaySatietyThreshold", 35f);
+            SetFloatIfZero(balance, "HungryDominanceDecayMultiplier", 2.6f);
+            SetFloatIfZero(balance, "RankSpeedBonusMax", 0.22f);
+            SetFloatIfZero(balance, "RankDamageBonusMax", 0.55f);
+            SetFloatIfZero(balance, "SatietyDamageBonusMax", 0.35f);
+            SetFloatIfZero(balance, "DuelPowerInfluence", 0.65f);
+            SetFloatIfZero(balance, "MaxHealth", 100f);
+            SetFloatIfZero(balance, "DuelLoserDamage", 28f);
+            SetFloatIfZero(balance, "DuelWinnerDamage", 10f);
+            SetFloatIfZero(balance, "HealthRegenWhenSatiatedPerSec", 3.5f);
+            SetFloatIfZero(balance, "DeathAnimationDuration", 2.0f);
+            SetFloatIfZero(balance, "HungerAggressionMultiplier", 2.8f);
+            SetFloatIfZero(balance, "SatiatedIdleRestChance", 0.35f);
             SetFloatIfZero(balance, "SatietyPerEatSecond", 11.5f);
             SetFloatIfZero(balance, "SatietyPerAttackHit", 5.5f);
             SetFloatIfZero(balance, "HungerDecayPerSecond", 1.2f);

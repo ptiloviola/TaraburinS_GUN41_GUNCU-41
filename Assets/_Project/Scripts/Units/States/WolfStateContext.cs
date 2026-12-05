@@ -19,8 +19,12 @@ namespace WolfPack.Units.States
         public Action OnEnemyKilled { get; }
         public Action<float> AddDominance { get; }
         public Action<float> AddSatiety { get; }
+        public Func<float> GetSatiety { get; }
+        public Func<float> GetCombatPowerMultiplier { get; }
         public Func<bool> IsFullSatiety { get; }
         public Action EnterRestAfterFeeding { get; }
+        public Action<float> ApplyDamage { get; }
+        public Action OnDeathFinished { get; }
 
         public Vector3 PatrolOrigin { get; set; }
         public Vector3 CommandTargetPosition { get; set; }
@@ -45,8 +49,12 @@ namespace WolfPack.Units.States
             Action onEnemyKilled,
             Action<float> addDominance,
             Action<float> addSatiety,
+            Func<float> getSatiety,
+            Func<float> getCombatPowerMultiplier,
             Func<bool> isFullSatiety,
-            Action enterRestAfterFeeding)
+            Action enterRestAfterFeeding,
+            Action<float> applyDamage,
+            Action onDeathFinished)
         {
             Config = config != null ? config : throw new ArgumentNullException(nameof(config));
             MoveAgent = moveAgent != null ? moveAgent : throw new ArgumentNullException(nameof(moveAgent));
@@ -60,8 +68,12 @@ namespace WolfPack.Units.States
             OnEnemyKilled = onEnemyKilled;
             AddDominance = addDominance;
             AddSatiety = addSatiety;
+            GetSatiety = getSatiety;
+            GetCombatPowerMultiplier = getCombatPowerMultiplier;
             IsFullSatiety = isFullSatiety;
             EnterRestAfterFeeding = enterRestAfterFeeding;
+            ApplyDamage = applyDamage;
+            OnDeathFinished = onDeathFinished;
         }
 
         public float NextRandomRange(float min, float max)

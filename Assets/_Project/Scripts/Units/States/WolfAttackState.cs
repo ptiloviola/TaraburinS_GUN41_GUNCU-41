@@ -159,7 +159,8 @@ namespace WolfPack.Units.States
             }
 
             bool wasAlive = !Context.InteractionTarget.IsDepleted;
-            Context.InteractionTarget.ApplyInteraction(balance.AttackDamagePerHit);
+            float powerMult = Context.GetCombatPowerMultiplier != null ? Context.GetCombatPowerMultiplier() : 1f;
+            Context.InteractionTarget.ApplyInteraction(balance.AttackDamagePerHit * powerMult);
             Context.AddDominance?.Invoke(balance.DominancePerAttackHit);
             Context.AddSatiety?.Invoke(balance.SatietyPerAttackHit);
 

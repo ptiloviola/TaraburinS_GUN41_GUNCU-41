@@ -15,7 +15,7 @@ MonoBehaviour:
   _settingsId: default_crowd_steering
   _balance:
     SpatialCellSize: 3.2
-    BodyLengthFront: 1.0
+    BodyLengthFront: 1
     BodyLengthBack: 0.85
     BodyCapsuleRadius: 0.44
     HardOverlapResolution: 0.72

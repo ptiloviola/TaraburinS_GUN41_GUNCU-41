@@ -33,6 +33,7 @@ namespace WolfPack.Infrastructure
             public static readonly int ExRoar = Animator.StringToHash("Ex_Roar");
             public static readonly int Notice = Animator.StringToHash("Notice");
             public static readonly int BackStep = Animator.StringToHash("BackStep");
+            public static readonly int Dead = Animator.StringToHash("Dead");
             public static readonly int Appear = Animator.StringToHash("Appear");
         }
 

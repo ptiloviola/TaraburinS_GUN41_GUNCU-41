@@ -46,6 +46,33 @@ namespace WolfPack.Units
         [Min(0f)] public float DominancePerDuelWin;
         [Min(0f)] public float DominancePerDuelLoss;
 
+        [Header("Pack Balance & Rank Decay")]
+        [Tooltip("Базовое падение ранга в секунду вне активного боя/еды")]
+        [Min(0f)] public float DominanceDecayPerSecond;
+        [Tooltip("Порог сытости, ниже которого ранг начинает таять быстрее")]
+        [Range(5f, 70f)] public float HungryDecaySatietyThreshold;
+        [Tooltip("Множитель скорости падения ранга при полном голоде (Satiety = 0)")]
+        [Min(1f)] public float HungryDominanceDecayMultiplier;
+        [Tooltip("Преимущество в скорости от высокого ранга (например 0.22 = +22% разброс от Омеги к Альфе)")]
+        [Range(0f, 0.5f)] public float RankSpeedBonusMax;
+        [Tooltip("Прибавка к силе удара от высокого ранга (0.55 = до +55% урона у Альфы)")]
+        [Range(0f, 1.5f)] public float RankDamageBonusMax;
+        [Tooltip("Прибавка к силе удара от сытости (0.35 = до +35% урона у сытого волка)")]
+        [Range(0f, 1.0f)] public float SatietyDamageBonusMax;
+        [Tooltip("Насколько сильно перевес боевой мощи влияет на исход стычки (0 = 50/50, 1 = строго по силе)")]
+        [Range(0f, 1f)] public float DuelPowerInfluence;
+
+        [Header("Health & Duel Combat")]
+        [Min(10f)] public float MaxHealth;
+        [Min(0f)] public float DuelLoserDamage;
+        [Min(0f)] public float DuelWinnerDamage;
+        [Min(0f)] public float HealthRegenWhenSatiatedPerSec;
+        [Min(0.5f)] public float DeathAnimationDuration;
+        [Tooltip("Во сколько раз чаще голодный волк вступает в стычки")]
+        [Min(1f)] public float HungerAggressionMultiplier;
+        [Tooltip("Шанс того, что сытый волк в простое/патруле сам отойдёт полежать")]
+        [Range(0f, 1f)] public float SatiatedIdleRestChance;
+
         [Header("Satiety & Rest")]
         [Min(0.5f)] public float SatietyPerEatSecond;
         [Min(0.5f)] public float SatietyPerAttackHit;
@@ -116,6 +143,20 @@ namespace WolfPack.Units
             DominancePerLastBiteBonus = 6.0f,
             DominancePerDuelWin = 14.0f,
             DominancePerDuelLoss = 9.0f,
+            DominanceDecayPerSecond = 0.55f,
+            HungryDecaySatietyThreshold = 35f,
+            HungryDominanceDecayMultiplier = 2.6f,
+            RankSpeedBonusMax = 0.22f,
+            RankDamageBonusMax = 0.55f,
+            SatietyDamageBonusMax = 0.35f,
+            DuelPowerInfluence = 0.65f,
+            MaxHealth = 100f,
+            DuelLoserDamage = 28f,
+            DuelWinnerDamage = 10f,
+            HealthRegenWhenSatiatedPerSec = 3.5f,
+            DeathAnimationDuration = 2.0f,
+            HungerAggressionMultiplier = 2.8f,
+            SatiatedIdleRestChance = 0.35f,
             SatietyPerEatSecond = 11.5f,
             SatietyPerAttackHit = 5.5f,
             HungerDecayPerSecond = 1.2f,

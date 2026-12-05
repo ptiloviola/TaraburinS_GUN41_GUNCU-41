@@ -103,6 +103,26 @@ namespace WolfPack.Movement
             ApplyEffectiveSpeed();
         }
 
+        public void UpdateDynamicRankProfile(
+            float dominance,
+            float individualSpeedMultiplier,
+            float angularTurnSpeed,
+            float acceleration)
+        {
+            Dominance = Mathf.Clamp(dominance, 0f, 100f);
+            _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.7f, 1.35f);
+
+            if (_navMeshAgent != null)
+            {
+                _navMeshAgent.angularSpeed = Mathf.Clamp(angularTurnSpeed, 60f, 360f);
+                _navMeshAgent.acceleration = Mathf.Clamp(acceleration, 3f, 20f);
+            }
+
+            int priority = Mathf.RoundToInt(Mathf.Lerp(75f, 15f, Dominance / 100f));
+            SetAvoidancePriority(priority);
+            ApplyEffectiveSpeed();
+        }
+
         public void SetSpeed(float speed)
         {
             if (speed <= 0f)

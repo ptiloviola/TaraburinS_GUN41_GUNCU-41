@@ -338,11 +338,15 @@ namespace WolfPack.Commands
 
             if (hoveredWolf != null)
             {
+                int hp = Mathf.CeilToInt(hoveredWolf.CurrentHealth);
                 int rank = Mathf.RoundToInt(hoveredWolf.Dominance);
                 int satiety = Mathf.RoundToInt(hoveredWolf.Satiety);
-                string hungerTag = hoveredWolf.IsDesperatelyHungry ? " [ГОЛОД!]" : string.Empty;
-                string wolfLabel = $"{hoveredWolf.RankTitle} [Ранг {rank} | Сытость {satiety}%{hungerTag}] • {hoveredWolf.CurrentStatusLabel}";
-                Color color = hoveredWolf.IsAlpha ? AlphaSelectColor : SelectColor;
+                string power = hoveredWolf.CombatPowerMultiplier.ToString("0.0");
+                string hungerTag = hoveredWolf.IsDesperatelyHungry ? " [ЗЛОЙ/ГОЛОД!]" : string.Empty;
+                string wolfLabel = $"{hoveredWolf.RankTitle} [HP {hp} | Ранг {rank} | Сытость {satiety}% | Сила x{power}{hungerTag}] • {hoveredWolf.CurrentStatusLabel}";
+                Color color = hoveredWolf.IsDesperatelyHungry
+                    ? AttackColor
+                    : (hoveredWolf.IsAlpha ? AlphaSelectColor : SelectColor);
                 OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, wolfLabel, color, pointerPos));
                 return;
             }

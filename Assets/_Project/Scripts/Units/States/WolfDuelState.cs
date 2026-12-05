@@ -92,14 +92,28 @@ namespace WolfPack.Units.States
                 _phase = DuelPhase.Resolve;
                 _phaseTimer = balance.DuelDuration * 0.30f;
 
+                float opponentPower = Context.DuelOpponent != null ? Context.DuelOpponent.CombatPowerMultiplier : 1f;
+
                 if (Context.IsDuelWinner)
                 {
                     Context.AddDominance?.Invoke(balance.DominancePerDuelWin);
+                    Context.ApplyDamage?.Invoke(balance.DuelWinnerDamage * opponentPower);
+                    if (StateMachine.CurrentState != this)
+                    {
+                        return;
+                    }
+
                     Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.ExRoar, balance.DefaultCrossFadeDuration, true);
                 }
                 else
                 {
                     Context.AddDominance?.Invoke(-balance.DominancePerDuelLoss);
+                    Context.ApplyDamage?.Invoke(balance.DuelLoserDamage * opponentPower);
+                    if (StateMachine.CurrentState != this)
+                    {
+                        return;
+                    }
+
                     Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.BackStep, balance.DefaultCrossFadeDuration, true);
                 }
 

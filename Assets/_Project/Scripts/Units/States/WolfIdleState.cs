@@ -50,6 +50,13 @@ namespace WolfPack.Units.States
             _remainingTime -= deltaTime;
             if (_remainingTime <= 0f)
             {
+                float satiety = Context.GetSatiety != null ? Context.GetSatiety() : 50f;
+                if (satiety >= 70f && Context.Rng.NextDouble() < Context.Config.Balance.SatiatedIdleRestChance)
+                {
+                    StateMachine.ChangeState<WolfRestState>();
+                    return;
+                }
+
                 StateMachine.ChangeState<WolfPatrolState>();
             }
         }

@@ -61,7 +61,10 @@ namespace WolfPack.Units
             {
                 WolfUnitFacade wolf = _activeWolves[i];
                 wolf.Tick(dt);
-                _activeMoveAgentsBuffer.Add(wolf.GroupAgent.MoveAgent);
+                if (!wolf.IsDead)
+                {
+                    _activeMoveAgentsBuffer.Add(wolf.GroupAgent.MoveAgent);
+                }
             }
 
             _crowdSteeringSystem.Tick(_activeMoveAgentsBuffer, dt, Time.time);
@@ -100,8 +103,10 @@ namespace WolfPack.Units
                         continue;
                     }
 
+                    bool eitherStarving = wolfA.IsDesperatelyHungry || wolfB.IsDesperatelyHungry;
+                    float effectiveMaxDiff = eitherStarving ? maxDiff * 1.6f : maxDiff;
                     float rankDiff = Mathf.Abs(wolfA.Dominance - wolfB.Dominance);
-                    if (rankDiff > maxDiff)
+                    if (rankDiff > effectiveMaxDiff)
                     {
                         continue;
                     }
@@ -113,12 +118,18 @@ namespace WolfPack.Units
                         continue;
                     }
 
-                    // Closer ranks -> higher probability of rivalry clash
-                    float closeness = 1f - (rankDiff / maxDiff);
-                    float chance = balance.DuelChancePerCheck * (0.35f + 0.65f * closeness);
+                    // Closer ranks + higher hunger -> significantly more frequent fights
+                    float closeness = 1f - (rankDiff / effectiveMaxDiff);
+                    float avgHunger = 1f - Mathf.Clamp01((wolfA.Satiety + wolfB.Satiety) * 0.005f);
+                    float hungerBoost = Mathf.Lerp(1f, Mathf.Max(1f, balance.HungerAggressionMultiplier), avgHunger);
+                    float chance = balance.DuelChancePerCheck * (0.35f + 0.65f * closeness) * hungerBoost;
                     if (_rng.NextDouble() < chance)
                     {
-                        bool aWins = _rng.NextDouble() < 0.5;
+                        float powerA = wolfA.CombatPowerMultiplier;
+                        float powerB = wolfB.CombatPowerMultiplier;
+                        float powerShareA = powerA / Mathf.Max(0.01f, powerA + powerB);
+                        float winChanceA = Mathf.Lerp(0.5f, powerShareA, Mathf.Clamp01(balance.DuelPowerInfluence));
+                        bool aWins = _rng.NextDouble() < winChanceA;
                         wolfA.StartDuel(wolfB, aWins);
                         wolfB.StartDuel(wolfA, !aWins);
                         break;
@@ -138,6 +149,16 @@ namespace WolfPack.Units
             }
 
             NotifyPoolStatsChanged();
+        }
+
+        public void DespawnSingleWolf(WolfUnitFacade wolf)
+        {
+            if (wolf != null && _activeWolves.Remove(wolf))
+            {
+                _wolfPool.Despawn(wolf);
+                OnWolfDespawned?.Invoke(wolf);
+                NotifyPoolStatsChanged();
+            }
         }
 
         public void DespawnWolves(IReadOnlyList<WolfUnitFacade> wolves)
