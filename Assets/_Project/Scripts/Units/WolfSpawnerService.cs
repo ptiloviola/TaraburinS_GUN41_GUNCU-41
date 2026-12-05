@@ -16,17 +16,21 @@ namespace WolfPack.Units
         private readonly WolfUnitConfig _wolfConfig;
         private readonly CrowdSteeringSystem _crowdSteeringSystem;
         private readonly List<WolfUnitFacade> _activeWolves = new List<WolfUnitFacade>();
+        private readonly List<WolfUnitFacade> _persistedCorpses = new List<WolfUnitFacade>();
         private readonly List<MoveAgent> _activeMoveAgentsBuffer = new List<MoveAgent>();
         private readonly Vector3 _spawnCenter;
         private readonly System.Random _rng = new System.Random(42);
         private float _duelCheckTimer;
+        private bool _keepCorpsesAsObstacles;
 
         public event Action<int, int> OnPoolStatsChanged;
         public event Action<WolfUnitFacade> OnWolfDespawned;
+        public event Action<bool> OnCorpseModeChanged;
 
         public IReadOnlyList<WolfUnitFacade> ActiveWolves => _activeWolves;
         public int ActiveCount => _wolfPool.ActiveCount;
         public int PooledCount => _wolfPool.PooledCount;
+        public bool KeepCorpsesAsObstacles => _keepCorpsesAsObstacles;
 
         public WolfSpawnerService(
             ComponentPool<WolfUnitFacade> wolfPool,
@@ -46,10 +50,73 @@ namespace WolfPack.Units
 
         public void Initialize()
         {
+            _keepCorpsesAsObstacles = _wolfConfig.Balance.KeepCorpsesAsObstaclesByDefault;
             PackSpawnBalanceData balance = _spawnSettings.Balance;
             _wolfPool.Prewarm(Mathf.Max(balance.InitialPackSize, balance.PrewarmCount));
             _markerPool.Prewarm(balance.MarkerPrewarmCount);
             SpawnWolves(balance.InitialPackSize);
+        }
+
+        public void ToggleKeepCorpsesAsObstacles()
+        {
+            _keepCorpsesAsObstacles = !_keepCorpsesAsObstacles;
+            if (!_keepCorpsesAsObstacles)
+            {
+                ClearPersistedCorpses();
+            }
+
+            OnCorpseModeChanged?.Invoke(_keepCorpsesAsObstacles);
+        }
+
+        public void NotifyWolfDied(WolfUnitFacade wolf)
+        {
+            if (wolf != null)
+            {
+                OnWolfDespawned?.Invoke(wolf);
+            }
+        }
+
+        public void HandleWolfDeathFinished(WolfUnitFacade wolf)
+        {
+            if (wolf == null)
+            {
+                return;
+            }
+
+            if (_keepCorpsesAsObstacles)
+            {
+                if (_activeWolves.Remove(wolf))
+                {
+                    _persistedCorpses.Add(wolf);
+                    wolf.ConvertToCorpseObstacle();
+                    OnWolfDespawned?.Invoke(wolf);
+                    NotifyPoolStatsChanged();
+                }
+
+                return;
+            }
+
+            DespawnSingleWolf(wolf);
+        }
+
+        public void ClearPersistedCorpses()
+        {
+            if (_persistedCorpses.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = _persistedCorpses.Count - 1; i >= 0; i--)
+            {
+                WolfUnitFacade corpse = _persistedCorpses[i];
+                _persistedCorpses.RemoveAt(i);
+                if (corpse != null)
+                {
+                    _wolfPool.Despawn(corpse);
+                }
+            }
+
+            NotifyPoolStatsChanged();
         }
 
         public void Tick()
@@ -190,6 +257,8 @@ namespace WolfPack.Units
 
         public void ResetPack()
         {
+            ClearPersistedCorpses();
+
             for (int i = _activeWolves.Count - 1; i >= 0; i--)
             {
                 WolfUnitFacade wolf = _activeWolves[i];

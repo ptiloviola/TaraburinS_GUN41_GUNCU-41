@@ -18,6 +18,8 @@ namespace WolfPack.UI.Views
         [SerializeField] private Button _spawnFiveButton;
         [SerializeField] private Button _despawnSelectedButton;
         [SerializeField] private Button _resetPackButton;
+        [SerializeField] private Button _toggleCorpsesButton;
+        [SerializeField] private TMP_Text _toggleCorpsesButtonText;
 
         [Header("World Targets Controls")]
         [SerializeField] private Button _spawnAttackTargetButton;
@@ -35,6 +37,7 @@ namespace WolfPack.UI.Views
         public event Action OnSpawnFiveClicked;
         public event Action OnDespawnSelectedClicked;
         public event Action OnResetPackClicked;
+        public event Action OnToggleCorpsesClicked;
         public event Action OnSpawnAttackTargetClicked;
         public event Action OnSpawnResourcePointClicked;
         public event Action OnToggleModeClicked;
@@ -49,6 +52,7 @@ namespace WolfPack.UI.Views
             BindButton(_spawnFiveButton, HandleSpawnFive);
             BindButton(_despawnSelectedButton, HandleDespawnSelected);
             BindButton(_resetPackButton, HandleResetPack);
+            BindButton(_toggleCorpsesButton, HandleToggleCorpses);
             BindButton(_spawnAttackTargetButton, HandleSpawnAttackTarget);
             BindButton(_spawnResourcePointButton, HandleSpawnResourcePoint);
             BindButton(_toggleModeButton, HandleToggleMode);
@@ -64,6 +68,7 @@ namespace WolfPack.UI.Views
             UnbindButton(_spawnFiveButton, HandleSpawnFive);
             UnbindButton(_despawnSelectedButton, HandleDespawnSelected);
             UnbindButton(_resetPackButton, HandleResetPack);
+            UnbindButton(_toggleCorpsesButton, HandleToggleCorpses);
             UnbindButton(_spawnAttackTargetButton, HandleSpawnAttackTarget);
             UnbindButton(_spawnResourcePointButton, HandleSpawnResourcePoint);
             UnbindButton(_toggleModeButton, HandleToggleMode);
@@ -113,10 +118,21 @@ namespace WolfPack.UI.Views
             }
         }
 
+        public void SetCorpsesAsObstacles(bool keepAsObstacles)
+        {
+            if (_toggleCorpsesButtonText != null)
+            {
+                _toggleCorpsesButtonText.text = keepAsObstacles
+                    ? "Трупы: ПРЕПЯТСТВИЯ (ВКЛ)"
+                    : "Трупы: В пул (ВЫКЛ)";
+            }
+        }
+
         private void HandleSpawnOne() => OnSpawnOneClicked?.Invoke();
         private void HandleSpawnFive() => OnSpawnFiveClicked?.Invoke();
         private void HandleDespawnSelected() => OnDespawnSelectedClicked?.Invoke();
         private void HandleResetPack() => OnResetPackClicked?.Invoke();
+        private void HandleToggleCorpses() => OnToggleCorpsesClicked?.Invoke();
         private void HandleSpawnAttackTarget() => OnSpawnAttackTargetClicked?.Invoke();
         private void HandleSpawnResourcePoint() => OnSpawnResourcePointClicked?.Invoke();
         private void HandleToggleMode() => OnToggleModeClicked?.Invoke();

@@ -45,12 +45,13 @@ MonoBehaviour:
     DominancePerEatSecond: 2.4
     DominancePerLastBiteBonus: 6
     DominancePerDuelWin: 14
+    DominancePerDuelKillBonus: 28
     DominancePerDuelLoss: 9
     DominanceDecayPerSecond: 0.55
     HungryDecaySatietyThreshold: 35
     HungryDominanceDecayMultiplier: 2.6
-    RankSpeedBonusMax: 0.22
-    RankDamageBonusMax: 0.55
+    RankSpeedBonusMax: 0.42
+    RankDamageBonusMax: 1.1
     SatietyDamageBonusMax: 0.35
     DuelPowerInfluence: 0.65
     MaxHealth: 100
@@ -58,6 +59,7 @@ MonoBehaviour:
     DuelWinnerDamage: 10
     HealthRegenWhenSatiatedPerSec: 3.5
     DeathAnimationDuration: 2
+    KeepCorpsesAsObstaclesByDefault: 0
     HungerAggressionMultiplier: 2.8
     SatiatedIdleRestChance: 0.35
     SatietyPerEatSecond: 11.5

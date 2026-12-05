@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 8710736642159573246}
   - component: {fileID: 1069564629459494232}
   - component: {fileID: 8452089625896185188}
+  - component: {fileID: 7559823537190827887}
   - component: {fileID: 7058065457597156320}
   - component: {fileID: 6538410170496215574}
   - component: {fileID: 250950763165631079}
@@ -86,6 +87,22 @@ CapsuleCollider:
   m_Height: 1.3
   m_Direction: 1
   m_Center: {x: 0, y: 0.65, z: 0}
+--- !u!208 &7559823537190827887
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2947106598329525475}
+  m_Enabled: 0
+  serializedVersion: 3
+  m_Shape: 0
+  m_Extents: {x: 0.72, y: 0.55, z: 0.72}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 1
+  m_Center: {x: 0, y: 0.55, z: 0}
+  m_TimeToStationary: 0.5
 --- !u!114 &7058065457597156320
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -131,6 +148,7 @@ MonoBehaviour:
   _rankIndicatorView: {fileID: 3079055660304819545}
   _healthBarView: {fileID: 6147398117204811644}
   _bodyCollider: {fileID: 8452089625896185188}
+  _corpseObstacle: {fileID: 7559823537190827887}
 --- !u!114 &350712895444376530
 MonoBehaviour:
   m_ObjectHideFlags: 0

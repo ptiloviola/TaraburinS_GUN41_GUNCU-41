@@ -100,6 +100,7 @@ namespace WolfPack.Units.States
                     Context.ApplyDamage?.Invoke(balance.DuelWinnerDamage * opponentPower);
                     if (StateMachine.CurrentState != this)
                     {
+                        Context.DuelOpponent?.AwardDuelKillBonus();
                         return;
                     }
 
@@ -111,6 +112,7 @@ namespace WolfPack.Units.States
                     Context.ApplyDamage?.Invoke(balance.DuelLoserDamage * opponentPower);
                     if (StateMachine.CurrentState != this)
                     {
+                        Context.DuelOpponent?.AwardDuelKillBonus();
                         return;
                     }
 

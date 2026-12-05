@@ -87,7 +87,7 @@ namespace WolfPack.Movement
         {
             Dominance = Mathf.Clamp(dominance, 0f, 100f);
             PerlinSeed = perlinSeed;
-            _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.7f, 1.35f);
+            _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.6f, 1.85f);
             _dynamicSpeedMultiplier = 1f;
             SmoothedSteering = Vector3.zero;
 
@@ -110,7 +110,7 @@ namespace WolfPack.Movement
             float acceleration)
         {
             Dominance = Mathf.Clamp(dominance, 0f, 100f);
-            _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.7f, 1.35f);
+            _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.6f, 1.85f);
 
             if (_navMeshAgent != null)
             {
@@ -221,6 +221,22 @@ namespace WolfPack.Movement
             }
 
             return _navMeshAgent.remainingDistance <= effectiveThreshold;
+        }
+
+        public void SetAgentEnabled(bool enabled)
+        {
+            if (_navMeshAgent == null)
+            {
+                return;
+            }
+
+            if (!enabled && _navMeshAgent.enabled && _navMeshAgent.isOnNavMesh)
+            {
+                _navMeshAgent.isStopped = true;
+                _navMeshAgent.ResetPath();
+            }
+
+            _navMeshAgent.enabled = enabled;
         }
 
         public void SetUpdateRotation(bool enabled)

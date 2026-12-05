@@ -199,7 +199,7 @@ namespace WolfPack.Commands
 
         private void AddToSelectionInternal(WolfUnitFacade wolf)
         {
-            if (wolf == null || _selectedWolves.Contains(wolf))
+            if (wolf == null || wolf.IsDead || _selectedWolves.Contains(wolf))
             {
                 return;
             }

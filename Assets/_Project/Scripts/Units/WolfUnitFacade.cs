@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Movement;
 using WolfPack.Units.States;
@@ -19,6 +20,7 @@ namespace WolfPack.Units
         [SerializeField] private WolfRankIndicatorView _rankIndicatorView;
         [SerializeField] private WorldHealthBarView _healthBarView;
         [SerializeField] private Collider _bodyCollider;
+        [SerializeField] private NavMeshObstacle _corpseObstacle;
 
         private static int _nextRngSeed = 1000;
 
@@ -134,6 +136,7 @@ namespace WolfPack.Units
             if (_rankIndicatorView == null) _rankIndicatorView = GetComponentInChildren<WolfRankIndicatorView>(true);
             if (_healthBarView == null) _healthBarView = GetComponentInChildren<WorldHealthBarView>(true);
             if (_bodyCollider == null) _bodyCollider = GetComponent<Collider>();
+            if (_corpseObstacle == null) _corpseObstacle = GetComponent<NavMeshObstacle>();
         }
 
         private void EnsureInitialized()
@@ -207,6 +210,8 @@ namespace WolfPack.Units
         {
             EnsureInitialized();
 
+            if (_corpseObstacle != null) _corpseObstacle.enabled = false;
+            _moveAgent.SetAgentEnabled(true);
             _orderQueue.Clear();
             _duelCooldownTimer = 0f;
             _currentHealth = MaxHealth;
@@ -323,8 +328,8 @@ namespace WolfPack.Units
             float angularSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 195f;
             float acceleration = balance.MoveAcceleration > 1f ? balance.MoveAcceleration : 10.5f;
 
-            // High rank grants a real speed advantage over lower-rank wolves
-            float rankSpeedRange = Mathf.Clamp(balance.RankSpeedBonusMax, 0f, 0.5f);
+            // High rank grants a strong, visible speed advantage over lower-rank wolves
+            float rankSpeedRange = Mathf.Clamp(balance.RankSpeedBonusMax, 0f, 0.8f);
             float rankSpeedFactor = Mathf.Lerp(1f - rankSpeedRange * 0.35f, 1f + rankSpeedRange * 0.65f, traits.NormalizedDominance);
             float effectiveSpeedMultiplier = traits.BaseSpeedMultiplier * rankSpeedFactor;
 
@@ -371,13 +376,41 @@ namespace WolfPack.Units
                 if (_bodyCollider != null) _bodyCollider.enabled = false;
                 if (_rankIndicatorView != null) _rankIndicatorView.gameObject.SetActive(false);
                 if (_healthBarView != null) _healthBarView.gameObject.SetActive(false);
+                _spawnerService.NotifyWolfDied(this);
                 _stateMachine.ChangeState<WolfDeadState>();
+            }
+        }
+
+        public void AwardDuelKillBonus()
+        {
+            if (IsDead || _config == null)
+            {
+                return;
+            }
+
+            AddDominance(_config.Balance.DominancePerDuelKillBonus);
+            if (_stateMachine != null && !(_stateMachine.CurrentState is WolfDeadState))
+            {
+                _stateMachine.ChangeState<WolfHowlState>();
+            }
+        }
+
+        public void ConvertToCorpseObstacle()
+        {
+            _stateMachine?.Stop();
+            _objectsMover?.CancelAgentMovement(_groupAgent);
+            _moveAgent.SetAgentEnabled(false);
+
+            if (_corpseObstacle != null)
+            {
+                _corpseObstacle.carving = true;
+                _corpseObstacle.enabled = true;
             }
         }
 
         private void HandleDeathFinished()
         {
-            _spawnerService.DespawnSingleWolf(this);
+            _spawnerService.HandleWolfDeathFinished(this);
         }
 
         private void UpdateHealthBarVisual()
@@ -390,6 +423,8 @@ namespace WolfPack.Units
 
         public void OnDespawned()
         {
+            if (_corpseObstacle != null) _corpseObstacle.enabled = false;
+            _moveAgent?.SetAgentEnabled(true);
             _orderQueue.Clear();
             _stateMachine?.Stop();
             _objectsMover?.CancelAgentMovement(_groupAgent);
@@ -465,6 +500,11 @@ namespace WolfPack.Units
 
         public void SetSelected(bool isSelected)
         {
+            if (isSelected && IsDead)
+            {
+                return;
+            }
+
             if (_selectionVisual != null)
             {
                 _selectionVisual.SetSelected(isSelected);
@@ -473,7 +513,7 @@ namespace WolfPack.Units
 
         public void ReactToSnarl(Vector3 aggressorPosition, bool roarBack)
         {
-            if (IsCurrentlyEating)
+            if (!IsDead && IsCurrentlyEating)
             {
                 _eatState.TriggerSnarlReaction(aggressorPosition, roarBack);
             }
@@ -486,6 +526,11 @@ namespace WolfPack.Units
 
         public void EnqueueOrder(WolfOrder order)
         {
+            if (IsDead)
+            {
+                return;
+            }
+
             if (!IsBusyWithCommand && _orderQueue.Count == 0)
             {
                 ExecuteSingleOrder(order);
@@ -497,6 +542,11 @@ namespace WolfPack.Units
 
         public void EnterMoveCommandState(Vector3 destination, bool isSprint, bool isAttackMove = false)
         {
+            if (IsDead)
+            {
+                return;
+            }
+
             _context.CommandTargetPosition = destination;
             _context.InteractionTarget = null;
             _context.ShouldSprint = isSprint;
@@ -507,6 +557,11 @@ namespace WolfPack.Units
 
         public void CommandAttack(AttackTargetView target, Vector3 assignedSlotPosition, bool isSprint)
         {
+            if (IsDead)
+            {
+                return;
+            }
+
             if (target == null)
             {
                 throw new ArgumentNullException(nameof(target));
@@ -522,6 +577,11 @@ namespace WolfPack.Units
 
         public void CommandEat(ResourcePointView resourceTarget, Vector3 assignedSlotPosition, bool isSprint)
         {
+            if (IsDead)
+            {
+                return;
+            }
+
             if (resourceTarget == null)
             {
                 throw new ArgumentNullException(nameof(resourceTarget));
@@ -537,6 +597,11 @@ namespace WolfPack.Units
 
         public void CommandPatrol()
         {
+            if (IsDead)
+            {
+                return;
+            }
+
             _orderQueue.Clear();
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.PatrolOrigin = transform.position;
@@ -547,6 +612,11 @@ namespace WolfPack.Units
 
         public void CommandStop()
         {
+            if (IsDead)
+            {
+                return;
+            }
+
             _orderQueue.Clear();
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = null;

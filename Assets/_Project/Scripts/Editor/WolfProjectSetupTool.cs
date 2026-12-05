@@ -286,6 +286,14 @@ namespace WolfPack.Editor
                 collider.radius = 0.55f;
                 collider.height = 1.3f;
 
+                NavMeshObstacle corpseObstacle = root.AddComponent<NavMeshObstacle>();
+                corpseObstacle.shape = NavMeshObstacleShape.Capsule;
+                corpseObstacle.center = new Vector3(0f, 0.55f, 0f);
+                corpseObstacle.radius = 0.72f;
+                corpseObstacle.height = 1.1f;
+                corpseObstacle.carving = true;
+                corpseObstacle.enabled = false;
+
                 MoveAgent moveAgent = root.AddComponent<MoveAgent>();
                 MovingGroupAgent groupAgent = root.AddComponent<MovingGroupAgent>();
                 WolfUnitFacade facade = root.AddComponent<WolfUnitFacade>();
@@ -349,6 +357,7 @@ namespace WolfPack.Editor
                 SetSerializedReference(facade, "_rankIndicatorView", rankIndicatorView);
                 SetSerializedReference(facade, "_healthBarView", wolfHealthBar);
                 SetSerializedReference(facade, "_bodyCollider", collider);
+                SetSerializedReference(facade, "_corpseObstacle", corpseObstacle);
 
                 GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, WolfPrefabPath);
                 return savedPrefab.GetComponent<WolfUnitFacade>();
@@ -737,6 +746,9 @@ namespace WolfPack.Editor
             Button despawnBtn = CreateButton(wolfRow2, "Убрать в пул", new Color(0.52f, 0.24f, 0.24f, 1f), uiFont);
             Button resetBtn = CreateButton(wolfRow2, "Сброс стаи", new Color(0.32f, 0.36f, 0.44f, 1f), uiFont);
 
+            Button toggleCorpsesBtn = CreateButton(panelGo.transform, "Трупы: В пул (ВЫКЛ)", new Color(0.38f, 0.28f, 0.46f, 1f), uiFont);
+            TMP_Text toggleCorpsesBtnText = toggleCorpsesBtn.GetComponentInChildren<TMP_Text>();
+
             CreateSectionHeader(panelGo.transform, "ОБЪЕКТЫ СЦЕНЫ (RANDOM SPAWN)", uiFont);
             Transform targetsRow = CreateButtonRow(panelGo.transform);
             Button spawnAttackBtn = CreateButton(targetsRow, "+ Цель атаки", new Color(0.62f, 0.2f, 0.2f, 1f), uiFont);
@@ -761,6 +773,8 @@ namespace WolfPack.Editor
             SetSerializedReference(hudView, "_spawnFiveButton", spawnFiveBtn);
             SetSerializedReference(hudView, "_despawnSelectedButton", despawnBtn);
             SetSerializedReference(hudView, "_resetPackButton", resetBtn);
+            SetSerializedReference(hudView, "_toggleCorpsesButton", toggleCorpsesBtn);
+            SetSerializedReference(hudView, "_toggleCorpsesButtonText", toggleCorpsesBtnText);
             SetSerializedReference(hudView, "_spawnAttackTargetButton", spawnAttackBtn);
             SetSerializedReference(hudView, "_spawnResourcePointButton", spawnResourceBtn);
             SetSerializedReference(hudView, "_toggleModeButton", toggleModeBtn);
@@ -1069,6 +1083,7 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "DominancePerEatSecond", 2.4f);
             SetFloatIfZero(balance, "DominancePerLastBiteBonus", 6.0f);
             SetFloatIfZero(balance, "DominancePerDuelWin", 14.0f);
+            SetFloatIfZero(balance, "DominancePerDuelKillBonus", 28.0f);
             SetFloatIfZero(balance, "DominancePerDuelLoss", 9.0f);
             SetFloatIfZero(balance, "DominanceDecayPerSecond", 0.55f);
             SetFloatIfZero(balance, "HungryDecaySatietyThreshold", 35f);
