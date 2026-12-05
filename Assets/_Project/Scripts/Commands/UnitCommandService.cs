@@ -12,11 +12,14 @@ namespace WolfPack.Commands
 {
     public sealed class UnitCommandService : IInitializable, ITickable, IDisposable
     {
+        private const float HoverTargetSphereCastRadius = 0.45f;
+
         private static readonly Color AttackColor = new Color(1f, 0.35f, 0.35f, 1f);
         private static readonly Color AttackMoveColor = new Color(1f, 0.55f, 0.25f, 1f);
         private static readonly Color EatColor = new Color(1f, 0.85f, 0.3f, 1f);
         private static readonly Color MoveColor = new Color(0.55f, 0.92f, 1f, 1f);
         private static readonly Color SelectColor = new Color(0.45f, 1f, 0.55f, 1f);
+        private static readonly Color AlphaSelectColor = new Color(1f, 0.84f, 0.25f, 1f);
 
         private readonly IInputService _inputService;
         private readonly InputSettings _inputSettings;
@@ -27,8 +30,10 @@ namespace WolfPack.Commands
         private readonly Camera _camera;
         private readonly List<MovingGroupAgent> _groupAgentsBuffer = new List<MovingGroupAgent>();
         private readonly List<Vector3> _slotsBuffer = new List<Vector3>();
+        private readonly List<WolfUnitFacade> _sortedWolvesBuffer = new List<WolfUnitFacade>();
         private readonly List<Vector3> _previewSlotsBuffer = new List<Vector3>();
         private readonly List<Vector3> _queuePathBuffer = new List<Vector3>();
+        private readonly RaycastHit[] _hoverHitsBuffer = new RaycastHit[16];
 
         private float _lastMoveCommandTime = -10f;
         private bool _isAttackMoveArmed;
@@ -274,18 +279,42 @@ namespace WolfPack.Commands
             }
 
             Ray ray = _camera.ScreenPointToRay(pointerPos);
-            if (!Physics.Raycast(ray, out RaycastHit hit, _inputSettings.Balance.RaycastMaxDistance))
+            float maxDist = _inputSettings.Balance.RaycastMaxDistance;
+
+            AttackTargetView attackTarget = null;
+            ResourcePointView resourcePoint = null;
+            WolfUnitFacade hoveredWolf = null;
+
+            int hitCount = Physics.SphereCastNonAlloc(ray, HoverTargetSphereCastRadius, _hoverHitsBuffer, maxDist);
+            for (int i = 0; i < hitCount; i++)
             {
-                OnHoverContextChanged?.Invoke(ContextCommandPreview.Hidden);
-                return;
+                Collider col = _hoverHitsBuffer[i].collider;
+                if (col == null) continue;
+
+                if (attackTarget == null)
+                {
+                    AttackTargetView candidate = col.GetComponentInParent<AttackTargetView>();
+                    if (candidate != null && !candidate.IsDepleted) attackTarget = candidate;
+                }
+
+                if (resourcePoint == null)
+                {
+                    ResourcePointView candidate = col.GetComponentInParent<ResourcePointView>();
+                    if (candidate != null && !candidate.IsDepleted) resourcePoint = candidate;
+                }
+
+                if (hoveredWolf == null)
+                {
+                    WolfUnitFacade candidate = col.GetComponentInParent<WolfUnitFacade>();
+                    if (candidate != null) hoveredWolf = candidate;
+                }
             }
 
             bool hasSelection = _selectionService.SelectedCount > 0;
             bool isQueueing = _inputService.IsAdditiveModifierHeld;
             string queueSuffix = isQueueing ? " [В очередь]" : string.Empty;
 
-            AttackTargetView attackTarget = hit.collider.GetComponentInParent<AttackTargetView>();
-            if (attackTarget != null && !attackTarget.IsDepleted)
+            if (attackTarget != null)
             {
                 int hp = Mathf.CeilToInt(attackTarget.CurrentHealth);
                 int maxHp = Mathf.CeilToInt(attackTarget.MaxHealth);
@@ -296,8 +325,7 @@ namespace WolfPack.Commands
                 return;
             }
 
-            ResourcePointView resourcePoint = hit.collider.GetComponentInParent<ResourcePointView>();
-            if (resourcePoint != null && !resourcePoint.IsDepleted)
+            if (resourcePoint != null)
             {
                 int hp = Mathf.CeilToInt(resourcePoint.CurrentHealth);
                 int maxHp = Mathf.CeilToInt(resourcePoint.MaxHealth);
@@ -308,14 +336,18 @@ namespace WolfPack.Commands
                 return;
             }
 
-            WolfUnitFacade hoveredWolf = hit.collider.GetComponentInParent<WolfUnitFacade>();
             if (hoveredWolf != null)
             {
-                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, "Выделить волка (ЛКМ)", SelectColor, pointerPos));
+                int rank = Mathf.RoundToInt(hoveredWolf.Dominance);
+                int satiety = Mathf.RoundToInt(hoveredWolf.Satiety);
+                string hungerTag = hoveredWolf.IsDesperatelyHungry ? " [ГОЛОД!]" : string.Empty;
+                string wolfLabel = $"{hoveredWolf.RankTitle} [Ранг {rank} | Сытость {satiety}%{hungerTag}] • {hoveredWolf.CurrentStatusLabel}";
+                Color color = hoveredWolf.IsAlpha ? AlphaSelectColor : SelectColor;
+                OnHoverContextChanged?.Invoke(new ContextCommandPreview(true, wolfLabel, color, pointerPos));
                 return;
             }
 
-            if (hasSelection)
+            if (hasSelection && Physics.Raycast(ray, maxDist))
             {
                 if (_isAttackMoveArmed)
                 {
@@ -395,23 +427,26 @@ namespace WolfPack.Commands
             bool isSprint,
             bool queueOrder)
         {
+            // Closest wolves seize the inner contact ring first regardless of rank
+            SortByDistanceToTarget(wolves, target.Position);
+
             Algorithms.CalculateRingSlotsAroundTarget(
                 target.Position,
-                wolves.Count,
+                _sortedWolvesBuffer.Count,
                 target.InteractionRadius,
                 _wolfConfig.Balance.RingSlotSpacing,
                 _slotsBuffer);
 
-            for (int i = 0; i < wolves.Count; i++)
+            for (int i = 0; i < _sortedWolvesBuffer.Count; i++)
             {
                 if (queueOrder)
                 {
-                    wolves[i].EnqueueOrder(WolfOrder.Attack(target, _slotsBuffer[i], isSprint));
+                    _sortedWolvesBuffer[i].EnqueueOrder(WolfOrder.Attack(target, _slotsBuffer[i], isSprint));
                 }
                 else
                 {
-                    wolves[i].ClearOrderQueue();
-                    wolves[i].CommandAttack(target, _slotsBuffer[i], isSprint);
+                    _sortedWolvesBuffer[i].ClearOrderQueue();
+                    _sortedWolvesBuffer[i].CommandAttack(target, _slotsBuffer[i], isSprint);
                 }
             }
         }
@@ -422,25 +457,45 @@ namespace WolfPack.Commands
             bool isSprint,
             bool queueOrder)
         {
+            SortByDistanceToTarget(wolves, resource.Position);
+
             Algorithms.CalculateRingSlotsAroundTarget(
                 resource.Position,
-                wolves.Count,
+                _sortedWolvesBuffer.Count,
                 resource.InteractionRadius,
                 _wolfConfig.Balance.RingSlotSpacing,
                 _slotsBuffer);
 
-            for (int i = 0; i < wolves.Count; i++)
+            for (int i = 0; i < _sortedWolvesBuffer.Count; i++)
             {
                 if (queueOrder)
                 {
-                    wolves[i].EnqueueOrder(WolfOrder.Eat(resource, _slotsBuffer[i], isSprint));
+                    _sortedWolvesBuffer[i].EnqueueOrder(WolfOrder.Eat(resource, _slotsBuffer[i], isSprint));
                 }
                 else
                 {
-                    wolves[i].ClearOrderQueue();
-                    wolves[i].CommandEat(resource, _slotsBuffer[i], isSprint);
+                    _sortedWolvesBuffer[i].ClearOrderQueue();
+                    _sortedWolvesBuffer[i].CommandEat(resource, _slotsBuffer[i], isSprint);
                 }
             }
+        }
+
+        private void SortByDistanceToTarget(IReadOnlyList<WolfUnitFacade> wolves, Vector3 targetPosition)
+        {
+            _sortedWolvesBuffer.Clear();
+            for (int i = 0; i < wolves.Count; i++)
+            {
+                _sortedWolvesBuffer.Add(wolves[i]);
+            }
+
+            _sortedWolvesBuffer.Sort((a, b) =>
+            {
+                Vector3 da = a.Position - targetPosition;
+                da.y = 0f;
+                Vector3 db = b.Position - targetPosition;
+                db.y = 0f;
+                return da.sqrMagnitude.CompareTo(db.sqrMagnitude);
+            });
         }
     }
 }

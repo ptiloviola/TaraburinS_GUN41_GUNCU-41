@@ -6,6 +6,7 @@ namespace WolfPack.Movement
     public sealed class WedgeFormationStrategy : IGroupMovementStrategy
     {
         private readonly List<MoveAgent> _moveAgentsBuffer = new List<MoveAgent>();
+        private readonly List<MovingGroupAgent> _sortedAgentsBuffer = new List<MovingGroupAgent>();
         private readonly List<Vector3> _destinationsBuffer = new List<Vector3>();
 
         public string DisplayName => "Клин (Wedge)";
@@ -54,12 +55,21 @@ namespace WolfPack.Movement
             Vector3? customForward,
             GroupMovementBalanceData balance)
         {
-            CalculateDestinationSlots(agents, targetPoint, customForward, balance, _destinationsBuffer);
-            Vector3 centroid = Algorithms.CalculateGroupCentroid(_moveAgentsBuffer);
-
+            // Sort by Dominance descending so the Alpha wolf always leads the tip of the Wedge
+            _sortedAgentsBuffer.Clear();
             for (int i = 0; i < agents.Count; i++)
             {
-                MoveAgent moveAgent = agents[i].MoveAgent;
+                _sortedAgentsBuffer.Add(agents[i]);
+            }
+
+            _sortedAgentsBuffer.Sort((a, b) => b.MoveAgent.Dominance.CompareTo(a.MoveAgent.Dominance));
+
+            CalculateDestinationSlots(_sortedAgentsBuffer, targetPoint, customForward, balance, _destinationsBuffer);
+            Vector3 centroid = Algorithms.CalculateGroupCentroid(_moveAgentsBuffer);
+
+            for (int i = 0; i < _sortedAgentsBuffer.Count; i++)
+            {
+                MoveAgent moveAgent = _sortedAgentsBuffer[i].MoveAgent;
                 Vector3 destination = _destinationsBuffer[i];
 
                 if (Algorithms.TryCalculateCornerRoundedWaypoint(

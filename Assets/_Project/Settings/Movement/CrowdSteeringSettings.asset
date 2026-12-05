@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0db5313a039f2f4fb59e0c3ef9f4875, type: 3}
+  m_Name: CrowdSteeringSettings
+  m_EditorClassIdentifier: 
+  _settingsId: default_crowd_steering
+  _balance:
+    SpatialCellSize: 3.2
+    BodyLengthFront: 1.0
+    BodyLengthBack: 0.85
+    BodyCapsuleRadius: 0.44
+    HardOverlapResolution: 0.72
+    MinSeparationDistance: 1.75
+    SeparationWeight: 5.5
+    PredictiveLookaheadTime: 0.55
+    AvoidanceRadius: 2.8
+    PredictiveAvoidanceWeight: 2.4
+    DominanceYieldBias: 0.75
+    HighRankAvoidanceGap: 24
+    HighRankAvoidanceRadius: 2.6
+    HighRankAvoidanceWeight: 1.25
+    AlignmentRadius: 4.2
+    AlignmentWeight: 0.6
+    LateralWanderAmplitude: 1.15
+    LateralWanderFrequency: 0.55
+    WanderGoalFadeDistance: 3.5
+    SpeedPulseAmplitude: 0.14
+    SpeedPulseFrequency: 0.45
+    SteeringResponsiveness: 7.5
+    MaxSteeringSpeed: 2.6

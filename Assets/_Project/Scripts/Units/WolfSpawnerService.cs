@@ -13,12 +13,13 @@ namespace WolfPack.Units
         private readonly ComponentPool<WolfUnitFacade> _wolfPool;
         private readonly ComponentPool<OrderMarkerView> _markerPool;
         private readonly PackSpawnSettings _spawnSettings;
-        private readonly GroupMovementConfig _movementConfig;
+        private readonly WolfUnitConfig _wolfConfig;
+        private readonly CrowdSteeringSystem _crowdSteeringSystem;
         private readonly List<WolfUnitFacade> _activeWolves = new List<WolfUnitFacade>();
         private readonly List<MoveAgent> _activeMoveAgentsBuffer = new List<MoveAgent>();
         private readonly Vector3 _spawnCenter;
         private readonly System.Random _rng = new System.Random(42);
-        private int _nextPriorityOffset;
+        private float _duelCheckTimer;
 
         public event Action<int, int> OnPoolStatsChanged;
         public event Action<WolfUnitFacade> OnWolfDespawned;
@@ -31,13 +32,15 @@ namespace WolfPack.Units
             ComponentPool<WolfUnitFacade> wolfPool,
             ComponentPool<OrderMarkerView> markerPool,
             PackSpawnSettings spawnSettings,
-            GroupMovementConfig movementConfig,
+            WolfUnitConfig wolfConfig,
+            CrowdSteeringSystem crowdSteeringSystem,
             Vector3 spawnCenter)
         {
             _wolfPool = wolfPool ?? throw new ArgumentNullException(nameof(wolfPool));
             _markerPool = markerPool ?? throw new ArgumentNullException(nameof(markerPool));
             _spawnSettings = spawnSettings != null ? spawnSettings : throw new ArgumentNullException(nameof(spawnSettings));
-            _movementConfig = movementConfig != null ? movementConfig : throw new ArgumentNullException(nameof(movementConfig));
+            _wolfConfig = wolfConfig != null ? wolfConfig : throw new ArgumentNullException(nameof(wolfConfig));
+            _crowdSteeringSystem = crowdSteeringSystem ?? throw new ArgumentNullException(nameof(crowdSteeringSystem));
             _spawnCenter = spawnCenter;
         }
 
@@ -61,12 +64,67 @@ namespace WolfPack.Units
                 _activeMoveAgentsBuffer.Add(wolf.GroupAgent.MoveAgent);
             }
 
-            GroupMovementBalanceData moveBalance = _movementConfig.Balance;
-            Algorithms.ApplyCrowdSeparation(
-                _activeMoveAgentsBuffer,
-                moveBalance.MinWolfSeparationDistance,
-                moveBalance.CrowdSeparationStrength,
-                dt);
+            _crowdSteeringSystem.Tick(_activeMoveAgentsBuffer, dt, Time.time);
+            TickRivalryDuels(dt);
+        }
+
+        private void TickRivalryDuels(float deltaTime)
+        {
+            WolfBalanceData balance = _wolfConfig.Balance;
+            float interval = balance.DuelCheckInterval > 0.1f ? balance.DuelCheckInterval : 1.0f;
+            _duelCheckTimer -= deltaTime;
+            if (_duelCheckTimer > 0f)
+            {
+                return;
+            }
+
+            _duelCheckTimer = interval;
+
+            float maxDiff = Mathf.Max(1f, balance.RivalryMaxRankDiff);
+            float triggerDistSqr = balance.DuelTriggerDistance * balance.DuelTriggerDistance;
+            int count = _activeWolves.Count;
+
+            for (int i = 0; i < count; i++)
+            {
+                WolfUnitFacade wolfA = _activeWolves[i];
+                if (!wolfA.CanParticipateInDuel)
+                {
+                    continue;
+                }
+
+                for (int j = i + 1; j < count; j++)
+                {
+                    WolfUnitFacade wolfB = _activeWolves[j];
+                    if (!wolfB.CanParticipateInDuel)
+                    {
+                        continue;
+                    }
+
+                    float rankDiff = Mathf.Abs(wolfA.Dominance - wolfB.Dominance);
+                    if (rankDiff > maxDiff)
+                    {
+                        continue;
+                    }
+
+                    Vector3 delta = wolfA.Position - wolfB.Position;
+                    delta.y = 0f;
+                    if (delta.sqrMagnitude > triggerDistSqr)
+                    {
+                        continue;
+                    }
+
+                    // Closer ranks -> higher probability of rivalry clash
+                    float closeness = 1f - (rankDiff / maxDiff);
+                    float chance = balance.DuelChancePerCheck * (0.35f + 0.65f * closeness);
+                    if (_rng.NextDouble() < chance)
+                    {
+                        bool aWins = _rng.NextDouble() < 0.5;
+                        wolfA.StartDuel(wolfB, aWins);
+                        wolfB.StartDuel(wolfA, !aWins);
+                        break;
+                    }
+                }
+            }
         }
 
         public void SpawnWolves(int count)
@@ -76,7 +134,6 @@ namespace WolfPack.Units
                 Vector3 pos = GetRandomSpawnPosition();
                 Quaternion rot = Quaternion.Euler(0f, (float)(_rng.NextDouble() * 360.0), 0f);
                 WolfUnitFacade wolf = _wolfPool.Spawn(pos, rot);
-                wolf.GroupAgent.MoveAgent.SetAvoidancePriority(30 + (_nextPriorityOffset++ % 40));
                 _activeWolves.Add(wolf);
             }
 

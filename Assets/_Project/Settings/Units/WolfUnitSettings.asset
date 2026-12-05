@@ -18,6 +18,8 @@ MonoBehaviour:
     CommandTrotSpeed: 4.6
     SprintRunSpeed: 7.2
     SprintDistanceThreshold: 10
+    AngularTurnSpeed: 195
+    MoveAcceleration: 10.5
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
     PatrolRadius: 14
@@ -33,6 +35,31 @@ MonoBehaviour:
     EatEndDuration: 0.5
     EatAmountPerSecond: 10
     RingSlotSpacing: 1.85
+    AlphaChance: 0.16
+    AlphaRankThreshold: 80
+    AlphaVisualScaleBonus: 0.14
+    MaxReactionDelay: 0.22
+    IndividualSpeedSpread: 0.1
+    DominancePerAttackHit: 3.5
+    DominancePerKillBonus: 12
+    DominancePerEatSecond: 2.4
+    DominancePerLastBiteBonus: 6
+    DominancePerDuelWin: 14
+    DominancePerDuelLoss: 9
+    SatietyPerEatSecond: 11.5
+    SatietyPerAttackHit: 5.5
+    HungerDecayPerSecond: 1.2
+    SatietyFullThreshold: 95
+    DesperateHungerThreshold: 20
+    RestDurationMin: 5.5
+    RestDurationMax: 9
+    RestRetreatDistance: 5
+    RivalryMaxRankDiff: 16
+    DuelTriggerDistance: 1.9
+    DuelChancePerCheck: 0.26
+    DuelCheckInterval: 1
+    DuelDuration: 1.35
+    DuelCooldown: 5.5
     SnarlTriggerDistance: 2.3
     SnarlChancePerCheck: 0.28
     SnarlCheckInterval: 1.2
@@ -44,3 +71,5 @@ MonoBehaviour:
     AppearDuration: 0.7
     VictoryHowlChance: 0.45
     VictoryHowlDuration: 1.85
+    TrotGaitSpeedThreshold: 3.5
+    RunGaitSpeedThreshold: 5.4

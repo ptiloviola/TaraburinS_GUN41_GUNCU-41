@@ -12,6 +12,8 @@ namespace WolfPack.Units.States
         private readonly WolfIdleState _idleState;
         private readonly System.Action<AttackTargetView, Vector3, bool> _engageEnemyCallback;
         private float _aggroScanTimer;
+        private float _reactionDelayTimer;
+        private float _targetBaseSpeed;
 
         public WolfMoveCommandState(
             WolfStateContext context,
@@ -27,14 +29,20 @@ namespace WolfPack.Units.States
         public override void Enter()
         {
             WolfBalanceData balance = Context.Config.Balance;
-            float speed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
-            int animHash = Context.ShouldSprint
-                ? GameConstants.AnimatorStates.MoveRun
-                : GameConstants.AnimatorStates.MoveWalk;
-
+            _targetBaseSpeed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
             _aggroScanTimer = 0f;
-            Context.MoveAgent.SetSpeed(speed);
-            Context.AnimatorView.CrossFade(animHash, balance.DefaultCrossFadeDuration);
+            _reactionDelayTimer = Context.Traits.ReactionDelay;
+
+            if (_reactionDelayTimer > 0.01f)
+            {
+                Context.MoveAgent.SetSpeed(0.6f);
+            }
+            else
+            {
+                Context.MoveAgent.SetSpeed(_targetBaseSpeed);
+                Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+            }
+
             Context.GroupAgent.OnGroupMovementCompleted += HandleGroupMovementCompleted;
         }
 
@@ -45,6 +53,22 @@ namespace WolfPack.Units.States
 
         public override void Tick(float deltaTime)
         {
+            if (_reactionDelayTimer > 0f)
+            {
+                _reactionDelayTimer -= deltaTime;
+                if (_reactionDelayTimer <= 0f)
+                {
+                    Context.MoveAgent.SetSpeed(_targetBaseSpeed);
+                    Context.AnimatorView.CrossFade(
+                        GameConstants.AnimatorStates.Locomotion,
+                        Context.Config.Balance.DefaultCrossFadeDuration);
+                }
+                else
+                {
+                    return;
+                }
+            }
+
             if (!Context.IsAttackMoveActive || Context.FindNearestEnemy == null || _engageEnemyCallback == null)
             {
                 return;

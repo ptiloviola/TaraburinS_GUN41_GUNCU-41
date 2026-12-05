@@ -1,17 +1,21 @@
 using UnityEngine;
 using WolfPack.Infrastructure;
+using WolfPack.Movement;
 
 namespace WolfPack.Units.States
 {
     public sealed class WolfAttackState : WolfStateBase
     {
         private const float SlotArrivalThreshold = 0.65f;
+        private const float ContactMargin = 0.85f;
         private const float FacingTurnSpeed = 12f;
         private const float RepathInterval = 0.5f;
+        private const float OpeningProbeInterval = 0.55f;
 
         private enum AttackPhase
         {
             Approaching,
+            WaitingForOpening,
             WindUp,
             Striking
         }
@@ -21,6 +25,8 @@ namespace WolfPack.Units.States
         private float _phaseTimer;
         private float _repathTimer;
         private bool _useLongAttackNext;
+
+        public bool IsWaitingForOpening => _phase == AttackPhase.WaitingForOpening;
 
         public WolfAttackState(
             WolfStateContext context,
@@ -46,14 +52,11 @@ namespace WolfPack.Units.States
             }
 
             float speed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
-            int moveAnimHash = Context.ShouldSprint
-                ? GameConstants.AnimatorStates.MoveRun
-                : GameConstants.AnimatorStates.MoveWalk;
 
             Context.MoveAgent.SetUpdateRotation(true);
             Context.MoveAgent.SetSpeed(speed);
             Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
-            Context.AnimatorView.CrossFade(moveAnimHash, balance.DefaultCrossFadeDuration);
+            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
         }
 
         public override void Exit()
@@ -72,28 +75,26 @@ namespace WolfPack.Units.States
 
             WolfBalanceData balance = Context.Config.Balance;
             Vector3 targetPos = Context.InteractionTarget.Position;
+            Vector3 toTarget = targetPos - Context.MoveAgent.Position;
+            toTarget.y = 0f;
+            float maxContactDist = Context.InteractionTarget.InteractionRadius + ContactMargin;
+            bool inContactRange = toTarget.sqrMagnitude <= maxContactDist * maxContactDist;
 
             if (_phase == AttackPhase.Approaching)
             {
                 Vector3 toSlot = Context.AssignedSlotPosition - Context.MoveAgent.Position;
                 toSlot.y = 0f;
-
-                Vector3 toTarget = targetPos - Context.MoveAgent.Position;
-                toTarget.y = 0f;
-                float maxAttackDistance = Context.InteractionTarget.InteractionRadius + 0.65f;
-
                 bool reachedSlot = toSlot.sqrMagnitude <= SlotArrivalThreshold * SlotArrivalThreshold;
-                bool closeEnoughAndStopped = toTarget.sqrMagnitude <= maxAttackDistance * maxAttackDistance
-                                             && Context.MoveAgent.CurrentSpeed < 0.15f;
 
-                if (reachedSlot || closeEnoughAndStopped)
+                if (inContactRange && (reachedSlot || Context.MoveAgent.CurrentSpeed < 0.2f))
                 {
-                    Context.MoveAgent.Stop();
-                    Context.MoveAgent.SetUpdateRotation(false);
-                    Context.AnimatorView.SetClampHorizontalMotion(true, 0.45f);
-                    _phase = AttackPhase.WindUp;
-                    _phaseTimer = balance.AttackStartDuration;
-                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.AttackStart, balance.DefaultCrossFadeDuration, true);
+                    BeginAttackWindUp(balance);
+                    return;
+                }
+
+                if (reachedSlot && !inContactRange)
+                {
+                    EnterWaitingForOpening(balance);
                     return;
                 }
 
@@ -104,6 +105,41 @@ namespace WolfPack.Units.States
                     Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
                 }
 
+                return;
+            }
+
+            if (_phase == AttackPhase.WaitingForOpening)
+            {
+                Context.RotateTowards(targetPos, deltaTime, FacingTurnSpeed);
+                if (inContactRange)
+                {
+                    BeginAttackWindUp(balance);
+                    return;
+                }
+
+                _repathTimer -= deltaTime;
+                if (_repathTimer <= 0f)
+                {
+                    _repathTimer = OpeningProbeInterval;
+                    // Actively jostle around the contact ring to claim an opening
+                    float angleJitter = Context.NextRandomRange(-35f, 35f);
+                    Vector3 dirToSelf = Quaternion.Euler(0f, angleJitter, 0f) * (-toTarget.normalized);
+                    Vector3 desiredContactPoint = targetPos + dirToSelf * Context.InteractionTarget.InteractionRadius;
+                    Context.AssignedSlotPosition = Algorithms.SampleNavMeshOrFallback(desiredContactPoint, targetPos);
+                    Context.MoveAgent.SetUpdateRotation(true);
+                    Context.MoveAgent.SetSpeed(balance.PatrolWalkSpeed * 1.35f);
+                    Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
+                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+                    _phase = AttackPhase.Approaching;
+                }
+
+                return;
+            }
+
+            // If pushed out of contact range while fighting, step back in instead of hitting air
+            if (!inContactRange)
+            {
+                EnterWaitingForOpening(balance);
                 return;
             }
 
@@ -122,14 +158,44 @@ namespace WolfPack.Units.States
                 return;
             }
 
+            bool wasAlive = !Context.InteractionTarget.IsDepleted;
             Context.InteractionTarget.ApplyInteraction(balance.AttackDamagePerHit);
-            if (Context.InteractionTarget.IsDepleted)
+            Context.AddDominance?.Invoke(balance.DominancePerAttackHit);
+            Context.AddSatiety?.Invoke(balance.SatietyPerAttackHit);
+
+            if (wasAlive && Context.InteractionTarget.IsDepleted)
             {
+                Context.AddDominance?.Invoke(balance.DominancePerKillBonus);
                 TransitionAfterKill();
                 return;
             }
 
+            if (Context.IsFullSatiety != null && Context.IsFullSatiety() && Context.EnterRestAfterFeeding != null)
+            {
+                Context.EnterRestAfterFeeding();
+                return;
+            }
+
             PlayNextStrike(balance);
+        }
+
+        private void BeginAttackWindUp(WolfBalanceData balance)
+        {
+            Context.MoveAgent.Stop();
+            Context.MoveAgent.SetUpdateRotation(false);
+            Context.AnimatorView.SetClampHorizontalMotion(true, balance.MaxAttackLungeDistance);
+            _phase = AttackPhase.WindUp;
+            _phaseTimer = balance.AttackStartDuration;
+            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.AttackStart, balance.DefaultCrossFadeDuration, true);
+        }
+
+        private void EnterWaitingForOpening(WolfBalanceData balance)
+        {
+            Context.MoveAgent.Stop();
+            Context.MoveAgent.SetUpdateRotation(false);
+            _phase = AttackPhase.WaitingForOpening;
+            _repathTimer = OpeningProbeInterval;
+            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Notice, balance.DefaultCrossFadeDuration);
         }
 
         private void PlayNextStrike(WolfBalanceData balance)

@@ -17,11 +17,18 @@ namespace WolfPack.Units.States
         public Func<Vector3, float, AttackTargetView> FindNearestEnemy { get; }
         public Action OnOrderCompleted { get; }
         public Action OnEnemyKilled { get; }
+        public Action<float> AddDominance { get; }
+        public Action<float> AddSatiety { get; }
+        public Func<bool> IsFullSatiety { get; }
+        public Action EnterRestAfterFeeding { get; }
 
         public Vector3 PatrolOrigin { get; set; }
         public Vector3 CommandTargetPosition { get; set; }
         public Vector3 AssignedSlotPosition { get; set; }
         public InteractableTargetBase InteractionTarget { get; set; }
+        public WolfUnitFacade DuelOpponent { get; set; }
+        public bool IsDuelWinner { get; set; }
+        public WolfTraits Traits { get; set; }
         public bool ShouldSprint { get; set; }
         public bool IsAttackMoveActive { get; set; }
 
@@ -35,7 +42,11 @@ namespace WolfPack.Units.States
             Func<float, WolfUnitFacade> findNearbyEatingNeighbor,
             Func<Vector3, float, AttackTargetView> findNearestEnemy,
             Action onOrderCompleted,
-            Action onEnemyKilled)
+            Action onEnemyKilled,
+            Action<float> addDominance,
+            Action<float> addSatiety,
+            Func<bool> isFullSatiety,
+            Action enterRestAfterFeeding)
         {
             Config = config != null ? config : throw new ArgumentNullException(nameof(config));
             MoveAgent = moveAgent != null ? moveAgent : throw new ArgumentNullException(nameof(moveAgent));
@@ -47,6 +58,10 @@ namespace WolfPack.Units.States
             FindNearestEnemy = findNearestEnemy;
             OnOrderCompleted = onOrderCompleted;
             OnEnemyKilled = onEnemyKilled;
+            AddDominance = addDominance;
+            AddSatiety = addSatiety;
+            IsFullSatiety = isFullSatiety;
+            EnterRestAfterFeeding = enterRestAfterFeeding;
         }
 
         public float NextRandomRange(float min, float max)

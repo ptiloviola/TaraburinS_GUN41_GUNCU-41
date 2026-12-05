@@ -27,7 +27,7 @@ namespace WolfPack.Units.States
             Vector3 navMeshPoint = Algorithms.SampleNavMeshOrFallback(desiredPoint, Context.MoveAgent.Position);
 
             Context.MoveAgent.SetDestination(navMeshPoint, balance.PatrolArrivalThreshold * 0.5f);
-            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.MoveWalk, balance.DefaultCrossFadeDuration);
+            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
         }
 
         public override void Tick(float deltaTime)

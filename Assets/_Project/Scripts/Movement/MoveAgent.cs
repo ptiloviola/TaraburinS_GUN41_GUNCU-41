@@ -12,15 +12,42 @@ namespace WolfPack.Movement
 
         private Vector3 _finalDestination;
         private Vector3 _intermediateWaypoint;
+        private Vector3 _previousFramePosition;
+        private float _realWorldSpeed;
         private bool _hasIntermediateWaypoint;
         private bool _hasActiveDestination;
         private float _cornerReachDistance = 1.5f;
+        private float _baseSpeed = 4.5f;
+        private float _individualSpeedMultiplier = 1f;
+        private float _dynamicSpeedMultiplier = 1f;
 
         public Vector3 Position => transform.position;
+        public Vector3 Forward => transform.forward;
         public Vector3 FinalDestination => _finalDestination;
-        public float Radius => _navMeshAgent != null ? _navMeshAgent.radius : 0.5f;
+        public Vector3 Velocity => _navMeshAgent != null && _navMeshAgent.enabled ? _navMeshAgent.velocity : Vector3.zero;
+        public float Radius => _navMeshAgent != null ? _navMeshAgent.radius : 0.72f;
         public float CurrentSpeed => _navMeshAgent != null && _navMeshAgent.enabled ? _navMeshAgent.velocity.magnitude : 0f;
+        public float RealWorldSpeed => _realWorldSpeed;
         public bool HasActiveDestination => _hasActiveDestination;
+        public float Dominance { get; private set; } = 50f;
+        public float PerlinSeed { get; private set; }
+        public bool IsDesperatelyHungry { get; set; }
+        public Vector3 SmoothedSteering { get; set; }
+
+        public float DistanceToGoal
+        {
+            get
+            {
+                if (!_hasActiveDestination)
+                {
+                    return 0f;
+                }
+
+                Vector3 delta = _finalDestination - transform.position;
+                delta.y = 0f;
+                return delta.magnitude;
+            }
+        }
 
         private void Awake()
         {
@@ -33,6 +60,47 @@ namespace WolfPack.Movement
             {
                 throw new InvalidOperationException($"{nameof(MoveAgent)} on '{name}' requires a {nameof(NavMeshAgent)}.");
             }
+
+            _previousFramePosition = transform.position;
+        }
+
+        private void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            if (dt > 0.0001f)
+            {
+                Vector3 delta = transform.position - _previousFramePosition;
+                delta.y = 0f;
+                float instantSpeed = delta.magnitude / dt;
+                _realWorldSpeed = Mathf.Lerp(_realWorldSpeed, instantSpeed, Mathf.Clamp01(12f * dt));
+            }
+
+            _previousFramePosition = transform.position;
+        }
+
+        public void ConfigureSteeringProfile(
+            float dominance,
+            float perlinSeed,
+            float individualSpeedMultiplier,
+            float angularTurnSpeed,
+            float acceleration)
+        {
+            Dominance = Mathf.Clamp(dominance, 0f, 100f);
+            PerlinSeed = perlinSeed;
+            _individualSpeedMultiplier = Mathf.Clamp(individualSpeedMultiplier, 0.7f, 1.35f);
+            _dynamicSpeedMultiplier = 1f;
+            SmoothedSteering = Vector3.zero;
+
+            if (_navMeshAgent != null)
+            {
+                _navMeshAgent.angularSpeed = Mathf.Clamp(angularTurnSpeed, 60f, 360f);
+                _navMeshAgent.acceleration = Mathf.Clamp(acceleration, 3f, 20f);
+            }
+
+            // Higher dominance gets lower NavMesh priority value (higher NavMesh avoidance authority)
+            int priority = Mathf.RoundToInt(Mathf.Lerp(75f, 15f, Dominance / 100f));
+            SetAvoidancePriority(priority);
+            ApplyEffectiveSpeed();
         }
 
         public void SetSpeed(float speed)
@@ -42,7 +110,14 @@ namespace WolfPack.Movement
                 throw new ArgumentOutOfRangeException(nameof(speed), "MoveAgent speed must be positive.");
             }
 
-            _navMeshAgent.speed = speed;
+            _baseSpeed = speed;
+            ApplyEffectiveSpeed();
+        }
+
+        public void SetDynamicSpeedMultiplier(float multiplier)
+        {
+            _dynamicSpeedMultiplier = Mathf.Clamp(multiplier, 0.65f, 1.35f);
+            ApplyEffectiveSpeed();
         }
 
         public void SetDestination(Vector3 destination, float stoppingDistance = 0.25f)
@@ -117,6 +192,14 @@ namespace WolfPack.Movement
             }
 
             float effectiveThreshold = Mathf.Max(arrivalThreshold, _navMeshAgent.stoppingDistance);
+            Vector3 toGoal = _finalDestination - transform.position;
+            toGoal.y = 0f;
+            float maxGeometricDist = effectiveThreshold + 0.75f;
+            if (toGoal.sqrMagnitude > maxGeometricDist * maxGeometricDist)
+            {
+                return false;
+            }
+
             return _navMeshAgent.remainingDistance <= effectiveThreshold;
         }
 
@@ -149,6 +232,8 @@ namespace WolfPack.Movement
         {
             _hasActiveDestination = false;
             _hasIntermediateWaypoint = false;
+            _dynamicSpeedMultiplier = 1f;
+            SmoothedSteering = Vector3.zero;
 
             if (_navMeshAgent != null && _navMeshAgent.enabled && _navMeshAgent.isOnNavMesh)
             {
@@ -162,6 +247,8 @@ namespace WolfPack.Movement
         {
             _hasActiveDestination = false;
             _hasIntermediateWaypoint = false;
+            _dynamicSpeedMultiplier = 1f;
+            SmoothedSteering = Vector3.zero;
 
             if (NavMesh.SamplePosition(worldPosition, out NavMeshHit hit, GameConstants.Physics.NavMeshSampleDistance, NavMesh.AllAreas))
             {
@@ -174,6 +261,16 @@ namespace WolfPack.Movement
 
             _navMeshAgent.isStopped = true;
             _navMeshAgent.ResetPath();
+            _previousFramePosition = transform.position;
+            _realWorldSpeed = 0f;
+        }
+
+        private void ApplyEffectiveSpeed()
+        {
+            if (_navMeshAgent != null)
+            {
+                _navMeshAgent.speed = Mathf.Max(0.5f, _baseSpeed * _individualSpeedMultiplier * _dynamicSpeedMultiplier);
+            }
         }
     }
 }

@@ -6,6 +6,10 @@ namespace WolfPack.Infrastructure
     {
         public static class AnimatorStates
         {
+            public static readonly int Locomotion = Animator.StringToHash("Locomotion");
+            public static readonly int SpeedParam = Animator.StringToHash("Speed");
+            public static readonly int TurnParam = Animator.StringToHash("Turn");
+
             public static readonly int Wait = Animator.StringToHash("A Wait");
             public static readonly int WaitRandomA = Animator.StringToHash("Wait_Random_A");
             public static readonly int WaitRandomB = Animator.StringToHash("Wait_Random_B");
@@ -28,6 +32,7 @@ namespace WolfPack.Infrastructure
 
             public static readonly int ExRoar = Animator.StringToHash("Ex_Roar");
             public static readonly int Notice = Animator.StringToHash("Notice");
+            public static readonly int BackStep = Animator.StringToHash("BackStep");
             public static readonly int Appear = Animator.StringToHash("Appear");
         }
 

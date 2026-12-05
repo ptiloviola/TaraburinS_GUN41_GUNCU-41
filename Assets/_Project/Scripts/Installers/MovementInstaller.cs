@@ -9,22 +9,19 @@ namespace WolfPack.Installers
     public sealed class MovementInstaller : MonoInstaller
     {
         [SerializeField] private GroupMovementConfig _movementConfig;
+        [SerializeField] private CrowdSteeringSettings _steeringSettings;
         [SerializeField] private MovingGroupManager _movingGroupManager;
 
         public override void InstallBindings()
         {
-            if (_movementConfig == null)
-            {
-                throw new InvalidOperationException($"{nameof(MovementInstaller)} requires a {nameof(GroupMovementConfig)}.");
-            }
-
-            if (_movingGroupManager == null)
-            {
-                throw new InvalidOperationException($"{nameof(MovementInstaller)} requires a {nameof(MovingGroupManager)}.");
-            }
+            if (_movementConfig == null) throw new InvalidOperationException($"{nameof(MovementInstaller)} requires a {nameof(GroupMovementConfig)}.");
+            if (_steeringSettings == null) throw new InvalidOperationException($"{nameof(MovementInstaller)} requires a {nameof(CrowdSteeringSettings)}.");
+            if (_movingGroupManager == null) throw new InvalidOperationException($"{nameof(MovementInstaller)} requires a {nameof(MovingGroupManager)}.");
 
             Container.Bind<GroupMovementConfig>().FromInstance(_movementConfig).AsSingle();
+            Container.Bind<CrowdSteeringSettings>().FromInstance(_steeringSettings).AsSingle();
             Container.Bind<MovingGroupManager>().FromInstance(_movingGroupManager).AsSingle();
+            Container.Bind<CrowdSteeringSystem>().AsSingle();
 
             IReadOnlyList<IGroupMovementStrategy> strategies = new IGroupMovementStrategy[]
             {

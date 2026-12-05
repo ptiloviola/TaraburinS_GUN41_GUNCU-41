@@ -16,6 +16,7 @@ namespace WolfPack.Units
         [SerializeField] private MovingGroupAgent _groupAgent;
         [SerializeField] private WolfAnimatorView _animatorView;
         [SerializeField] private WolfSelectionVisual _selectionVisual;
+        [SerializeField] private GameObject _alphaCrownVisual;
 
         private static int _nextRngSeed = 1000;
 
@@ -29,12 +30,57 @@ namespace WolfPack.Units
         private WolfStateContext _context;
         private WolfStateMachine _stateMachine;
         private WolfIdleState _idleState;
+        private WolfAttackState _attackState;
         private WolfEatState _eatState;
+        private WolfDuelState _duelState;
+        private WolfRestState _restState;
+        private float _satiety = 40f;
+        private float _duelCooldownTimer;
         private bool _isInitialized;
 
         public MovingGroupAgent GroupAgent => _groupAgent;
         public Vector3 Position => transform.position;
+        public float Dominance => _context != null ? _context.Traits.Dominance : 50f;
+        public float Satiety => _satiety;
+        public bool IsAlpha => _context != null && _context.Traits.IsAlpha;
+        public bool IsDesperatelyHungry => _config != null && _satiety <= _config.Balance.DesperateHungerThreshold;
         public bool IsCurrentlyEating => _stateMachine != null && _stateMachine.CurrentState == _eatState && _eatState.IsEatingInPlace;
+        public bool IsDueling => _stateMachine != null && _stateMachine.CurrentState == _duelState;
+        public bool CanParticipateInDuel => _isInitialized
+                                            && gameObject.activeInHierarchy
+                                            && _duelCooldownTimer <= 0f
+                                            && !IsDueling
+                                            && (_stateMachine.CurrentState is WolfIdleState
+                                                || _stateMachine.CurrentState is WolfPatrolState);
+
+        public string RankTitle
+        {
+            get
+            {
+                float d = Dominance;
+                if (IsAlpha || d >= 80f) return "Альфа";
+                if (d >= 45f) return "Бета";
+                return "Омега";
+            }
+        }
+
+        public string CurrentStatusLabel
+        {
+            get
+            {
+                if (_stateMachine == null || _stateMachine.CurrentState == null) return "Покой";
+                IWolfState state = _stateMachine.CurrentState;
+                if (state == _duelState) return "Стычка!";
+                if (state == _restState) return _restState.IsLyingDown ? "Сытый (лежит)" : "Отходит отдохнуть";
+                if (state == _attackState) return _attackState.IsWaitingForOpening ? "Пробивается к цели" : "Атака";
+                if (state == _eatState) return _eatState.IsWaitingForOpening ? "Пробивается к еде" : "Ест";
+                if (state is WolfMoveCommandState) return "Движение";
+                if (state is WolfHowlState) return "Вой";
+                if (state is WolfPatrolState) return "Патруль";
+                if (state is WolfAppearState) return "Появление";
+                return "Покой";
+            }
+        }
         public bool IsBusyWithCommand => _stateMachine != null
                                          && _stateMachine.CurrentState != null
                                          && !(_stateMachine.CurrentState is WolfIdleState)
@@ -86,7 +132,11 @@ namespace WolfPack.Units
                 FindNearbyEatingNeighbor,
                 FindNearestEnemy,
                 HandleOrderCompleted,
-                HandleEnemyKilled);
+                HandleEnemyKilled,
+                AddDominance,
+                AddSatiety,
+                IsFullSatiety,
+                EnterRestAfterFeeding);
 
             _animatorView.InitializeRandomization(_context.Rng);
 
@@ -97,16 +147,20 @@ namespace WolfPack.Units
             WolfHowlState howlState = new WolfHowlState(_context, _stateMachine, _idleState);
             WolfPatrolState patrolState = new WolfPatrolState(_context, _stateMachine, _idleState);
             WolfMoveCommandState moveCommandState = new WolfMoveCommandState(_context, _stateMachine, _idleState, HandleAttackMoveEnemySpotted);
-            WolfAttackState attackState = new WolfAttackState(_context, _stateMachine, _idleState);
+            _attackState = new WolfAttackState(_context, _stateMachine, _idleState);
             _eatState = new WolfEatState(_context, _stateMachine, _idleState);
+            _duelState = new WolfDuelState(_context, _stateMachine, _idleState);
+            _restState = new WolfRestState(_context, _stateMachine);
 
             _stateMachine.RegisterState(_idleState);
             _stateMachine.RegisterState(appearState);
             _stateMachine.RegisterState(howlState);
             _stateMachine.RegisterState(patrolState);
             _stateMachine.RegisterState(moveCommandState);
-            _stateMachine.RegisterState(attackState);
+            _stateMachine.RegisterState(_attackState);
             _stateMachine.RegisterState(_eatState);
+            _stateMachine.RegisterState(_duelState);
+            _stateMachine.RegisterState(_restState);
 
             _isInitialized = true;
         }
@@ -116,17 +170,128 @@ namespace WolfPack.Units
             EnsureInitialized();
 
             _orderQueue.Clear();
+            _duelCooldownTimer = 0f;
+            _satiety = _context.NextRandomRange(20f, 55f);
             _moveAgent.WarpTo(transform.position);
             _groupAgent.ResetGroupState();
             _animatorView.ResetAnimator();
             SetSelected(false);
 
+            AssignIndividualTraits();
+
             _context.PatrolOrigin = transform.position;
             _context.InteractionTarget = null;
+            _context.DuelOpponent = null;
             _context.ShouldSprint = false;
             _context.IsAttackMoveActive = false;
 
             _stateMachine.ChangeState<WolfAppearState>();
+        }
+
+        private void AssignIndividualTraits()
+        {
+            WolfBalanceData balance = _config.Balance;
+            float alphaThreshold = balance.AlphaRankThreshold > 50f ? balance.AlphaRankThreshold : 80f;
+            bool isAlpha = _context.Rng.NextDouble() < balance.AlphaChance;
+            float dominance = isAlpha
+                ? _context.NextRandomRange(alphaThreshold + 2f, 96f)
+                : _context.NextRandomRange(20f, alphaThreshold - 6f);
+
+            float perlinSeed = _context.NextRandomRange(0f, 500f);
+            float spread = balance.IndividualSpeedSpread;
+            float speedMultiplier = 1f + _context.NextRandomRange(-spread, spread);
+            if (isAlpha)
+            {
+                speedMultiplier = Mathf.Max(speedMultiplier, 1.03f);
+            }
+
+            float normDom = dominance / 100f;
+            float reactionDelay = (1f - normDom) * balance.MaxReactionDelay;
+
+            _context.Traits = new WolfTraits(dominance, perlinSeed, speedMultiplier, reactionDelay, isAlpha);
+            ApplyTraitsToVisualsAndAgent();
+        }
+
+        public void AddDominance(float delta)
+        {
+            if (_context == null || Mathf.Abs(delta) < 0.0001f)
+            {
+                return;
+            }
+
+            WolfBalanceData balance = _config.Balance;
+            float alphaThreshold = balance.AlphaRankThreshold > 50f ? balance.AlphaRankThreshold : 80f;
+            _context.Traits = _context.Traits.WithDominance(
+                _context.Traits.Dominance + delta,
+                balance.MaxReactionDelay,
+                alphaThreshold);
+
+            ApplyTraitsToVisualsAndAgent();
+        }
+
+        public void AddSatiety(float rawAmount)
+        {
+            if (_context == null || rawAmount <= 0f)
+            {
+                return;
+            }
+
+            // Higher dominance fills up slower -> stays motivated to fight & eat longer
+            float rankFillScale = Mathf.Lerp(1.35f, 0.55f, _context.Traits.NormalizedDominance);
+            _satiety = Mathf.Clamp(_satiety + rawAmount * rankFillScale, 0f, 100f);
+        }
+
+        private bool IsFullSatiety()
+        {
+            float threshold = _config != null && _config.Balance.SatietyFullThreshold > 10f
+                ? _config.Balance.SatietyFullThreshold
+                : 95f;
+            return _satiety >= threshold;
+        }
+
+        private void EnterRestAfterFeeding()
+        {
+            _objectsMover.CancelAgentMovement(_groupAgent);
+            _stateMachine.ChangeState<WolfRestState>();
+        }
+
+        public void StartDuel(WolfUnitFacade opponent, bool isWinner)
+        {
+            if (opponent == null || !CanParticipateInDuel)
+            {
+                return;
+            }
+
+            _duelCooldownTimer = _config.Balance.DuelCooldown;
+            _objectsMover.CancelAgentMovement(_groupAgent);
+            _context.DuelOpponent = opponent;
+            _context.IsDuelWinner = isWinner;
+            _stateMachine.ChangeState<WolfDuelState>();
+        }
+
+        private void ApplyTraitsToVisualsAndAgent()
+        {
+            WolfTraits traits = _context.Traits;
+            WolfBalanceData balance = _config.Balance;
+            float angularSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 195f;
+            float acceleration = balance.MoveAcceleration > 1f ? balance.MoveAcceleration : 10.5f;
+            _moveAgent.ConfigureSteeringProfile(
+                traits.Dominance,
+                traits.PerlinSeed,
+                traits.BaseSpeedMultiplier,
+                angularSpeed,
+                acceleration);
+
+            if (_animatorView != null)
+            {
+                float visualScale = traits.IsAlpha ? 1f + _config.Balance.AlphaVisualScaleBonus : 1f;
+                _animatorView.transform.localScale = Vector3.one * visualScale;
+            }
+
+            if (_alphaCrownVisual != null && _alphaCrownVisual.activeSelf != traits.IsAlpha)
+            {
+                _alphaCrownVisual.SetActive(traits.IsAlpha);
+            }
         }
 
         public void OnDespawned()
@@ -145,7 +310,28 @@ namespace WolfPack.Units
 
         public void Tick(float deltaTime)
         {
+            if (_duelCooldownTimer > 0f)
+            {
+                _duelCooldownTimer -= deltaTime;
+            }
+
+            if (_config != null && !IsCurrentlyEating)
+            {
+                _satiety = Mathf.Max(0f, _satiety - _config.Balance.HungerDecayPerSecond * deltaTime);
+            }
+
+            if (_moveAgent != null)
+            {
+                _moveAgent.IsDesperatelyHungry = IsDesperatelyHungry;
+            }
+
             _stateMachine?.Tick(deltaTime);
+
+            if (_animatorView != null && _moveAgent != null && _config != null)
+            {
+                float visualSpeed = Mathf.Max(_moveAgent.CurrentSpeed, _moveAgent.RealWorldSpeed);
+                _animatorView.UpdateLocomotion(visualSpeed, _config.Balance.SprintRunSpeed, deltaTime);
+            }
         }
 
         public void SetSelected(bool isSelected)
@@ -240,10 +426,12 @@ namespace WolfPack.Units
             _stateMachine.ChangeState<WolfIdleState>();
         }
 
+        public bool HasQueuedOrders => _orderQueue.Count > 0;
+
         public void CopyPlannedPathPoints(List<Vector3> results)
         {
             results.Clear();
-            if (!IsBusyWithCommand && _orderQueue.Count == 0)
+            if (_orderQueue.Count == 0)
             {
                 return;
             }
@@ -256,7 +444,7 @@ namespace WolfPack.Units
             }
             else if (_moveAgent.HasActiveDestination)
             {
-                results.Add(_moveAgent.FinalDestination);
+                results.Add(_context.CommandTargetPosition);
             }
 
             foreach (WolfOrder order in _orderQueue)

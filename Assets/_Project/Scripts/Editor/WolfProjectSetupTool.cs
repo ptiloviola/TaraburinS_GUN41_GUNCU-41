@@ -27,6 +27,7 @@ namespace WolfPack.Editor
         private const string WolfFbxPath = "Assets/_Project/Models/toon-wolf-animated/source/Wolf.fbx";
         private const string AnimatorControllerPath = "Assets/_Project/Animations/WolfAnimatorController.controller";
         private const string GroupSettingsPath = "Assets/_Project/Settings/Movement/GroupMovementSettings.asset";
+        private const string CrowdSteeringSettingsPath = "Assets/_Project/Settings/Movement/CrowdSteeringSettings.asset";
         private const string WolfSettingsPath = "Assets/_Project/Settings/Units/WolfUnitSettings.asset";
         private const string WorldTargetsSettingsPath = "Assets/_Project/Settings/World/WorldTargetsSettings.asset";
         private const string PackSpawnSettingsPath = "Assets/_Project/Settings/Spawning/PackSpawnSettings.asset";
@@ -45,8 +46,14 @@ namespace WolfPack.Editor
         {
             "A Wait",
             "Move_Walk",
+            "Move_Walk_Curve_L",
+            "Move_Walk_Curve_R",
             "Move_Trot",
+            "Move_Trot_Curve_L",
+            "Move_Trot_Curve_R",
             "Move_Run",
+            "Move_Run_Curve_L",
+            "Move_Run_Curve_R",
             "Eat"
         };
 
@@ -70,6 +77,7 @@ namespace WolfPack.Editor
             "Eat_Ed",
             "Ex_Roar",
             "Notice",
+            "BackStep",
             "Appear"
         };
 
@@ -81,6 +89,7 @@ namespace WolfPack.Editor
             AnimatorController controller = CreateOrUpdateAnimatorController();
 
             GroupMovementConfig groupSettings = CreateOrLoadAsset<GroupMovementConfig>(GroupSettingsPath);
+            CrowdSteeringSettings steeringSettings = CreateOrLoadAsset<CrowdSteeringSettings>(CrowdSteeringSettingsPath);
             WolfUnitConfig wolfSettings = CreateOrLoadAsset<WolfUnitConfig>(WolfSettingsPath);
             WorldTargetsSettings worldTargetsSettings = CreateOrLoadAsset<WorldTargetsSettings>(WorldTargetsSettingsPath);
             PackSpawnSettings packSpawnSettings = CreateOrLoadAsset<PackSpawnSettings>(PackSpawnSettingsPath);
@@ -89,6 +98,7 @@ namespace WolfPack.Editor
 
             EnsureWolfConfigDefaults(wolfSettings);
             EnsureGroupConfigDefaults(groupSettings);
+            EnsureSteeringSettingsDefaults(steeringSettings);
 
             WolfUnitFacade wolfPrefab = CreateOrUpdateWolfPrefab(controller);
             OrderMarkerView orderMarkerPrefab = CreateOrUpdateOrderMarkerPrefab();
@@ -98,6 +108,7 @@ namespace WolfPack.Editor
 
             BuildTestScene(
                 groupSettings,
+                steeringSettings,
                 wolfSettings,
                 worldTargetsSettings,
                 packSpawnSettings,
@@ -194,7 +205,35 @@ namespace WolfPack.Editor
             }
 
             AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(AnimatorControllerPath);
+            controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            controller.AddParameter("Turn", AnimatorControllerParameterType.Float);
+
             AnimatorStateMachine rootStateMachine = controller.layers[0].stateMachine;
+
+            // Create 2D Freeform Cartesian Locomotion Blend Tree (Turn [-1..1] x Speed [0..1])
+            AnimatorState locomotionState = rootStateMachine.AddState("Locomotion", new Vector3(0f, 0f, 0f));
+            BlendTree locomotionTree = new BlendTree
+            {
+                name = "LocomotionBlendTree",
+                blendType = BlendTreeType.FreeformCartesian2D,
+                blendParameter = "Turn",
+                blendParameterY = "Speed",
+                useAutomaticThresholds = false
+            };
+
+            AssetDatabase.AddObjectToAsset(locomotionTree, controller);
+            locomotionState.motion = locomotionTree;
+
+            AddBlendChild(locomotionTree, clipsByShortName, "A Wait", new Vector2(0f, 0f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk_Curve_L", new Vector2(-1f, 0.33f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk", new Vector2(0f, 0.33f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Walk_Curve_R", new Vector2(1f, 0.33f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Trot_Curve_L", new Vector2(-1f, 0.66f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Trot", new Vector2(0f, 0.66f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Trot_Curve_R", new Vector2(1f, 0.66f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Run_Curve_L", new Vector2(-1f, 1f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Run", new Vector2(0f, 1f));
+            AddBlendChild(locomotionTree, clipsByShortName, "Move_Run_Curve_R", new Vector2(1f, 1f));
 
             for (int i = 0; i < RequiredStateNames.Length; i++)
             {
@@ -283,12 +322,24 @@ namespace WolfPack.Editor
                 WolfSelectionVisual selectionVisual = root.AddComponent<WolfSelectionVisual>();
                 SetSerializedReference(selectionVisual, "_selectionRing", ring);
 
+                Material alphaMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_AlphaCrown.mat", new Color(1f, 0.82f, 0.15f, 1f));
+                GameObject alphaCrown = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                alphaCrown.name = "AlphaCrown";
+                alphaCrown.transform.SetParent(root.transform, false);
+                alphaCrown.transform.localPosition = new Vector3(0f, 1.95f, 0f);
+                alphaCrown.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+                alphaCrown.transform.localScale = new Vector3(0.28f, 0.28f, 0.28f);
+                UnityEngine.Object.DestroyImmediate(alphaCrown.GetComponent<Collider>());
+                alphaCrown.GetComponent<Renderer>().sharedMaterial = alphaMat;
+                alphaCrown.SetActive(false);
+
                 SetSerializedReference(moveAgent, "_navMeshAgent", agent);
                 SetSerializedReference(groupAgent, "_moveAgent", moveAgent);
                 SetSerializedReference(facade, "_moveAgent", moveAgent);
                 SetSerializedReference(facade, "_groupAgent", groupAgent);
                 SetSerializedReference(facade, "_animatorView", animatorView);
                 SetSerializedReference(facade, "_selectionVisual", selectionVisual);
+                SetSerializedReference(facade, "_alphaCrownVisual", alphaCrown);
 
                 GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, WolfPrefabPath);
                 return savedPrefab.GetComponent<WolfUnitFacade>();
@@ -444,6 +495,7 @@ namespace WolfPack.Editor
 
         private static void BuildTestScene(
             GroupMovementConfig groupSettings,
+            CrowdSteeringSettings steeringSettings,
             WolfUnitConfig wolfSettings,
             WorldTargetsSettings worldTargetsSettings,
             PackSpawnSettings packSpawnSettings,
@@ -542,6 +594,7 @@ namespace WolfPack.Editor
 
             MovementInstaller movementInstaller = contextGo.AddComponent<MovementInstaller>();
             SetSerializedReference(movementInstaller, "_movementConfig", groupSettings);
+            SetSerializedReference(movementInstaller, "_steeringSettings", steeringSettings);
             SetSerializedReference(movementInstaller, "_movingGroupManager", groupManager);
 
             UnitsInstaller unitsInstaller = contextGo.AddComponent<UnitsInstaller>();
@@ -947,6 +1000,22 @@ namespace WolfPack.Editor
             return mat;
         }
 
+        private static void AddBlendChild(
+            BlendTree tree,
+            Dictionary<string, AnimationClip> clips,
+            string clipName,
+            Vector2 position)
+        {
+            if (clips.TryGetValue(clipName, out AnimationClip clip))
+            {
+                tree.AddChild(clip, position);
+            }
+            else
+            {
+                Debug.LogWarning($"[WolfProjectSetupTool] BlendTree clip '{clipName}' not found in '{WolfFbxPath}'.");
+            }
+        }
+
         private static string ExtractShortClipName(string rawName)
         {
             int pipeIndex = rawName.LastIndexOf('|');
@@ -976,9 +1045,36 @@ namespace WolfPack.Editor
                 return;
             }
 
+            SetFloatIfZero(balance, "AngularTurnSpeed", 195f);
+            SetFloatIfZero(balance, "MoveAcceleration", 10.5f);
             SetFloatIfZero(balance, "AttackDamagePerHit", 12f);
             SetFloatIfZero(balance, "EatAmountPerSecond", 10f);
             SetFloatIfZero(balance, "RingSlotSpacing", 1.85f);
+            SetFloatIfZero(balance, "AlphaChance", 0.16f);
+            SetFloatIfZero(balance, "AlphaRankThreshold", 80f);
+            SetFloatIfZero(balance, "AlphaVisualScaleBonus", 0.14f);
+            SetFloatIfZero(balance, "MaxReactionDelay", 0.22f);
+            SetFloatIfZero(balance, "IndividualSpeedSpread", 0.10f);
+            SetFloatIfZero(balance, "DominancePerAttackHit", 3.5f);
+            SetFloatIfZero(balance, "DominancePerKillBonus", 12.0f);
+            SetFloatIfZero(balance, "DominancePerEatSecond", 2.4f);
+            SetFloatIfZero(balance, "DominancePerLastBiteBonus", 6.0f);
+            SetFloatIfZero(balance, "DominancePerDuelWin", 14.0f);
+            SetFloatIfZero(balance, "DominancePerDuelLoss", 9.0f);
+            SetFloatIfZero(balance, "SatietyPerEatSecond", 11.5f);
+            SetFloatIfZero(balance, "SatietyPerAttackHit", 5.5f);
+            SetFloatIfZero(balance, "HungerDecayPerSecond", 1.2f);
+            SetFloatIfZero(balance, "SatietyFullThreshold", 95f);
+            SetFloatIfZero(balance, "DesperateHungerThreshold", 20f);
+            SetFloatIfZero(balance, "RestDurationMin", 5.5f);
+            SetFloatIfZero(balance, "RestDurationMax", 9.0f);
+            SetFloatIfZero(balance, "RestRetreatDistance", 5.0f);
+            SetFloatIfZero(balance, "RivalryMaxRankDiff", 16f);
+            SetFloatIfZero(balance, "DuelTriggerDistance", 1.9f);
+            SetFloatIfZero(balance, "DuelChancePerCheck", 0.26f);
+            SetFloatIfZero(balance, "DuelCheckInterval", 1.0f);
+            SetFloatIfZero(balance, "DuelDuration", 1.35f);
+            SetFloatIfZero(balance, "DuelCooldown", 5.5f);
             SetFloatIfZero(balance, "SnarlTriggerDistance", 2.3f);
             SetFloatIfZero(balance, "SnarlChancePerCheck", 0.28f);
             SetFloatIfZero(balance, "SnarlCheckInterval", 1.2f);
@@ -989,6 +1085,8 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "AppearDuration", 0.7f);
             SetFloatIfZero(balance, "VictoryHowlChance", 0.45f);
             SetFloatIfZero(balance, "VictoryHowlDuration", 1.85f);
+            SetFloatIfZero(balance, "TrotGaitSpeedThreshold", 3.5f);
+            SetFloatIfZero(balance, "RunGaitSpeedThreshold", 5.4f);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(config);
         }
@@ -1043,6 +1141,26 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "CircleFormationBaseRadius", 2.6f);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(config);
+        }
+
+        private static void EnsureSteeringSettingsDefaults(CrowdSteeringSettings settings)
+        {
+            SerializedObject so = new SerializedObject(settings);
+            SerializedProperty balance = so.FindProperty("_balance");
+            if (balance == null)
+            {
+                return;
+            }
+
+            SetFloatIfZero(balance, "BodyLengthFront", 1.0f);
+            SetFloatIfZero(balance, "BodyLengthBack", 0.85f);
+            SetFloatIfZero(balance, "BodyCapsuleRadius", 0.44f);
+            SetFloatIfZero(balance, "HardOverlapResolution", 0.72f);
+            SetFloatIfZero(balance, "HighRankAvoidanceGap", 24f);
+            SetFloatIfZero(balance, "HighRankAvoidanceRadius", 3.6f);
+            SetFloatIfZero(balance, "HighRankAvoidanceWeight", 2.8f);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(settings);
         }
 
         private static void SetFloatIfZero(SerializedProperty parent, string relativeName, float defaultValue)
