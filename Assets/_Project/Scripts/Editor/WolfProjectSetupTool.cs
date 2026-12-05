@@ -28,6 +28,7 @@ namespace WolfPack.Editor
         private const string AnimatorControllerPath = "Assets/_Project/Animations/WolfAnimatorController.controller";
         private const string GroupSettingsPath = "Assets/_Project/Settings/Movement/GroupMovementSettings.asset";
         private const string CrowdSteeringSettingsPath = "Assets/_Project/Settings/Movement/CrowdSteeringSettings.asset";
+        private const string EnvironmentSettingsPath = "Assets/_Project/Settings/Movement/EnvironmentSettings.asset";
         private const string WolfSettingsPath = "Assets/_Project/Settings/Units/WolfUnitSettings.asset";
         private const string WorldTargetsSettingsPath = "Assets/_Project/Settings/World/WorldTargetsSettings.asset";
         private const string PackSpawnSettingsPath = "Assets/_Project/Settings/Spawning/PackSpawnSettings.asset";
@@ -45,6 +46,7 @@ namespace WolfPack.Editor
         private static readonly string[] LoopingClipShortNames =
         {
             "A Wait",
+            "Wait_Random_E_Loop",
             "Move_Walk",
             "Move_Walk_Curve_L",
             "Move_Walk_Curve_R",
@@ -64,6 +66,9 @@ namespace WolfPack.Editor
             "Wait_Random_B",
             "Wait_Random_C",
             "Wait_Random_D",
+            "Wait_Random_E_St",
+            "Wait_Random_E_Loop",
+            "Wait_Random_E_Ed",
             "Howling",
             "Move_Walk",
             "Move_Trot",
@@ -77,6 +82,8 @@ namespace WolfPack.Editor
             "Eat_Ed",
             "Ex_Roar",
             "Notice",
+            "Notice_Hearing",
+            "Notice_Look",
             "BackStep",
             "Dead",
             "Appear"
@@ -91,6 +98,7 @@ namespace WolfPack.Editor
 
             GroupMovementConfig groupSettings = CreateOrLoadAsset<GroupMovementConfig>(GroupSettingsPath);
             CrowdSteeringSettings steeringSettings = CreateOrLoadAsset<CrowdSteeringSettings>(CrowdSteeringSettingsPath);
+            EnvironmentSettings environmentSettings = CreateOrLoadAsset<EnvironmentSettings>(EnvironmentSettingsPath);
             WolfUnitConfig wolfSettings = CreateOrLoadAsset<WolfUnitConfig>(WolfSettingsPath);
             WorldTargetsSettings worldTargetsSettings = CreateOrLoadAsset<WorldTargetsSettings>(WorldTargetsSettingsPath);
             PackSpawnSettings packSpawnSettings = CreateOrLoadAsset<PackSpawnSettings>(PackSpawnSettingsPath);
@@ -110,6 +118,7 @@ namespace WolfPack.Editor
             BuildTestScene(
                 groupSettings,
                 steeringSettings,
+                environmentSettings,
                 wolfSettings,
                 worldTargetsSettings,
                 packSpawnSettings,
@@ -516,6 +525,7 @@ namespace WolfPack.Editor
         private static void BuildTestScene(
             GroupMovementConfig groupSettings,
             CrowdSteeringSettings steeringSettings,
+            EnvironmentSettings environmentSettings,
             WolfUnitConfig wolfSettings,
             WorldTargetsSettings worldTargetsSettings,
             PackSpawnSettings packSpawnSettings,
@@ -556,8 +566,8 @@ namespace WolfPack.Editor
 
             CreateTurnstileCorridor(
                 envRoot.transform,
-                "TurnstileCorridor",
-                new Vector3(17f, 0f, 15f),
+                "TurnstileArena",
+                new Vector3(17f, 0f, 11f),
                 obstacleMat,
                 turnstileHubMat,
                 turnstileBladeMat);
@@ -625,6 +635,7 @@ namespace WolfPack.Editor
             MovementInstaller movementInstaller = contextGo.AddComponent<MovementInstaller>();
             SetSerializedReference(movementInstaller, "_movementConfig", groupSettings);
             SetSerializedReference(movementInstaller, "_steeringSettings", steeringSettings);
+            SetSerializedReference(movementInstaller, "_environmentSettings", environmentSettings);
             SetSerializedReference(movementInstaller, "_movingGroupManager", groupManager);
 
             UnitsInstaller unitsInstaller = contextGo.AddComponent<UnitsInstaller>();
@@ -1018,29 +1029,57 @@ namespace WolfPack.Editor
         private static void CreateTurnstileCorridor(
             Transform parent,
             string objName,
-            Vector3 centerPosition,
+            Vector3 gateCenter,
             Material wallMat,
             Material hubMat,
             Material bladeMat)
         {
-            GameObject corridorRoot = new GameObject(objName);
-            corridorRoot.transform.SetParent(parent, false);
-            corridorRoot.transform.position = centerPosition;
+            GameObject arenaRoot = new GameObject(objName);
+            arenaRoot.transform.SetParent(parent, false);
+            arenaRoot.transform.position = gateCenter;
 
-            // Flanking static corridor walls (clear inner width = 7.8m, length = 8.6m)
-            CreateStaticObstacle(corridorRoot.transform, "Corridor_Wall_Left", centerPosition + new Vector3(-4.5f, 1.5f, 0f), new Vector3(1.2f, 3f, 8.6f), wallMat);
-            CreateStaticObstacle(corridorRoot.transform, "Corridor_Wall_Right", centerPosition + new Vector3(4.5f, 1.5f, 0f), new Vector3(1.2f, 3f, 8.6f), wallMat);
+            // Enclosed U-shaped courtyard behind a wide 12.8m turnstile gate:
+            // Gate opening on South side (Z = gateCenter.z, X in [gateCenter.x - 6.4, gateCenter.x + 6.4]).
+            // Blade length = 11.0m (half = 5.5m): sealed shut when horizontal (0.9m gap < 1.44m agent diameter),
+            // wide 2.51m openings on BOTH sides at 45 deg so large packs flow cleanly through the rotating quadrants.
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_FrontWall_Left", gateCenter + new Vector3(-9.0f, 1.5f, 0f), new Vector3(5.2f, 3f, 1.4f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_FrontWall_Right", gateCenter + new Vector3(9.0f, 1.5f, 0f), new Vector3(5.2f, 3f, 1.4f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_West", gateCenter + new Vector3(-11.0f, 1.5f, 10.0f), new Vector3(1.2f, 3f, 21.4f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_East", gateCenter + new Vector3(11.0f, 1.5f, 10.0f), new Vector3(1.2f, 3f, 21.4f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_North", gateCenter + new Vector3(0f, 1.5f, 20.0f), new Vector3(23.2f, 3f, 1.2f), wallMat);
 
-            // Central rotating turnstile hub + 2 crossed carving blades (4-wing turnstile)
+            // Visual floor accent + target pad inside the enclosed courtyard (ignored by NavMesh bake & no colliders)
+            Material courtyardFloorMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileCourtyard.mat", new Color(0.28f, 0.42f, 0.36f, 1f));
+            GameObject floorAccent = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floorAccent.name = "Courtyard_FloorAccent";
+            floorAccent.transform.SetParent(arenaRoot.transform, false);
+            floorAccent.transform.localPosition = new Vector3(0f, 0.015f, 10.2f);
+            floorAccent.transform.localScale = new Vector3(20.6f, 0.02f, 18.6f);
+            UnityEngine.Object.DestroyImmediate(floorAccent.GetComponent<Collider>());
+            floorAccent.GetComponent<Renderer>().sharedMaterial = courtyardFloorMat;
+            NavMeshModifier floorIgnore = floorAccent.AddComponent<NavMeshModifier>();
+            floorIgnore.ignoreFromBuild = true;
+
+            GameObject targetPad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            targetPad.name = "Courtyard_GoalPad";
+            targetPad.transform.SetParent(arenaRoot.transform, false);
+            targetPad.transform.localPosition = new Vector3(0f, 0.03f, 11.5f);
+            targetPad.transform.localScale = new Vector3(3.6f, 0.02f, 3.6f);
+            UnityEngine.Object.DestroyImmediate(targetPad.GetComponent<Collider>());
+            targetPad.GetComponent<Renderer>().sharedMaterial = bladeMat;
+            NavMeshModifier padIgnore = targetPad.AddComponent<NavMeshModifier>();
+            padIgnore.ignoreFromBuild = true;
+
+            // Central rotating turnstile hub + 2 long crossed carving blades (4-wing turnstile)
             GameObject rotorGo = new GameObject("TurnstileRotor");
-            rotorGo.transform.SetParent(corridorRoot.transform, false);
+            rotorGo.transform.SetParent(arenaRoot.transform, false);
             rotorGo.transform.localPosition = new Vector3(0f, 1.0f, 0f);
 
             GameObject hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             hub.name = "Hub";
             hub.transform.SetParent(rotorGo.transform, false);
             hub.transform.localPosition = Vector3.zero;
-            hub.transform.localScale = new Vector3(1.1f, 1.15f, 1.1f);
+            hub.transform.localScale = new Vector3(1.2f, 1.15f, 1.2f);
             hub.GetComponent<Renderer>().sharedMaterial = hubMat;
 
             NavMeshModifier hubIgnoreBake = hub.AddComponent<NavMeshModifier>();
@@ -1051,13 +1090,13 @@ namespace WolfPack.Editor
             hubObs.carving = true;
             hubObs.carveOnlyStationary = true;
 
-            Transform bladeA = CreateTurnstileBlade(rotorGo.transform, "Blade_A", new Vector3(6.4f, 1.8f, 0.45f), bladeMat);
-            Transform bladeB = CreateTurnstileBlade(rotorGo.transform, "Blade_B", new Vector3(0.45f, 1.8f, 6.4f), bladeMat);
+            Transform bladeA = CreateTurnstileBlade(rotorGo.transform, "Blade_A", new Vector3(11.0f, 1.8f, 0.45f), bladeMat);
+            Transform bladeB = CreateTurnstileBlade(rotorGo.transform, "Blade_B", new Vector3(0.45f, 1.8f, 11.0f), bladeMat);
 
             RotatingTurnstile turnstile = rotorGo.AddComponent<RotatingTurnstile>();
             SerializedObject so = new SerializedObject(turnstile);
             so.FindProperty("_rotorTransform").objectReferenceValue = rotorGo.transform;
-            so.FindProperty("_rotationSpeedDegPerSec").floatValue = 32f;
+            so.FindProperty("_fallbackRotationSpeedDegPerSec").floatValue = 20f;
 
             SerializedProperty bladesProp = so.FindProperty("_bladeTransforms");
             bladesProp.arraySize = 2;
@@ -1095,7 +1134,7 @@ namespace WolfPack.Editor
             windowRect.anchorMax = new Vector2(1f, 0.5f);
             windowRect.pivot = new Vector2(1f, 0.5f);
             windowRect.anchoredPosition = new Vector2(-20f, 0f);
-            windowRect.sizeDelta = new Vector2(610f, 760f);
+            windowRect.sizeDelta = new Vector2(650f, 760f);
 
             Image bg = windowGo.AddComponent<Image>();
             bg.color = new Color(0.07f, 0.09f, 0.13f, 0.94f);
@@ -1130,7 +1169,7 @@ namespace WolfPack.Editor
             closeLe.minWidth = 36f;
 
             // Tabs row
-            string[] tabTitles = { "Движение", "Ранг и Бонусы", "Бой и Голод", "Стая и Физика" };
+            string[] tabTitles = { "Движение", "Ранг", "Бой и Голод", "Стая", "Окружение" };
             Transform tabRow = CreateButtonRow(windowGo.transform);
             Button[] tabButtons = new Button[tabTitles.Length];
             Image[] tabImages = new Image[tabTitles.Length];
@@ -1138,7 +1177,7 @@ namespace WolfPack.Editor
             {
                 Button btn = CreateButton(tabRow, tabTitles[i], new Color(0.18f, 0.21f, 0.26f, 1f), uiFont);
                 TMP_Text tabTxt = btn.GetComponentInChildren<TMP_Text>();
-                if (tabTxt != null) tabTxt.fontSize = 13.5f;
+                if (tabTxt != null) tabTxt.fontSize = 13f;
                 tabButtons[i] = btn;
                 tabImages[i] = btn.GetComponent<Image>();
             }
@@ -1495,7 +1534,11 @@ namespace WolfPack.Editor
                 return;
             }
 
-            SetFloatIfZero(balance, "AngularTurnSpeed", 195f);
+            SetFloatIfZero(balance, "AngularTurnSpeed", 110f);
+            SetFloatIfZero(balance, "RunTurnRateMultiplier", 0.65f);
+            SetFloatIfZero(balance, "TurnSlowdownMax", 0.44f);
+            SetFloatIfZero(balance, "TurnInertiaResponsiveness", 4.6f);
+            SetFloatIfZero(balance, "TurnCadenceBoostMax", 0.42f);
             SetFloatIfZero(balance, "MoveAcceleration", 10.5f);
             SetFloatIfZero(balance, "PostCommandIdleMinDuration", 3.5f);
             SetFloatIfZero(balance, "PostCommandIdleMaxDuration", 8.5f);
@@ -1527,17 +1570,19 @@ namespace WolfPack.Editor
             SetFloatIfZero(balance, "HealthRegenWhenSatiatedPerSec", 3.5f);
             SetFloatIfZero(balance, "DeathAnimationDuration", 2.0f);
             SetFloatIfZero(balance, "HungerAggressionMultiplier", 2.8f);
-            SetFloatIfZero(balance, "SatiatedIdleRestChance", 0.35f);
-            SetFloatIfZero(balance, "SatietyPerEatSecond", 11.5f);
-            SetFloatIfZero(balance, "SatietyPerAttackHit", 5.5f);
-            SetFloatIfZero(balance, "HungerDecayPerSecond", 1.2f);
-            SetFloatIfZero(balance, "SatietyFullThreshold", 95f);
+            SetFloatIfZero(balance, "SatiatedIdleRestChance", 0.45f);
+            SetFloatIfZero(balance, "SatiatedRestLieDownChance", 0.80f);
+            SetFloatIfZero(balance, "SatietyPerEatSecond", 22.0f);
+            SetFloatIfZero(balance, "SatietyPerAttackHit", 6.0f);
+            SetFloatIfZero(balance, "HungerDecayPerSecond", 1.35f);
+            SetFloatIfZero(balance, "SatietyFullThreshold", 92f);
             SetFloatIfZero(balance, "DesperateHungerThreshold", 20f);
-            SetFloatIfZero(balance, "RestDurationMin", 5.5f);
-            SetFloatIfZero(balance, "RestDurationMax", 9.0f);
-            SetFloatIfZero(balance, "RestRetreatDistance", 5.0f);
+            SetFloatIfZero(balance, "RestDurationMin", 6.0f);
+            SetFloatIfZero(balance, "RestDurationMax", 12.0f);
+            SetFloatIfZero(balance, "RestRetreatDistance", 7.5f);
             SetFloatIfZero(balance, "RivalryMaxRankDiff", 16f);
             SetFloatIfZero(balance, "DuelTriggerDistance", 1.9f);
+            SetFloatIfZero(balance, "DuelSnoutDistance", 0.75f);
             SetFloatIfZero(balance, "DuelChancePerCheck", 0.26f);
             SetFloatIfZero(balance, "DuelCheckInterval", 1.0f);
             SetFloatIfZero(balance, "DuelDuration", 1.35f);
@@ -1615,13 +1660,20 @@ namespace WolfPack.Editor
                 return;
             }
 
-            SetFloatIfZero(balance, "BodyLengthFront", 1.0f);
-            SetFloatIfZero(balance, "BodyLengthBack", 0.85f);
-            SetFloatIfZero(balance, "BodyCapsuleRadius", 0.44f);
-            SetFloatIfZero(balance, "HardOverlapResolution", 0.72f);
+            SetFloatIfZero(balance, "BodyLengthFront", 1.14f);
+            SetFloatIfZero(balance, "BodyLengthBack", 1.02f);
+            SetFloatIfZero(balance, "BodyCapsuleRadius", 0.48f);
+            SetFloatIfZero(balance, "HardOverlapResolution", 0.70f);
+            SetFloatIfZero(balance, "WallClearanceMargin", 0.24f);
             SetFloatIfZero(balance, "HighRankAvoidanceGap", 24f);
             SetFloatIfZero(balance, "HighRankAvoidanceRadius", 3.6f);
             SetFloatIfZero(balance, "HighRankAvoidanceWeight", 2.8f);
+            SetFloatIfZero(balance, "CrowdDensityRadius", 3.8f);
+            SetFloatIfZero(balance, "CrowdSlowdownMax", 0.38f);
+            SetFloatIfZero(balance, "OpenSpaceSpeedBoost", 0.15f);
+            SetFloatIfZero(balance, "OvertakeLookaheadDistance", 4.2f);
+            SetFloatIfZero(balance, "OvertakeLateralWeight", 3.8f);
+            SetFloatIfZero(balance, "FlankArcOffset", 3.2f);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(settings);
         }

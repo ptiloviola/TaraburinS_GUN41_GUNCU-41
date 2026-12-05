@@ -15,7 +15,8 @@ namespace WolfPack.Units.States
         {
             WolfBalanceData balance = Context.Balance;
             Context.MoveAgent.Stop();
-            _remainingTime = balance.AppearDuration;
+            // Stagger appear duration per wolf so spawned batches never exit into Patrol on the same frame
+            _remainingTime = balance.AppearDuration * Context.NextRandomRange(0.70f, 1.50f);
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Appear, 0.05f, true);
         }
 

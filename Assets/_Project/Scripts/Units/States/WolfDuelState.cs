@@ -6,9 +6,8 @@ namespace WolfPack.Units.States
     public sealed class WolfDuelState : WolfStateBase
     {
         private const float FacingTurnSpeed = 14f;
-        private const float MinDuelCenterDistance = 2.75f;
         private const float DuelMaxLungeDistance = 0.0f;
-        private const float DuelSpacingPushSpeed = 6.0f;
+        private const float DuelSpacingPushSpeed = 6.5f;
 
         private enum DuelPhase
         {
@@ -38,7 +37,7 @@ namespace WolfPack.Units.States
             Context.AnimatorView.SetClampHorizontalMotion(true, DuelMaxLungeDistance);
 
             _phase = DuelPhase.Snarl;
-            _phaseTimer = balance.DuelDuration * 0.28f;
+            _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.22f, 0.36f);
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.ExRoar, balance.DefaultCrossFadeDuration, true);
         }
 
@@ -61,14 +60,16 @@ namespace WolfPack.Units.States
             Vector3 opponentPos = Context.DuelOpponent.Position;
             Context.RotateTowards(opponentPos, deltaTime, FacingTurnSpeed);
 
-            // Keep snout-to-snout duel spacing so heads never clip into each other
+            // Keep configurable snout-to-snout duel spacing so heads stay at the tuned gap
+            float snoutLength = Mathf.Max(0.2f, Context.SteeringBalance.BodyLengthFront);
+            float minDuelCenterDistance = snoutLength * 2f + Mathf.Max(0f, balance.DuelSnoutDistance);
             Vector3 awayFromOpponent = Context.MoveAgent.Position - opponentPos;
             awayFromOpponent.y = 0f;
             float dist = awayFromOpponent.magnitude;
-            if (dist < MinDuelCenterDistance)
+            if (dist < minDuelCenterDistance)
             {
                 Vector3 pushDir = dist > 0.01f ? awayFromOpponent / dist : -Context.RootTransform.forward;
-                float step = Mathf.Min((MinDuelCenterDistance - dist) * 0.65f, DuelSpacingPushSpeed * deltaTime);
+                float step = Mathf.Min((minDuelCenterDistance - dist) * 0.65f, DuelSpacingPushSpeed * deltaTime);
                 Context.MoveAgent.ApplySeparationOffset(pushDir * step);
             }
 
@@ -82,15 +83,18 @@ namespace WolfPack.Units.States
             if (_phase == DuelPhase.Snarl)
             {
                 _phase = DuelPhase.Clash;
-                _phaseTimer = balance.DuelDuration * 0.42f;
-                Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.AttackShort, balance.DefaultCrossFadeDuration, true);
+                _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.36f, 0.50f);
+                int clashHash = Context.Rng.Next(2) == 0
+                    ? GameConstants.AnimatorStates.AttackShort
+                    : GameConstants.AnimatorStates.AttackLong;
+                Context.AnimatorView.CrossFade(clashHash, balance.DefaultCrossFadeDuration, true);
                 return;
             }
 
             if (_phase == DuelPhase.Clash)
             {
                 _phase = DuelPhase.Resolve;
-                _phaseTimer = balance.DuelDuration * 0.30f;
+                _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.24f, 0.38f);
 
                 float opponentPower = Context.DuelOpponent != null ? Context.DuelOpponent.CombatPowerMultiplier : 1f;
 

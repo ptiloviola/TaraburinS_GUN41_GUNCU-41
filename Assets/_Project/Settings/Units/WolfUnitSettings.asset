@@ -16,7 +16,11 @@ MonoBehaviour:
   _balance:
     PatrolWalkSpeed: 2.7930062
     SprintRunSpeed: 7.2
-    AngularTurnSpeed: 195
+    AngularTurnSpeed: 110
+    RunTurnRateMultiplier: 0.65
+    TurnSlowdownMax: 0.44
+    TurnInertiaResponsiveness: 4.6
+    TurnCadenceBoostMax: 1
     MoveAcceleration: 10.5
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
@@ -29,7 +33,7 @@ MonoBehaviour:
     AttackCycleDuration: 1.1
     AttackDamagePerHit: 12
     EatStartDuration: 0.5
-    EatAmountPerSecond: 10
+    EatAmountPerSecond: 7.5
     RingSlotSpacing: 1.85
     AlphaChance: 0.16
     AlphaRankThreshold: 80
@@ -51,23 +55,25 @@ MonoBehaviour:
     SatietyDamageBonusMax: 0.29540676
     DuelPowerInfluence: 1
     MaxHealth: 200.47267
-    DuelLoserDamage: 28
+    DuelLoserDamage: 55.884594
     DuelWinnerDamage: 10
     HealthRegenWhenSatiatedPerSec: 3.5
     DeathAnimationDuration: 2
-    KeepCorpsesAsObstaclesByDefault: 0
-    HungerAggressionMultiplier: 2.8
-    SatiatedIdleRestChance: 0.35
-    SatietyPerEatSecond: 11.5
-    SatietyPerAttackHit: 5.5
-    HungerDecayPerSecond: 1.2
-    SatietyFullThreshold: 95
+    KeepCorpsesAsObstaclesByDefault: 1
+    HungerAggressionMultiplier: 6
+    SatiatedIdleRestChance: 0.45
+    SatiatedRestLieDownChance: 0.8
+    SatietyPerEatSecond: 22
+    SatietyPerAttackHit: 6
+    HungerDecayPerSecond: 1.35
+    SatietyFullThreshold: 92
     DesperateHungerThreshold: 20
-    RestDurationMin: 5.5
-    RestDurationMax: 9
-    RestRetreatDistance: 5
+    RestDurationMin: 6
+    RestDurationMax: 12
+    RestRetreatDistance: 11.380325
     RivalryMaxRankDiff: 16
     DuelTriggerDistance: 1.9
+    DuelSnoutDistance: 1.677105
     DuelChancePerCheck: 0.26
     DuelCheckInterval: 1
     DuelDuration: 1.35

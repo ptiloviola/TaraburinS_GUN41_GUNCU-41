@@ -12,6 +12,7 @@ namespace WolfPack.Editor
         private const string WolfSettingsPath = "Assets/_Project/Settings/Units/WolfUnitSettings.asset";
         private const string SteeringSettingsPath = "Assets/_Project/Settings/Movement/CrowdSteeringSettings.asset";
         private const string GroupSettingsPath = "Assets/_Project/Settings/Movement/GroupMovementSettings.asset";
+        private const string EnvironmentSettingsPath = "Assets/_Project/Settings/Movement/EnvironmentSettings.asset";
         private const string PackSpawnSettingsPath = "Assets/_Project/Settings/Spawning/PackSpawnSettings.asset";
         private const string WorldTargetsSettingsPath = "Assets/_Project/Settings/World/WorldTargetsSettings.asset";
         private const string CameraSettingsPath = "Assets/_Project/Settings/Camera/RtsCameraSettings.asset";
@@ -30,6 +31,7 @@ namespace WolfPack.Editor
         private WolfUnitConfig _wolfSettings;
         private CrowdSteeringSettings _steeringSettings;
         private GroupMovementConfig _groupSettings;
+        private EnvironmentSettings _environmentSettings;
         private PackSpawnSettings _spawnSettings;
         private WorldTargetsSettings _worldSettings;
         private RtsCameraSettings _cameraSettings;
@@ -53,6 +55,7 @@ namespace WolfPack.Editor
             _wolfSettings = AssetDatabase.LoadAssetAtPath<WolfUnitConfig>(WolfSettingsPath);
             _steeringSettings = AssetDatabase.LoadAssetAtPath<CrowdSteeringSettings>(SteeringSettingsPath);
             _groupSettings = AssetDatabase.LoadAssetAtPath<GroupMovementConfig>(GroupSettingsPath);
+            _environmentSettings = AssetDatabase.LoadAssetAtPath<EnvironmentSettings>(EnvironmentSettingsPath);
             _spawnSettings = AssetDatabase.LoadAssetAtPath<PackSpawnSettings>(PackSpawnSettingsPath);
             _worldSettings = AssetDatabase.LoadAssetAtPath<WorldTargetsSettings>(WorldTargetsSettingsPath);
             _cameraSettings = AssetDatabase.LoadAssetAtPath<RtsCameraSettings>(CameraSettingsPath);
@@ -80,6 +83,8 @@ namespace WolfPack.Editor
             }
             else
             {
+                DrawSettingsCard("Окружение и турникет (EnvironmentSettings)", _environmentSettings);
+                EditorGUILayout.Space(8f);
                 DrawSettingsCard("Спавн стаи и пул (PackSpawnSettings)", _spawnSettings);
                 EditorGUILayout.Space(8f);
                 DrawSettingsCard("Цели и ресурсы (WorldTargetsSettings)", _worldSettings);

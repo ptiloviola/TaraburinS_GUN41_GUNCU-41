@@ -130,8 +130,16 @@ namespace WolfPack.UI.Presenters
                 b => b.PatrolWalkSpeed, (ref WolfBalanceData b, float v) => b.PatrolWalkSpeed = v);
             AddWolfSlider(0, "Скорость бега (м/с)", 3f, 14f, "0.0", " м/с",
                 b => b.SprintRunSpeed, (ref WolfBalanceData b, float v) => b.SprintRunSpeed = v);
-            AddWolfSlider(0, "Скорость поворота (°/с)", 80f, 420f, "0", "°/с",
+            AddWolfSlider(0, "Скорость поворота (°/с)", 45f, 260f, "0", "°/с",
                 b => b.AngularTurnSpeed, (ref WolfBalanceData b, float v) => b.AngularTurnSpeed = v);
+            AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
+                b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);
+            AddWolfSlider(0, "Сброс скорости в повороте", 0f, 0.75f, "0.00", "",
+                b => b.TurnSlowdownMax, (ref WolfBalanceData b, float v) => b.TurnSlowdownMax = v);
+            AddWolfSlider(0, "Инерция входа в поворот", 1.5f, 12f, "0.0", "",
+                b => b.TurnInertiaResponsiveness, (ref WolfBalanceData b, float v) => b.TurnInertiaResponsiveness = v);
+            AddWolfSlider(0, "Ускорение лап в повороте", 0f, 1f, "0.00", "",
+                b => b.TurnCadenceBoostMax, (ref WolfBalanceData b, float v) => b.TurnCadenceBoostMax = v);
             AddWolfSlider(0, "Ускорение (м/с²)", 3f, 25f, "0.0", "",
                 b => b.MoveAcceleration, (ref WolfBalanceData b, float v) => b.MoveAcceleration = v);
             AddWolfSlider(0, "Радиус патруля (м)", 4f, 35f, "0.0", " м",
@@ -202,6 +210,8 @@ namespace WolfPack.UI.Presenters
                 b => b.DuelPowerInfluence, (ref WolfBalanceData b, float v) => b.DuelPowerInfluence = v);
             AddWolfSlider(2, "Базовый шанс стычки", 0f, 1f, "0.00", "",
                 b => b.DuelChancePerCheck, (ref WolfBalanceData b, float v) => b.DuelChancePerCheck = v);
+            AddWolfSlider(2, "Дистанция голов в дуэли", 0f, 3f, "0.00", " м",
+                b => b.DuelSnoutDistance, (ref WolfBalanceData b, float v) => b.DuelSnoutDistance = v);
             AddWolfSlider(2, "Злость от голода (множ.)", 1f, 6f, "0.0", "x",
                 b => b.HungerAggressionMultiplier, (ref WolfBalanceData b, float v) => b.HungerAggressionMultiplier = v);
             AddWolfSlider(2, "Расход сытости (/сек)", 0f, 5f, "0.00", "",
@@ -210,9 +220,15 @@ namespace WolfPack.UI.Presenters
                 b => b.DesperateHungerThreshold, (ref WolfBalanceData b, float v) => b.DesperateHungerThreshold = v);
             AddWolfSlider(2, "Реген HP при сытости (/сек)", 0f, 15f, "0.0", "",
                 b => b.HealthRegenWhenSatiatedPerSec, (ref WolfBalanceData b, float v) => b.HealthRegenWhenSatiatedPerSec = v);
-            AddWolfSlider(2, "Шанс лечь отдохнуть сытым", 0f, 1f, "0.00", "",
+            AddWolfSlider(2, "Питательность еды (/сек)", 5f, 50f, "0.0", "",
+                b => b.SatietyPerEatSecond, (ref WolfBalanceData b, float v) => b.SatietyPerEatSecond = v);
+            AddWolfSlider(2, "Поедание ресурса (/сек)", 2f, 25f, "0.0", "",
+                b => b.EatAmountPerSecond, (ref WolfBalanceData b, float v) => b.EatAmountPerSecond = v);
+            AddWolfSlider(2, "Шанс лечь после еды", 0f, 1f, "0.00", "",
+                b => b.SatiatedRestLieDownChance, (ref WolfBalanceData b, float v) => b.SatiatedRestLieDownChance = v);
+            AddWolfSlider(2, "Шанс лечь в простое сытым", 0f, 1f, "0.00", "",
                 b => b.SatiatedIdleRestChance, (ref WolfBalanceData b, float v) => b.SatiatedIdleRestChance = v);
-            AddWolfSlider(2, "Дистанция отхода на отдых", 2f, 12f, "0.0", " м",
+            AddWolfSlider(2, "Дистанция отхода сытого", 2f, 16f, "0.0", " м",
                 b => b.RestRetreatDistance, (ref WolfBalanceData b, float v) => b.RestRetreatDistance = v);
 
             // Tab 3: Стая и Физика
@@ -222,6 +238,10 @@ namespace WolfPack.UI.Presenters
                 b => b.SeparationWeight, (ref CrowdSteeringBalanceData b, float v) => b.SeparationWeight = v);
             AddSteeringSlider(3, "Жёсткость капсул (overlap)", 0.1f, 1f, "0.00", "",
                 b => b.HardOverlapResolution, (ref CrowdSteeringBalanceData b, float v) => b.HardOverlapResolution = v);
+            AddSteeringSlider(3, "Радиус тела (капсула)", 0.3f, 0.85f, "0.00", " м",
+                b => b.BodyCapsuleRadius, (ref CrowdSteeringBalanceData b, float v) => b.BodyCapsuleRadius = v);
+            AddSteeringSlider(3, "Зазор от стен и препятствий", 0f, 1.2f, "0.00", " м",
+                b => b.WallClearanceMargin, (ref CrowdSteeringBalanceData b, float v) => b.WallClearanceMargin = v);
             AddSteeringSlider(3, "Уступание высшему рангу", 0f, 1f, "0.00", "",
                 b => b.DominanceYieldBias, (ref CrowdSteeringBalanceData b, float v) => b.DominanceYieldBias = v);
             AddSteeringSlider(3, "Сила обхода Альф", 0f, 6f, "0.0", "",
@@ -236,15 +256,32 @@ namespace WolfPack.UI.Presenters
                 b => b.LateralWanderAmplitude, (ref CrowdSteeringBalanceData b, float v) => b.LateralWanderAmplitude = v);
             AddSteeringSlider(3, "Пульсация скорости (Perlin)", 0f, 0.35f, "0.00", "",
                 b => b.SpeedPulseAmplitude, (ref CrowdSteeringBalanceData b, float v) => b.SpeedPulseAmplitude = v);
+            AddSteeringSlider(3, "Замедление в толпе", 0f, 0.6f, "0.00", "",
+                b => b.CrowdSlowdownMax, (ref CrowdSteeringBalanceData b, float v) => b.CrowdSlowdownMax = v);
+            AddSteeringSlider(3, "Ускорение на просторе", 0f, 0.35f, "0.00", "",
+                b => b.OpenSpaceSpeedBoost, (ref CrowdSteeringBalanceData b, float v) => b.OpenSpaceSpeedBoost = v);
+            AddSteeringSlider(3, "Дистанция обгона", 1.5f, 7f, "0.0", " м",
+                b => b.OvertakeLookaheadDistance, (ref CrowdSteeringBalanceData b, float v) => b.OvertakeLookaheadDistance = v);
+            AddSteeringSlider(3, "Сила манёвра обгона", 0f, 8f, "0.0", "",
+                b => b.OvertakeLateralWeight, (ref CrowdSteeringBalanceData b, float v) => b.OvertakeLateralWeight = v);
+            AddSteeringSlider(3, "Ширина флангового обхода", 0f, 6f, "0.0", " м",
+                b => b.FlankArcOffset, (ref CrowdSteeringBalanceData b, float v) => b.FlankArcOffset = v);
             AddGroupSlider(3, "Интервал в формациях", 1f, 4.5f, "0.0", " м",
                 b => b.FormationUnitSpacing, (ref GroupMovementBalanceData b, float v) => b.FormationUnitSpacing = v);
             AddGroupSlider(3, "Сглаживание углов пути", 0.2f, 3f, "0.00", " м",
                 b => b.CornerRoundingOffset, (ref GroupMovementBalanceData b, float v) => b.CornerRoundingOffset = v);
+
+            // Tab 4: Окружение
+            AddEnvironmentSlider(4, "Скорость турникета (°/с)", -90f, 90f, "0", "°/с",
+                b => b.TurnstileRotationSpeedDegPerSec, (ref EnvironmentBalanceData b, float v) => b.TurnstileRotationSpeedDegPerSec = v);
+            AddEnvironmentSlider(4, "Скорость движ. блоков", 0f, 3f, "0.00", "x",
+                b => b.MovingObstacleSpeedMultiplier, (ref EnvironmentBalanceData b, float v) => b.MovingObstacleSpeedMultiplier = v);
         }
 
         private delegate void WolfMutator(ref WolfBalanceData data, float value);
         private delegate void SteeringMutator(ref CrowdSteeringBalanceData data, float value);
         private delegate void GroupMutator(ref GroupMovementBalanceData data, float value);
+        private delegate void EnvironmentMutator(ref EnvironmentBalanceData data, float value);
 
         private void AddWolfSlider(
             int tabIndex,
@@ -322,6 +359,32 @@ namespace WolfPack.UI.Presenters
 
             rowView.OnValueChanged += handler;
             _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Group)));
+        }
+
+        private void AddEnvironmentSlider(
+            int tabIndex,
+            string label,
+            float min,
+            float max,
+            string format,
+            string suffix,
+            Func<EnvironmentBalanceData, float> getter,
+            EnvironmentMutator mutator)
+        {
+            RuntimeBalanceSliderRowView rowView = _windowView.CreateSliderRow(tabIndex);
+            float initial = getter(_balanceService.Environment);
+            rowView.Configure(label, min, max, initial, format, suffix);
+
+            Action<float> handler = value =>
+            {
+                EnvironmentBalanceData copy = _balanceService.Environment;
+                mutator(ref copy, value);
+                _balanceService.UpdateEnvironmentBalance(in copy);
+                _windowView.SetStatusMessage("Изменено в реальном времени (не сохранено в SO)", WarningColor);
+            };
+
+            rowView.OnValueChanged += handler;
+            _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Environment)));
         }
 
         private readonly struct BoundSliderRow

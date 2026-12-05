@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using WolfPack.Infrastructure.Balance;
 using WolfPack.Units;
 using Zenject;
 
@@ -17,14 +18,16 @@ namespace WolfPack.Movement
         [SerializeField] private float _speed = 1.2f;
 
         private WolfSpawnerService _spawnerService;
+        private RuntimeBalanceService _balanceService;
         private Vector3 _origin;
         private Vector3 _previousPosition;
         private float _phase;
 
         [Inject]
-        public void Construct(WolfSpawnerService spawnerService)
+        public void Construct(WolfSpawnerService spawnerService, RuntimeBalanceService balanceService)
         {
             _spawnerService = spawnerService;
+            _balanceService = balanceService;
         }
 
         private void Awake()
@@ -35,7 +38,10 @@ namespace WolfPack.Movement
 
         private void Update()
         {
-            _phase += Time.deltaTime * _speed;
+            float speedMult = _balanceService != null
+                ? Mathf.Max(0f, _balanceService.Environment.MovingObstacleSpeedMultiplier)
+                : 1f;
+            _phase += Time.deltaTime * _speed * speedMult;
             float offset = Mathf.Sin(_phase) * _amplitude;
             Vector3 nextPosition = _origin + _moveAxis.normalized * offset;
             Vector3 moveDelta = nextPosition - _previousPosition;

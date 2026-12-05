@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
 using WolfPack.Movement;
@@ -22,7 +23,8 @@ namespace WolfPack.Units
         private readonly List<WolfUnitFacade> _despawnBuffer = new List<WolfUnitFacade>();
         private readonly Vector3 _spawnCenter;
         private readonly System.Random _rng = new System.Random(42);
-        private float _duelCheckTimer;
+        private float _duelCheckTimer = 0.6f;
+        private int _duelScanCursor;
         private bool _keepCorpsesAsObstacles;
 
         public event Action<int, int> OnPoolStatsChanged;
@@ -144,29 +146,41 @@ namespace WolfPack.Units
         private void TickRivalryDuels(float deltaTime)
         {
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-            float interval = balance.DuelCheckInterval > 0.1f ? balance.DuelCheckInterval : 1.0f;
+            float baseInterval = balance.DuelCheckInterval > 0.1f ? balance.DuelCheckInterval : 1.0f;
             _duelCheckTimer -= deltaTime;
             if (_duelCheckTimer > 0f)
             {
                 return;
             }
 
-            _duelCheckTimer = interval;
+            // Staggered randomized check cadence (starting at most 1 duel pair per check)
+            // prevents multiple pairs in a large pack from starting fights on the exact same frame
+            float jitter = 0.30f + (float)_rng.NextDouble() * 0.55f;
+            _duelCheckTimer = baseInterval * jitter;
+
+            int count = _activeWolves.Count;
+            if (count < 2)
+            {
+                return;
+            }
 
             float maxDiff = Mathf.Max(1f, balance.RivalryMaxRankDiff);
             float triggerDistSqr = balance.DuelTriggerDistance * balance.DuelTriggerDistance;
-            int count = _activeWolves.Count;
+            int startIdx = _duelScanCursor % count;
+            _duelScanCursor = (startIdx + 1) % count;
 
-            for (int i = 0; i < count; i++)
+            for (int stepA = 0; stepA < count; stepA++)
             {
+                int i = (startIdx + stepA) % count;
                 WolfUnitFacade wolfA = _activeWolves[i];
                 if (!wolfA.CanParticipateInDuel)
                 {
                     continue;
                 }
 
-                for (int j = i + 1; j < count; j++)
+                for (int stepB = stepA + 1; stepB < count; stepB++)
                 {
+                    int j = (startIdx + stepB) % count;
                     WolfUnitFacade wolfB = _activeWolves[j];
                     if (!wolfB.CanParticipateInDuel)
                     {
@@ -202,7 +216,11 @@ namespace WolfPack.Units
                         bool aWins = _rng.NextDouble() < winChanceA;
                         wolfA.StartDuel(wolfB, aWins);
                         wolfB.StartDuel(wolfA, !aWins);
-                        break;
+
+                        // Advance cursor past this pair and add a brief breathing gap before any other pair can ignite
+                        _duelScanCursor = (j + 1) % count;
+                        _duelCheckTimer = baseInterval * (0.45f + (float)_rng.NextDouble() * 0.70f);
+                        return;
                     }
                 }
             }
@@ -296,6 +314,119 @@ namespace WolfPack.Units
             }
 
             return null;
+        }
+
+        public int CountNearbyActiveWolves(Vector3 worldPosition, float radius, WolfUnitFacade excludeWolf)
+        {
+            float radSqr = radius * radius;
+            int count = 0;
+            for (int i = 0; i < _activeWolves.Count; i++)
+            {
+                WolfUnitFacade other = _activeWolves[i];
+                if (other == null || other == excludeWolf || other.IsDead)
+                {
+                    continue;
+                }
+
+                Vector3 delta = other.Position - worldPosition;
+                delta.y = 0f;
+                if (delta.sqrMagnitude <= radSqr)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        public void NotifyFeedingSlotVacated(InteractableTargetBase foodTarget, Vector3 vacatedSlotPosition, WolfUnitFacade leavingWolf)
+        {
+            if (foodTarget == null || foodTarget.IsDepleted)
+            {
+                return;
+            }
+
+            WolfUnitFacade bestWaiter = null;
+            float bestDistSqr = float.PositiveInfinity;
+
+            for (int i = 0; i < _activeWolves.Count; i++)
+            {
+                WolfUnitFacade candidate = _activeWolves[i];
+                if (candidate == null || candidate == leavingWolf || candidate.IsDead || !candidate.CanClaimVacatedFoodSlot(foodTarget))
+                {
+                    continue;
+                }
+
+                Vector3 delta = candidate.Position - vacatedSlotPosition;
+                delta.y = 0f;
+                float distSqr = delta.sqrMagnitude;
+                if (distSqr < bestDistSqr)
+                {
+                    bestDistSqr = distSqr;
+                    bestWaiter = candidate;
+                }
+            }
+
+            if (bestWaiter != null)
+            {
+                bestWaiter.ClaimVacatedFoodSlot(vacatedSlotPosition);
+            }
+        }
+
+        public bool TryFindLeastCrowdedFoodSlot(InteractableTargetBase foodTarget, WolfUnitFacade requester, out Vector3 bestSlot)
+        {
+            bestSlot = Vector3.zero;
+            if (foodTarget == null || foodTarget.IsDepleted)
+            {
+                return false;
+            }
+
+            const int samples = 10;
+            Vector3 center = foodTarget.Position;
+            float ringRadius = foodTarget.InteractionRadius;
+            float baseAngleOffset = (float)(_rng.NextDouble() * Math.PI * 2.0);
+            float bestScore = float.NegativeInfinity;
+            bool found = false;
+
+            for (int s = 0; s < samples; s++)
+            {
+                float angle = baseAngleOffset + (Mathf.PI * 2f * s) / samples;
+                Vector3 candidate = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * ringRadius;
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 1.8f, NavMesh.AllAreas))
+                {
+                    continue;
+                }
+
+                float minNeighborDistSqr = 999f;
+                for (int i = 0; i < _activeWolves.Count; i++)
+                {
+                    WolfUnitFacade other = _activeWolves[i];
+                    if (other == null || other == requester || other.IsDead || !other.IsCurrentlyEating)
+                    {
+                        continue;
+                    }
+
+                    Vector3 d = other.Position - hit.position;
+                    d.y = 0f;
+                    if (d.sqrMagnitude < minNeighborDistSqr)
+                    {
+                        minNeighborDistSqr = d.sqrMagnitude;
+                    }
+                }
+
+                // Prefer slots that are open (far from eating wolves) and close to requester
+                Vector3 toReq = hit.position - requester.Position;
+                toReq.y = 0f;
+                float score = Mathf.Sqrt(minNeighborDistSqr) * 2.4f - toReq.magnitude * 0.45f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestSlot = hit.position;
+                    found = true;
+                }
+            }
+
+            return found;
         }
 
         public void SpawnOrderMarker(Vector3 worldPosition)

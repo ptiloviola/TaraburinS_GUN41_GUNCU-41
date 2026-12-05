@@ -28,8 +28,8 @@ namespace WolfPack.Units.WorldTargets
             TargetPrewarmCount = 5,
             AttackTargetMaxHealth = 120f,
             AttackTargetInteractionRadius = 2.4f,
-            ResourcePointMaxHealth = 100f,
-            ResourcePointInteractionRadius = 2.35f
+            ResourcePointMaxHealth = 450f,
+            ResourcePointInteractionRadius = 2.55f
         };
 
         public string SettingsId => _settingsId;

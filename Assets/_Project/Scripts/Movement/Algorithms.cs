@@ -203,12 +203,24 @@ namespace WolfPack.Movement
             int unitCount,
             float baseRadius,
             float unitSpacing,
-            List<Vector3> results)
+            List<Vector3> results,
+            Vector3? approachFromPosition = null)
         {
             results.Clear();
             if (unitCount <= 0)
             {
                 return;
+            }
+
+            float frontAngle = 0f;
+            if (approachFromPosition.HasValue)
+            {
+                Vector3 toApproach = approachFromPosition.Value - targetCenter;
+                toApproach.y = 0f;
+                if (toApproach.sqrMagnitude > 0.01f)
+                {
+                    frontAngle = Mathf.Atan2(toApproach.z, toApproach.x);
+                }
             }
 
             int assigned = 0;
@@ -221,10 +233,15 @@ namespace WolfPack.Movement
                 int capacityOnRing = Mathf.Max(4, Mathf.FloorToInt(circumference / Mathf.Max(0.5f, unitSpacing)));
                 int countOnThisRing = Mathf.Min(capacityOnRing, unitCount - assigned);
 
-                float angleOffset = ringIndex * 0.45f;
+                float stepAngle = (Mathf.PI * 2f) / countOnThisRing;
+                float ringStagger = ringIndex * 0.35f;
+
+                // Alternate outward from front -> left/right flanks -> rear so closer wolves engage front
+                // while trailing wolves naturally sweep around both flanks to encircle the target
                 for (int i = 0; i < countOnThisRing; i++)
                 {
-                    float angle = angleOffset + (i / (float)countOnThisRing) * Mathf.PI * 2f;
+                    int signedStep = i == 0 ? 0 : ((i % 2 == 1) ? ((i + 1) / 2) : -(i / 2));
+                    float angle = frontAngle + ringStagger + signedStep * stepAngle;
                     Vector3 offset = new Vector3(Mathf.Cos(angle) * ringRadius, 0f, Mathf.Sin(angle) * ringRadius);
                     Vector3 desired = targetCenter + offset;
                     results.Add(SampleNavMeshOrFallback(desired, targetCenter));
@@ -233,6 +250,73 @@ namespace WolfPack.Movement
 
                 ringIndex++;
             }
+        }
+
+        public static bool TryCalculateFlankApproachWaypoint(
+            Vector3 selfPos,
+            Vector3 targetPos,
+            Vector3 assignedSlot,
+            float interactionRadius,
+            float flankArcOffset,
+            int centerCrowdCount,
+            int leftFlankCrowdCount,
+            int rightFlankCrowdCount,
+            out Vector3 flankWaypoint)
+        {
+            flankWaypoint = assignedSlot;
+            if (flankArcOffset < 0.25f)
+            {
+                return false;
+            }
+
+            Vector3 toTarget = targetPos - selfPos;
+            toTarget.y = 0f;
+            float distToTarget = toTarget.magnitude;
+            if (distToTarget < interactionRadius + 3.2f)
+            {
+                return false;
+            }
+
+            Vector3 forward = toTarget / distToTarget;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+
+            Vector3 slotFromTarget = assignedSlot - targetPos;
+            slotFromTarget.y = 0f;
+            bool slotIsOnSideOrRear = slotFromTarget.sqrMagnitude > 0.01f
+                                      && Vector3.Dot(forward, slotFromTarget.normalized) > -0.15f;
+
+            if (!slotIsOnSideOrRear && centerCrowdCount < 2)
+            {
+                return false;
+            }
+
+            // Pick side aligned with slot when flanking around the back, otherwise pick the less crowded flank
+            float slotSideProj = Vector3.Dot(slotFromTarget, right);
+            int chosenSign;
+            if (Mathf.Abs(slotSideProj) > 0.45f)
+            {
+                chosenSign = slotSideProj >= 0f ? 1 : -1;
+            }
+            else if (leftFlankCrowdCount != rightFlankCrowdCount)
+            {
+                chosenSign = leftFlankCrowdCount < rightFlankCrowdCount ? -1 : 1;
+            }
+            else
+            {
+                chosenSign = 1;
+            }
+
+            float lateralSpan = interactionRadius + flankArcOffset;
+            float forwardAnchorDist = slotIsOnSideOrRear ? 0.35f * interactionRadius : interactionRadius + 1.4f;
+            Vector3 anchor = targetPos - forward * forwardAnchorDist + right * (chosenSign * lateralSpan);
+
+            if (NavMesh.SamplePosition(anchor, out NavMeshHit hit, flankArcOffset + 1.5f, NavMesh.AllAreas))
+            {
+                flankWaypoint = hit.position;
+                return true;
+            }
+
+            return false;
         }
 
         public static bool PushPointOutOfOrientedBoxXZ(

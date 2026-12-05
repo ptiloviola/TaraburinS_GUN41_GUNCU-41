@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using WolfPack.Infrastructure.Balance;
 using WolfPack.Units;
 using Zenject;
 
@@ -9,18 +10,22 @@ namespace WolfPack.Movement
     public sealed class RotatingTurnstile : MonoBehaviour
     {
         private const float CorpseBodyRadius = 0.72f;
+        private const float LiveWolfBodyRadius = 0.62f;
+        private const float MaxBladeCullRadiusSqr = 64f;
         private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);
 
         [SerializeField] private Transform _rotorTransform;
         [SerializeField] private Transform[] _bladeTransforms;
-        [SerializeField] private float _rotationSpeedDegPerSec = 32f;
+        [SerializeField] private float _fallbackRotationSpeedDegPerSec = 20f;
 
         private WolfSpawnerService _spawnerService;
+        private RuntimeBalanceService _balanceService;
 
         [Inject]
-        public void Construct(WolfSpawnerService spawnerService)
+        public void Construct(WolfSpawnerService spawnerService, RuntimeBalanceService balanceService)
         {
             _spawnerService = spawnerService;
+            _balanceService = balanceService;
         }
 
         private void Awake()
@@ -33,13 +38,80 @@ namespace WolfPack.Movement
 
         private void Update()
         {
-            float deltaAngle = _rotationSpeedDegPerSec * Time.deltaTime;
-            _rotorTransform.Rotate(0f, deltaAngle, 0f, Space.Self);
+            float speedDegPerSec = _balanceService != null
+                ? _balanceService.Environment.TurnstileRotationSpeedDegPerSec
+                : _fallbackRotationSpeedDegPerSec;
 
-            PushOverlappingCorpses();
+            if (Mathf.Abs(speedDegPerSec) > 0.001f)
+            {
+                float deltaAngle = speedDegPerSec * Time.deltaTime;
+                _rotorTransform.Rotate(0f, deltaAngle, 0f, Space.Self);
+            }
+
+            float spinDir = Mathf.Abs(speedDegPerSec) > 0.001f ? Mathf.Sign(speedDegPerSec) : 1f;
+            SweepOverlappingLiveWolves(spinDir);
+            PushOverlappingCorpses(spinDir);
         }
 
-        private void PushOverlappingCorpses()
+        private void SweepOverlappingLiveWolves(float spinDir)
+        {
+            if (_spawnerService == null || _bladeTransforms == null || _bladeTransforms.Length == 0)
+            {
+                return;
+            }
+
+            IReadOnlyList<WolfUnitFacade> wolves = _spawnerService.ActiveWolves;
+            if (wolves == null || wolves.Count == 0)
+            {
+                return;
+            }
+
+            Vector3 hubPos = _rotorTransform.position;
+
+            for (int b = 0; b < _bladeTransforms.Length; b++)
+            {
+                Transform blade = _bladeTransforms[b];
+                if (blade == null)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < wolves.Count; i++)
+                {
+                    WolfUnitFacade wolf = wolves[i];
+                    if (wolf == null || wolf.IsDead || !wolf.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+
+                    Vector3 wolfPos = wolf.Position;
+                    Vector3 radiusVec = wolfPos - hubPos;
+                    radiusVec.y = 0f;
+                    if (radiusVec.sqrMagnitude > MaxBladeCullRadiusSqr)
+                    {
+                        continue;
+                    }
+
+                    Vector3 tangentHint = radiusVec.sqrMagnitude > 0.001f
+                        ? Vector3.Cross(Vector3.up * spinDir, radiusVec).normalized
+                        : Vector3.zero;
+
+                    if (Algorithms.PushPointOutOfOrientedBoxXZ(
+                            blade,
+                            UnitCubeHalfExtents,
+                            wolfPos,
+                            LiveWolfBodyRadius,
+                            tangentHint,
+                            out Vector3 push))
+                    {
+                        // Guide live wolves cleanly along the spinning blade's open pocket
+                        wolf.GroupAgent.MoveAgent.ApplySeparationOffset(push + tangentHint * (push.magnitude * 0.35f));
+                    }
+                }
+            }
+        }
+
+        private void PushOverlappingCorpses(float spinDir)
         {
             if (_spawnerService == null || _bladeTransforms == null || _bladeTransforms.Length == 0)
             {
@@ -53,7 +125,6 @@ namespace WolfPack.Movement
             }
 
             Vector3 hubPos = _rotorTransform.position;
-            float spinDir = Mathf.Sign(_rotationSpeedDegPerSec);
 
             for (int b = 0; b < _bladeTransforms.Length; b++)
             {

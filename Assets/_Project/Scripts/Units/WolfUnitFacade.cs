@@ -79,6 +79,9 @@ namespace WolfPack.Units
             }
         }
         public bool IsCurrentlyEating => _stateMachine != null && _stateMachine.CurrentState == _eatState && _eatState.IsEatingInPlace;
+        public bool CanClaimVacatedFoodSlot(InteractableTargetBase foodTarget) => _stateMachine != null
+                                                                                  && _stateMachine.CurrentState == _eatState
+                                                                                  && _eatState.CanClaimVacatedSlot(foodTarget);
         public bool IsActivelyAttacking => _stateMachine != null && _stateMachine.CurrentState == _attackState && !_attackState.IsWaitingForOpening;
         public bool IsDueling => _stateMachine != null && _stateMachine.CurrentState == _duelState;
         public bool CanParticipateInDuel => _isInitialized
@@ -108,7 +111,11 @@ namespace WolfPack.Units
                 IWolfState state = _stateMachine.CurrentState;
                 if (state == _deadState) return "Погиб";
                 if (state == _duelState) return "Стычка!";
-                if (state == _restState) return _restState.IsLyingDown ? "Сытый (лежит)" : "Отходит отдохнуть";
+                if (state == _restState)
+                {
+                    if (_restState.IsLyingDown) return "Сытый (лежит)";
+                    return _restState.IsRestingInPlace ? "Сытый (отдыхает)" : "Отходит от еды";
+                }
                 if (state == _attackState) return _attackState.IsWaitingForOpening ? "Пробивается к цели" : "Атака";
                 if (state == _eatState) return _eatState.IsWaitingForOpening ? "Пробивается к еде" : "Ест";
                 if (state is WolfMoveCommandState) return "Движение";
@@ -240,7 +247,7 @@ namespace WolfPack.Units
             if (_corpseObstacle != null) _corpseObstacle.enabled = false;
             _moveAgent.SetAgentEnabled(true);
             _orderQueue.Clear();
-            _duelCooldownTimer = 0f;
+            _duelCooldownTimer = _context.NextRandomRange(1.5f, 5.5f);
             _currentHealth = MaxHealth;
             _satiety = _context.NextRandomRange(20f, 55f);
             if (_bodyCollider != null) _bodyCollider.enabled = true;
@@ -315,8 +322,8 @@ namespace WolfPack.Units
                 return;
             }
 
-            // Higher dominance fills up slower -> stays motivated to fight & eat longer
-            float rankFillScale = Mathf.Lerp(1.35f, 0.55f, _context.Traits.NormalizedDominance);
+            // Slightly slower fill for higher ranks, while still letting all wolves fill up and yield their spot
+            float rankFillScale = Mathf.Lerp(1.15f, 0.80f, _context.Traits.NormalizedDominance);
             _satiety = Mathf.Clamp(_satiety + rawAmount * rankFillScale, 0f, 100f);
         }
 
@@ -333,7 +340,7 @@ namespace WolfPack.Units
                 return;
             }
 
-            _duelCooldownTimer = _balanceService.Wolf.DuelCooldown;
+            _duelCooldownTimer = _balanceService.Wolf.DuelCooldown * _context.NextRandomRange(0.75f, 1.35f);
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.DuelOpponent = opponent;
             _context.IsDuelWinner = isWinner;
@@ -344,7 +351,10 @@ namespace WolfPack.Units
         {
             WolfTraits traits = _context.Traits;
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-            float angularSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 195f;
+            float angularSpeed = balance.AngularTurnSpeed > 10f ? balance.AngularTurnSpeed : 125f;
+            float runTurnScale = balance.RunTurnRateMultiplier > 0.1f ? balance.RunTurnRateMultiplier : 0.62f;
+            float turnSlowdown = Mathf.Clamp(balance.TurnSlowdownMax, 0f, 0.75f);
+            float turnInertia = balance.TurnInertiaResponsiveness > 0.5f ? balance.TurnInertiaResponsiveness : 5.5f;
             float acceleration = balance.MoveAcceleration > 1f ? balance.MoveAcceleration : 10.5f;
 
             // High rank grants a strong, visible speed advantage over lower-rank wolves
@@ -359,6 +369,9 @@ namespace WolfPack.Units
                     traits.PerlinSeed,
                     effectiveSpeedMultiplier,
                     angularSpeed,
+                    runTurnScale,
+                    turnSlowdown,
+                    turnInertia,
                     acceleration);
             }
             else
@@ -367,12 +380,16 @@ namespace WolfPack.Units
                     traits.Dominance,
                     effectiveSpeedMultiplier,
                     angularSpeed,
+                    runTurnScale,
+                    turnSlowdown,
+                    turnInertia,
                     acceleration);
             }
 
+            float visualScale = traits.IsAlpha ? 1f + balance.AlphaVisualScaleBonus : 1f;
+            _moveAgent.VisualScale = visualScale;
             if (_animatorView != null)
             {
-                float visualScale = traits.IsAlpha ? 1f + balance.AlphaVisualScaleBonus : 1f;
                 _animatorView.transform.localScale = Vector3.one * visualScale;
             }
         }
@@ -510,10 +527,21 @@ namespace WolfPack.Units
 
             _stateMachine?.Tick(deltaTime);
 
+            if (_moveAgent != null && _balanceService != null && !IsDead)
+            {
+                _moveAgent.TickTurning(deltaTime, _balanceService.Wolf.SprintRunSpeed);
+            }
+
             if (_animatorView != null && _moveAgent != null && _balanceService != null)
             {
                 float visualSpeed = Mathf.Max(_moveAgent.CurrentSpeed, _moveAgent.RealWorldSpeed);
-                _animatorView.UpdateLocomotion(visualSpeed, _balanceService.Wolf.SprintRunSpeed, deltaTime);
+                _animatorView.UpdateLocomotion(
+                    visualSpeed,
+                    _balanceService.Wolf.SprintRunSpeed,
+                    deltaTime,
+                    _moveAgent.CurrentTurnNormalized,
+                    _moveAgent.CurrentTurnSharpness,
+                    _balanceService.Wolf.TurnCadenceBoostMax);
             }
         }
 
@@ -535,6 +563,14 @@ namespace WolfPack.Units
             if (!IsDead && IsCurrentlyEating)
             {
                 _eatState.TriggerSnarlReaction(aggressorPosition, roarBack);
+            }
+        }
+
+        public void ClaimVacatedFoodSlot(Vector3 slotPosition)
+        {
+            if (!IsDead && _stateMachine != null && _stateMachine.CurrentState == _eatState)
+            {
+                _eatState.ClaimVacatedSlot(slotPosition);
             }
         }
 
@@ -786,6 +822,21 @@ namespace WolfPack.Units
         public AttackTargetView FindNearestEnemy(Vector3 fromPosition, float maxRange)
         {
             return _targetsSpawnerService.FindNearestAttackTarget(fromPosition, maxRange);
+        }
+
+        public int CountNearbyActiveWolves(Vector3 worldPosition, float radius)
+        {
+            return _spawnerService.CountNearbyActiveWolves(worldPosition, radius, this);
+        }
+
+        public bool TryFindLeastCrowdedFoodSlot(InteractableTargetBase foodTarget, out Vector3 bestSlot)
+        {
+            return _spawnerService.TryFindLeastCrowdedFoodSlot(foodTarget, this, out bestSlot);
+        }
+
+        public void NotifyFeedingSlotVacated(InteractableTargetBase foodTarget, Vector3 vacatedSlotPosition)
+        {
+            _spawnerService.NotifyFeedingSlotVacated(foodTarget, vacatedSlotPosition, this);
         }
     }
 }

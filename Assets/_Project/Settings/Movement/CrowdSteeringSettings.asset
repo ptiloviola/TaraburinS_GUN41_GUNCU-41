@@ -14,12 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _settingsId: default_crowd_steering
   _balance:
-    SpatialCellSize: 3.2
-    BodyLengthFront: 1
-    BodyLengthBack: 0.85
-    BodyCapsuleRadius: 0.44
-    HardOverlapResolution: 0.72
-    MinSeparationDistance: 2.0792398
+    SpatialCellSize: 3.5
+    BodyLengthFront: 1.14
+    BodyLengthBack: 1.02
+    BodyCapsuleRadius: 0.48
+    HardOverlapResolution: 0.7
+    WallClearanceMargin: 0.24
+    MinSeparationDistance: 2.15
     SeparationWeight: 6.272704
     PredictiveLookaheadTime: 0.55
     AvoidanceRadius: 2.8
@@ -36,4 +37,10 @@ MonoBehaviour:
     SpeedPulseAmplitude: 0.14
     SpeedPulseFrequency: 0.45
     SteeringResponsiveness: 7.5
-    MaxSteeringSpeed: 2.6
+    MaxSteeringSpeed: 3.8
+    CrowdDensityRadius: 3.8
+    CrowdSlowdownMax: 0.38
+    OpenSpaceSpeedBoost: 0.15
+    OvertakeLookaheadDistance: 4.2
+    OvertakeLateralWeight: 3.8
+    FlankArcOffset: 3.2

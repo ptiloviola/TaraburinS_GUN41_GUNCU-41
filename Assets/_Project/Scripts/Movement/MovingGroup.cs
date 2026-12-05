@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine.AI;
 
 namespace WolfPack.Movement
 {
@@ -89,7 +90,8 @@ namespace WolfPack.Movement
                 if (Algorithms.IsWithinChainStopDistance(
                         activeAgent.MoveAgent,
                         completed.MoveAgent,
-                        _chainContactMultiplier))
+                        _chainContactMultiplier)
+                    && !NavMesh.Raycast(activeAgent.MoveAgent.Position, completed.MoveAgent.Position, out _, NavMesh.AllAreas))
                 {
                     return true;
                 }

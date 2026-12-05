@@ -42,8 +42,8 @@ namespace WolfPack.Units.States
             WolfBalanceData balance = Context.Balance;
             _phase = AttackPhase.Approaching;
             _phaseTimer = 0f;
-            _repathTimer = RepathInterval;
-            _useLongAttackNext = false;
+            _repathTimer = RepathInterval * Context.NextRandomRange(0.65f, 1.35f);
+            _useLongAttackNext = Context.Rng.Next(2) == 0;
 
             if (Context.InteractionTarget == null || Context.InteractionTarget.IsDepleted)
             {
@@ -55,8 +55,49 @@ namespace WolfPack.Units.States
 
             Context.MoveAgent.SetUpdateRotation(true);
             Context.MoveAgent.SetSpeed(speed);
-            Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
+            AssignApproachDestination();
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+        }
+
+        private void AssignApproachDestination()
+        {
+            Vector3 selfPos = Context.MoveAgent.Position;
+            Vector3 targetPos = Context.InteractionTarget.Position;
+            float flankArc = Context.SteeringBalance.FlankArcOffset;
+
+            Vector3 toTarget = targetPos - selfPos;
+            toTarget.y = 0f;
+            float dist = toTarget.magnitude;
+            if (dist > Context.InteractionTarget.InteractionRadius + 3.2f && flankArc > 0.25f)
+            {
+                Vector3 fwd = toTarget / dist;
+                Vector3 right = Vector3.Cross(Vector3.up, fwd);
+                Vector3 probeCenter = selfPos + fwd * Mathf.Min(dist * 0.55f, 5.5f);
+                int centerCrowd = Context.Actions.CountNearbyActiveWolves(probeCenter, 2.8f);
+                int leftCrowd = Context.Actions.CountNearbyActiveWolves(probeCenter - right * flankArc, 2.8f);
+                int rightCrowd = Context.Actions.CountNearbyActiveWolves(probeCenter + right * flankArc, 2.8f);
+
+                if (Algorithms.TryCalculateFlankApproachWaypoint(
+                        selfPos,
+                        targetPos,
+                        Context.AssignedSlotPosition,
+                        Context.InteractionTarget.InteractionRadius,
+                        flankArc * Context.NextRandomRange(0.8f, 1.25f),
+                        centerCrowd,
+                        leftCrowd,
+                        rightCrowd,
+                        out Vector3 flankWaypoint))
+                {
+                    Context.MoveAgent.SetDestinationWithCornerWaypoint(
+                        flankWaypoint,
+                        Context.AssignedSlotPosition,
+                        2.3f,
+                        0.2f);
+                    return;
+                }
+            }
+
+            Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
         }
 
         public override void Exit()
@@ -101,8 +142,11 @@ namespace WolfPack.Units.States
                 _repathTimer -= deltaTime;
                 if (_repathTimer <= 0f)
                 {
-                    _repathTimer = RepathInterval;
-                    Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
+                    _repathTimer = RepathInterval * Context.NextRandomRange(0.75f, 1.35f);
+                    if (!Context.MoveAgent.HasIntermediateWaypoint)
+                    {
+                        Context.MoveAgent.SetDestination(Context.AssignedSlotPosition, 0.2f);
+                    }
                 }
 
                 return;
@@ -120,7 +164,7 @@ namespace WolfPack.Units.States
                 _repathTimer -= deltaTime;
                 if (_repathTimer <= 0f)
                 {
-                    _repathTimer = OpeningProbeInterval;
+                    _repathTimer = OpeningProbeInterval * Context.NextRandomRange(0.70f, 1.45f);
                     // Actively jostle around the contact ring to claim an opening
                     float angleJitter = Context.NextRandomRange(-35f, 35f);
                     Vector3 dirToSelf = Quaternion.Euler(0f, angleJitter, 0f) * (-toTarget.normalized);
@@ -185,7 +229,7 @@ namespace WolfPack.Units.States
             Context.MoveAgent.SetUpdateRotation(false);
             Context.AnimatorView.SetClampHorizontalMotion(true, balance.MaxAttackLungeDistance);
             _phase = AttackPhase.WindUp;
-            _phaseTimer = balance.AttackStartDuration;
+            _phaseTimer = balance.AttackStartDuration * Context.NextRandomRange(0.75f, 1.30f);
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.AttackStart, balance.DefaultCrossFadeDuration, true);
         }
 
@@ -194,7 +238,7 @@ namespace WolfPack.Units.States
             Context.MoveAgent.Stop();
             Context.MoveAgent.SetUpdateRotation(false);
             _phase = AttackPhase.WaitingForOpening;
-            _repathTimer = OpeningProbeInterval;
+            _repathTimer = OpeningProbeInterval * Context.NextRandomRange(0.70f, 1.45f);
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Notice, balance.DefaultCrossFadeDuration);
         }
 
@@ -205,7 +249,7 @@ namespace WolfPack.Units.States
                 : GameConstants.AnimatorStates.AttackShort;
 
             _useLongAttackNext = !_useLongAttackNext;
-            _phaseTimer = balance.AttackCycleDuration;
+            _phaseTimer = balance.AttackCycleDuration * Context.NextRandomRange(0.82f, 1.22f);
             Context.AnimatorView.CrossFade(strikeHash, balance.DefaultCrossFadeDuration, true);
         }
 

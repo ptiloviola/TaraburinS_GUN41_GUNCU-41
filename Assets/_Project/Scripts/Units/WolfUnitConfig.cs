@@ -9,7 +9,16 @@ namespace WolfPack.Units
         [Header("Movement Speeds & Turning")]
         [Min(0.5f)] public float PatrolWalkSpeed;
         [Min(0.5f)] public float SprintRunSpeed;
-        [Min(60f)] public float AngularTurnSpeed;
+        [Tooltip("Базовая угловая скорость поворота на шаге (°/с)")]
+        [Min(40f)] public float AngularTurnSpeed;
+        [Tooltip("Множитель скорости поворота на полном бегу (0.62 = более широкая, плавная дуга разворота на галопе)")]
+        [Range(0.25f, 1f)] public float RunTurnRateMultiplier;
+        [Tooltip("Максимальное снижение скорости в крутом повороте — работает и на бегу, и на шаге")]
+        [Range(0f, 0.75f)] public float TurnSlowdownMax;
+        [Tooltip("Плавность набора угловой скорости (инерция корпуса при входе/выходе из поворота)")]
+        [Range(1.5f, 15f)] public float TurnInertiaResponsiveness;
+        [Tooltip("Ускорение перебора лап (Animator.speed) при крутых поворотах (0.55 = до +55% к частоте шагов)")]
+        [Range(0f, 1.0f)] public float TurnCadenceBoostMax;
         [Min(2f)] public float MoveAcceleration;
 
         [Header("Patrol & Idle")]
@@ -73,6 +82,8 @@ namespace WolfPack.Units
         [Min(1f)] public float HungerAggressionMultiplier;
         [Tooltip("Шанс того, что сытый волк в простое/патруле сам отойдёт полежать")]
         [Range(0f, 1f)] public float SatiatedIdleRestChance;
+        [Tooltip("Шанс того, что наевшийся волк после отхода в сторону именно приляжет (иначе просто спокойно стоит)")]
+        [Range(0f, 1f)] public float SatiatedRestLieDownChance;
 
         [Header("Satiety & Rest")]
         [Min(0.5f)] public float SatietyPerEatSecond;
@@ -85,6 +96,8 @@ namespace WolfPack.Units
         [Min(2f)] public float RestRetreatDistance;
         [Min(1f)] public float RivalryMaxRankDiff;
         [Min(0.8f)] public float DuelTriggerDistance;
+        [Tooltip("Дистанция между концами голов (мордами) дерущихся волков (м)")]
+        [Range(0f, 3f)] public float DuelSnoutDistance;
         [Range(0f, 1f)] public float DuelChancePerCheck;
         [Min(0.3f)] public float DuelCheckInterval;
         [Min(0.5f)] public float DuelDuration;
@@ -112,7 +125,11 @@ namespace WolfPack.Units
         {
             PatrolWalkSpeed = 2.4f,
             SprintRunSpeed = 7.2f,
-            AngularTurnSpeed = 195f,
+            AngularTurnSpeed = 110f,
+            RunTurnRateMultiplier = 0.65f,
+            TurnSlowdownMax = 0.44f,
+            TurnInertiaResponsiveness = 4.6f,
+            TurnCadenceBoostMax = 0.42f,
             MoveAcceleration = 10.5f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
@@ -125,7 +142,7 @@ namespace WolfPack.Units
             AttackCycleDuration = 1.1f,
             AttackDamagePerHit = 12f,
             EatStartDuration = 0.5f,
-            EatAmountPerSecond = 10f,
+            EatAmountPerSecond = 7.5f,
             RingSlotSpacing = 1.85f,
             AlphaChance = 0.16f,
             AlphaRankThreshold = 80f,
@@ -151,19 +168,21 @@ namespace WolfPack.Units
             DuelWinnerDamage = 10f,
             HealthRegenWhenSatiatedPerSec = 3.5f,
             DeathAnimationDuration = 2.0f,
-            KeepCorpsesAsObstaclesByDefault = false,
+            KeepCorpsesAsObstaclesByDefault = true,
             HungerAggressionMultiplier = 2.8f,
-            SatiatedIdleRestChance = 0.35f,
-            SatietyPerEatSecond = 11.5f,
-            SatietyPerAttackHit = 5.5f,
-            HungerDecayPerSecond = 1.2f,
-            SatietyFullThreshold = 95f,
+            SatiatedIdleRestChance = 0.45f,
+            SatiatedRestLieDownChance = 0.80f,
+            SatietyPerEatSecond = 22.0f,
+            SatietyPerAttackHit = 6.0f,
+            HungerDecayPerSecond = 1.35f,
+            SatietyFullThreshold = 92f,
             DesperateHungerThreshold = 20f,
-            RestDurationMin = 5.5f,
-            RestDurationMax = 9.0f,
-            RestRetreatDistance = 5.0f,
+            RestDurationMin = 6.0f,
+            RestDurationMax = 12.0f,
+            RestRetreatDistance = 7.5f,
             RivalryMaxRankDiff = 16f,
             DuelTriggerDistance = 1.9f,
+            DuelSnoutDistance = 0.75f,
             DuelChancePerCheck = 0.26f,
             DuelCheckInterval = 1.0f,
             DuelDuration = 1.35f,

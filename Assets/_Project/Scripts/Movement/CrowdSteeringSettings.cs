@@ -14,6 +14,8 @@ namespace WolfPack.Movement
         [Min(0.2f)] public float BodyLengthBack;
         [Min(0.2f)] public float BodyCapsuleRadius;
         [Range(0.1f, 1f)] public float HardOverlapResolution;
+        [Tooltip("Дополнительный зазор несоприкосновения морды/хвоста от стен и препятствий (м)")]
+        [Range(0f, 1.2f)] public float WallClearanceMargin;
 
         [Header("Separation (O(N))")]
         [Min(0.5f)] public float MinSeparationDistance;
@@ -42,6 +44,20 @@ namespace WolfPack.Movement
         [Header("Stability & Damping")]
         [Min(1f)] public float SteeringResponsiveness;
         [Min(0.5f)] public float MaxSteeringSpeed;
+
+        [Header("Density Speed & Active Overtaking")]
+        [Tooltip("Радиус конуса впереди для оценки плотности толпы")]
+        [Min(1.5f)] public float CrowdDensityRadius;
+        [Tooltip("Макс. замедление в плотной толпе впереди (0.38 = до 0.62x скорости)")]
+        [Range(0f, 0.6f)] public float CrowdSlowdownMax;
+        [Tooltip("Ускорение на свободном пространстве / открытом фланге")]
+        [Range(0f, 0.35f)] public float OpenSpaceSpeedBoost;
+        [Tooltip("Дистанция впереди для обнаружения более медленного волка для обгона")]
+        [Min(1.5f)] public float OvertakeLookaheadDistance;
+        [Tooltip("Сила бокового маневра при обгоне медленного волка с менее занятой стороны")]
+        [Min(0f)] public float OvertakeLateralWeight;
+        [Tooltip("Ширина фланговой дуги при обходе цели атаки/еды сбоку")]
+        [Range(0f, 6f)] public float FlankArcOffset;
     }
 
     [CreateAssetMenu(fileName = "CrowdSteeringSettings", menuName = "WolfPack/Settings/Crowd Steering Settings")]
@@ -50,12 +66,13 @@ namespace WolfPack.Movement
         [SerializeField] private string _settingsId = "default_crowd_steering";
         [SerializeField] private CrowdSteeringBalanceData _balance = new CrowdSteeringBalanceData
         {
-            SpatialCellSize = 3.2f,
-            BodyLengthFront = 1.0f,
-            BodyLengthBack = 0.85f,
-            BodyCapsuleRadius = 0.44f,
-            HardOverlapResolution = 0.72f,
-            MinSeparationDistance = 1.75f,
+            SpatialCellSize = 3.5f,
+            BodyLengthFront = 1.14f,
+            BodyLengthBack = 1.02f,
+            BodyCapsuleRadius = 0.48f,
+            HardOverlapResolution = 0.70f,
+            WallClearanceMargin = 0.24f,
+            MinSeparationDistance = 2.15f,
             SeparationWeight = 5.5f,
             PredictiveLookaheadTime = 0.55f,
             AvoidanceRadius = 2.8f,
@@ -72,7 +89,13 @@ namespace WolfPack.Movement
             SpeedPulseAmplitude = 0.14f,
             SpeedPulseFrequency = 0.45f,
             SteeringResponsiveness = 7.5f,
-            MaxSteeringSpeed = 4.2f
+            MaxSteeringSpeed = 4.2f,
+            CrowdDensityRadius = 3.8f,
+            CrowdSlowdownMax = 0.38f,
+            OpenSpaceSpeedBoost = 0.15f,
+            OvertakeLookaheadDistance = 4.2f,
+            OvertakeLateralWeight = 3.8f,
+            FlankArcOffset = 3.2f
         };
 
         public string SettingsId => _settingsId;

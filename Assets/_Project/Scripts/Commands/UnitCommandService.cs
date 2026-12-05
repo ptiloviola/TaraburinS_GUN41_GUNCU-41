@@ -539,15 +539,17 @@ namespace WolfPack.Commands
             bool isSprint,
             bool queueOrder)
         {
-            // Closest wolves seize the inner contact ring first regardless of rank
+            // Closest wolves seize the front contact arc while trailing wolves sweep around the flanks
             SortByDistanceToTarget(wolves, target.Position);
+            Vector3 packCentroid = ComputeWolvesCentroid(_sortedWolvesBuffer);
 
             Algorithms.CalculateRingSlotsAroundTarget(
                 target.Position,
                 _sortedWolvesBuffer.Count,
                 target.InteractionRadius,
                 _balanceService.Wolf.RingSlotSpacing,
-                _slotsBuffer);
+                _slotsBuffer,
+                packCentroid);
 
             for (int i = 0; i < _sortedWolvesBuffer.Count; i++)
             {
@@ -570,13 +572,15 @@ namespace WolfPack.Commands
             bool queueOrder)
         {
             SortByDistanceToTarget(wolves, resource.Position);
+            Vector3 packCentroid = ComputeWolvesCentroid(_sortedWolvesBuffer);
 
             Algorithms.CalculateRingSlotsAroundTarget(
                 resource.Position,
                 _sortedWolvesBuffer.Count,
                 resource.InteractionRadius,
                 _balanceService.Wolf.RingSlotSpacing,
-                _slotsBuffer);
+                _slotsBuffer,
+                packCentroid);
 
             for (int i = 0; i < _sortedWolvesBuffer.Count; i++)
             {
@@ -608,6 +612,22 @@ namespace WolfPack.Commands
                 db.y = 0f;
                 return da.sqrMagnitude.CompareTo(db.sqrMagnitude);
             });
+        }
+
+        private static Vector3 ComputeWolvesCentroid(List<WolfUnitFacade> wolves)
+        {
+            if (wolves.Count == 0)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < wolves.Count; i++)
+            {
+                sum += wolves[i].Position;
+            }
+
+            return sum / wolves.Count;
         }
     }
 }

@@ -30,8 +30,8 @@ namespace WolfPack.Units.States
         {
             WolfBalanceData balance = Context.Balance;
             _targetBaseSpeed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
-            _aggroScanTimer = 0f;
-            _reactionDelayTimer = Context.Traits.ReactionDelay;
+            _aggroScanTimer = Context.NextRandomRange(0f, AggroScanInterval);
+            _reactionDelayTimer = Context.Traits.ReactionDelay + Context.NextRandomRange(0f, 0.20f);
 
             if (_reactionDelayTimer > 0.01f)
             {

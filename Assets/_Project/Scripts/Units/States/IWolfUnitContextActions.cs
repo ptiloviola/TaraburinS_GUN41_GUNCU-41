@@ -11,6 +11,9 @@ namespace WolfPack.Units.States
 
         WolfUnitFacade FindNearbyEatingNeighbor(float maxDistance);
         AttackTargetView FindNearestEnemy(Vector3 fromPosition, float maxRange);
+        int CountNearbyActiveWolves(Vector3 worldPosition, float radius);
+        bool TryFindLeastCrowdedFoodSlot(InteractableTargetBase foodTarget, out Vector3 bestSlot);
+        void NotifyFeedingSlotVacated(InteractableTargetBase foodTarget, Vector3 vacatedSlotPosition);
         void AddDominance(float delta);
         void AddSatiety(float rawAmount);
         void ApplyDamage(float amount);

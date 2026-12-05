@@ -15,6 +15,9 @@ namespace WolfPack.Infrastructure
             public static readonly int WaitRandomB = Animator.StringToHash("Wait_Random_B");
             public static readonly int WaitRandomC = Animator.StringToHash("Wait_Random_C");
             public static readonly int WaitRandomD = Animator.StringToHash("Wait_Random_D");
+            public static readonly int WaitRandomEStart = Animator.StringToHash("Wait_Random_E_St");
+            public static readonly int WaitRandomELoop = Animator.StringToHash("Wait_Random_E_Loop");
+            public static readonly int WaitRandomEEnd = Animator.StringToHash("Wait_Random_E_Ed");
             public static readonly int Howling = Animator.StringToHash("Howling");
 
             public static readonly int MoveWalk = Animator.StringToHash("Move_Walk");
@@ -32,6 +35,8 @@ namespace WolfPack.Infrastructure
 
             public static readonly int ExRoar = Animator.StringToHash("Ex_Roar");
             public static readonly int Notice = Animator.StringToHash("Notice");
+            public static readonly int NoticeHearing = Animator.StringToHash("Notice_Hearing");
+            public static readonly int NoticeLook = Animator.StringToHash("Notice_Look");
             public static readonly int BackStep = Animator.StringToHash("BackStep");
             public static readonly int Dead = Animator.StringToHash("Dead");
             public static readonly int Appear = Animator.StringToHash("Appear");

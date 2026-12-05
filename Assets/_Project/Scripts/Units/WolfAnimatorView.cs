@@ -7,11 +7,12 @@ namespace WolfPack.Units
     public sealed class WolfAnimatorView : MonoBehaviour
     {
         private const float DefaultMaxLungeDistance = 0.45f;
-        private const float MinAnimatorSpeedMultiplier = 0.90f;
-        private const float MaxAnimatorSpeedMultiplier = 1.12f;
-        private const float MaxTurnRateDegPerSec = 115f;
-        private const float SpeedDampTime = 0.12f;
-        private const float TurnDampTime = 0.08f;
+        private const float MinAnimatorSpeedMultiplier = 0.86f;
+        private const float MaxAnimatorSpeedMultiplier = 1.16f;
+        private const float MaxTurnRateDegPerSec = 95f;
+        private const float SpeedDampTime = 0.20f;
+        private const float TurnDampTime = 0.22f;
+        private const float MaxTurnBankDegrees = 6.0f;
 
         [SerializeField] private Animator _animator;
 
@@ -23,6 +24,8 @@ namespace WolfPack.Units
         private int _currentStateHash;
         private bool _hasCurrentState;
         private float _maxHorizontalOffset = DefaultMaxLungeDistance;
+        private float _baseRandomSpeed = 1f;
+        private float _currentBankAngle;
         private System.Random _rng;
 
         private void Awake()
@@ -94,26 +97,72 @@ namespace WolfPack.Units
             ApplyRandomSpeed();
         }
 
-        public void UpdateLocomotion(float currentSpeed, float maxRunSpeed, float deltaTime)
+        public void UpdateLocomotion(
+            float currentSpeed,
+            float maxRunSpeed,
+            float deltaTime,
+            float? explicitTurnNormalized = null,
+            float turnSharpness = 0f,
+            float turnCadenceBoostMax = 0.58f)
         {
             if (_animator == null || deltaTime <= 0.0001f)
             {
                 return;
             }
 
-            float speedNorm = Mathf.Clamp01(currentSpeed / Mathf.Max(0.5f, maxRunSpeed));
+            float rawSpeedNorm = currentSpeed / Mathf.Max(0.5f, maxRunSpeed);
+            float speedNorm = Mathf.Clamp01(rawSpeedNorm);
 
             Vector3 currentForward = GetFlatForward();
             float signedAngle = Vector3.SignedAngle(_previousForward, currentForward, Vector3.up);
             _previousForward = currentForward;
 
-            float angularVelocity = signedAngle / deltaTime;
-            float turnNorm = speedNorm >= 0.08f
-                ? Mathf.Clamp(angularVelocity / MaxTurnRateDegPerSec, -1f, 1f)
-                : 0f;
+            float turnNorm;
+            if (explicitTurnNormalized.HasValue)
+            {
+                turnNorm = (speedNorm >= 0.05f || turnSharpness > 0.08f)
+                    ? Mathf.Clamp(explicitTurnNormalized.Value, -1f, 1f)
+                    : 0f;
+            }
+            else
+            {
+                float angularVelocity = signedAngle / deltaTime;
+                turnNorm = speedNorm >= 0.06f
+                    ? Mathf.Clamp(angularVelocity / MaxTurnRateDegPerSec, -1f, 1f)
+                    : 0f;
+            }
 
-            _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, speedNorm, SpeedDampTime, deltaTime);
+            // Smoothly keep a gentle walk-curve floor only during active turns so straight->turn has zero abrupt seam
+            float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
+            float minTurnBlendFloor = smoothSharpness * 0.30f;
+            float animSpeedNorm = Mathf.Max(speedNorm, minTurnBlendFloor);
+
+            _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, animSpeedNorm, SpeedDampTime, deltaTime);
             _animator.SetFloat(GameConstants.AnimatorStates.TurnParam, turnNorm, TurnDampTime, deltaTime);
+
+            bool isLocomotion = _hasCurrentState && _currentStateHash == GameConstants.AnimatorStates.Locomotion;
+            if (isLocomotion)
+            {
+                // Smoothly accelerate paw cadence proportionally to turn steepness + sprint overshoot
+                float turnCadence = 1f + smoothSharpness * Mathf.Clamp(turnCadenceBoostMax, 0f, 1.0f);
+                float sprintOvershoot = rawSpeedNorm > 1f ? Mathf.Clamp(rawSpeedNorm, 1f, 1.20f) : 1f;
+                float targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * turnCadence * sprintOvershoot, 0.80f, 1.65f);
+                _animator.speed = Mathf.Lerp(_animator.speed, targetAnimSpeed, Mathf.Clamp01(5.0f * deltaTime));
+            }
+            else
+            {
+                _animator.speed = Mathf.Lerp(_animator.speed, _baseRandomSpeed, Mathf.Clamp01(6.5f * deltaTime));
+            }
+
+            // Subtle inward body bank lean on curved movement (zeroed when idle or in other states)
+            if (_modelTransform != null)
+            {
+                float targetBank = isLocomotion
+                    ? -turnNorm * Mathf.Clamp01(speedNorm * 1.1f) * MaxTurnBankDegrees
+                    : 0f;
+                _currentBankAngle = Mathf.Lerp(_currentBankAngle, targetBank, Mathf.Clamp01(5.5f * deltaTime));
+                _modelTransform.localRotation = Quaternion.Euler(0f, 0f, _currentBankAngle);
+            }
         }
 
         public void CrossFade(int stateHash, float fadeDuration, bool forceRestart = false)
@@ -127,15 +176,20 @@ namespace WolfPack.Units
             _currentStateHash = stateHash;
             _hasCurrentState = true;
 
+            float effectiveFade = IsLyingOrLongIdle(_previousStateHash) ? 0.10f : fadeDuration;
             if (_rng != null && IsLoopingState(stateHash))
             {
-                float randomTimeOffsetSeconds = (float)_rng.NextDouble() * 0.85f;
-                float effectiveFade = IsLyingOrLongIdle(_previousStateHash) ? 0.10f : fadeDuration;
+                float randomTimeOffsetSeconds = (float)_rng.NextDouble() * 2.20f;
                 _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, randomTimeOffsetSeconds);
+            }
+            else if (_rng != null && stateHash != GameConstants.AnimatorStates.Dead)
+            {
+                float microOffset = (float)_rng.NextDouble() * 0.18f;
+                _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, microOffset);
             }
             else
             {
-                _animator.CrossFadeInFixedTime(stateHash, fadeDuration, 0);
+                _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0);
             }
         }
 
@@ -144,11 +198,13 @@ namespace WolfPack.Units
             _hasCurrentState = false;
             _currentStateHash = 0;
             _maxHorizontalOffset = DefaultMaxLungeDistance;
+            _currentBankAngle = 0f;
             _previousForward = GetFlatForward();
 
             if (_modelTransform != null)
             {
                 _modelTransform.localPosition = Vector3.zero;
+                _modelTransform.localRotation = Quaternion.identity;
             }
 
             if (_animator != null && _animator.isActiveAndEnabled)
@@ -176,9 +232,9 @@ namespace WolfPack.Units
                 return;
             }
 
-            float speed = MinAnimatorSpeedMultiplier
-                          + (float)_rng.NextDouble() * (MaxAnimatorSpeedMultiplier - MinAnimatorSpeedMultiplier);
-            _animator.speed = speed;
+            _baseRandomSpeed = MinAnimatorSpeedMultiplier
+                               + (float)_rng.NextDouble() * (MaxAnimatorSpeedMultiplier - MinAnimatorSpeedMultiplier);
+            _animator.speed = _baseRandomSpeed;
         }
 
         private static bool IsLoopingState(int stateHash)
@@ -188,6 +244,7 @@ namespace WolfPack.Units
                    || stateHash == GameConstants.AnimatorStates.MoveTrot
                    || stateHash == GameConstants.AnimatorStates.MoveRun
                    || stateHash == GameConstants.AnimatorStates.Wait
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomELoop
                    || stateHash == GameConstants.AnimatorStates.EatLoop;
         }
 
@@ -196,7 +253,10 @@ namespace WolfPack.Units
             return stateHash == GameConstants.AnimatorStates.WaitRandomA
                    || stateHash == GameConstants.AnimatorStates.WaitRandomB
                    || stateHash == GameConstants.AnimatorStates.WaitRandomC
-                   || stateHash == GameConstants.AnimatorStates.WaitRandomD;
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomD
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomEStart
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomELoop
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomEEnd;
         }
 
         private static Transform FindDescendantByName(Transform root, string targetName)

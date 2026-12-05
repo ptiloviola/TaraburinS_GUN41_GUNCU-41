@@ -11,6 +11,7 @@ namespace WolfPack.Units.States
         private readonly RuntimeBalanceService _balanceService;
 
         public ref readonly WolfBalanceData Balance => ref _balanceService.Wolf;
+        public ref readonly CrowdSteeringBalanceData SteeringBalance => ref _balanceService.Steering;
         public MoveAgent MoveAgent { get; }
         public MovingGroupAgent GroupAgent { get; }
         public WolfAnimatorView AnimatorView { get; }

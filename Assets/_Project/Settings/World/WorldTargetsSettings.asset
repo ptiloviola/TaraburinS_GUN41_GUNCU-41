@@ -20,5 +20,5 @@ MonoBehaviour:
     TargetPrewarmCount: 5
     AttackTargetMaxHealth: 120
     AttackTargetInteractionRadius: 2.4
-    ResourcePointMaxHealth: 100
-    ResourcePointInteractionRadius: 2.35
+    ResourcePointMaxHealth: 450
+    ResourcePointInteractionRadius: 2.55
