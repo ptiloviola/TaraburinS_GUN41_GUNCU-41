@@ -25,6 +25,12 @@ namespace WolfPack.Units.Vfx
         [Range(10f, 600f)] public float StainLifetimeSeconds;
         [Range(60, 600)] public int MaxActiveGroundDecals;
 
+        [Header("Moving Obstacle Blood Smearing")]
+        [Range(0f, 2.0f)] public float ObstacleSmearStrength;
+        [Range(1f, 18f)] public float ObstacleSmearDistanceMeters;
+        [Range(0.5f, 4.0f)] public float ObstacleSmearScale;
+        [Range(0.25f, 2.0f)] public float ObstacleSmearStepSpacing;
+
         public static PackVfxBalanceData CreateDefault()
         {
             return new PackVfxBalanceData
@@ -43,7 +49,11 @@ namespace WolfPack.Units.Vfx
                 BloodColorDepth = 0.88f,
                 StainOpacity = 0.94f,
                 StainLifetimeSeconds = 150f,
-                MaxActiveGroundDecals = 360
+                MaxActiveGroundDecals = 360,
+                ObstacleSmearStrength = 1.0f,
+                ObstacleSmearDistanceMeters = 7.5f,
+                ObstacleSmearScale = 1.85f,
+                ObstacleSmearStepSpacing = 0.62f
             };
         }
     }

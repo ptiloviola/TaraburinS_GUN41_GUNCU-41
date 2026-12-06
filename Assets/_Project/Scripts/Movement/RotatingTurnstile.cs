@@ -13,6 +13,7 @@ namespace WolfPack.Movement
         private const float LiveWolfBodyRadius = 0.62f;
         private const float HeadOnRecoilMinClosingSpeed = 2.8f;
         private const float MaxBladeCullRadiusSqr = 64f;
+        private const float CarvingActivationRadiusSqr = 196f; // 14m around turnstile hub
         private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);
 
         [SerializeField] private Transform _rotorTransform;
@@ -21,6 +22,8 @@ namespace WolfPack.Movement
 
         private WolfSpawnerService _spawnerService;
         private RuntimeBalanceService _balanceService;
+        private NavMeshObstacle[] _bladeObstacles;
+        private bool _bladesCarvingActive;
 
         [Inject]
         public void Construct(WolfSpawnerService spawnerService, RuntimeBalanceService balanceService)
@@ -35,6 +38,26 @@ namespace WolfPack.Movement
             {
                 _rotorTransform = transform;
             }
+
+            if (_bladeTransforms != null && _bladeTransforms.Length > 0)
+            {
+                _bladeObstacles = new NavMeshObstacle[_bladeTransforms.Length];
+                for (int i = 0; i < _bladeTransforms.Length; i++)
+                {
+                    Transform blade = _bladeTransforms[i];
+                    if (blade == null) continue;
+                    NavMeshObstacle obs = blade.GetComponent<NavMeshObstacle>();
+                    if (obs != null)
+                    {
+                        obs.carvingMoveThreshold = 0.50f;
+                        obs.carvingTimeToStationary = 0.15f;
+                        obs.carving = false;
+                        _bladeObstacles[i] = obs;
+                    }
+                }
+            }
+
+            _bladesCarvingActive = false;
         }
 
         private void Update()
@@ -49,9 +72,66 @@ namespace WolfPack.Movement
                 _rotorTransform.Rotate(0f, deltaAngle, 0f, Space.Self);
             }
 
+            UpdateProximityBladeCarving();
+
             float spinDir = Mathf.Abs(speedDegPerSec) > 0.001f ? Mathf.Sign(speedDegPerSec) : 1f;
             SweepOverlappingLiveWolves(speedDegPerSec, spinDir);
             PushOverlappingCorpses(spinDir);
+        }
+
+        private void UpdateProximityBladeCarving()
+        {
+            if (_bladeObstacles == null || _bladeObstacles.Length == 0 || _spawnerService == null)
+            {
+                return;
+            }
+
+            bool shouldCarve = false;
+            Vector3 hubPos = _rotorTransform.position;
+            IReadOnlyList<WolfUnitFacade> wolves = _spawnerService.ActiveWolves;
+            if (wolves != null)
+            {
+                for (int i = 0; i < wolves.Count; i++)
+                {
+                    WolfUnitFacade wolf = wolves[i];
+                    if (wolf == null || wolf.IsDead || !wolf.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+
+                    Vector3 toWolf = wolf.Position - hubPos;
+                    toWolf.y = 0f;
+                    if (toWolf.sqrMagnitude <= CarvingActivationRadiusSqr)
+                    {
+                        shouldCarve = true;
+                        break;
+                    }
+
+                    MoveAgent agent = wolf.GroupAgent != null ? wolf.GroupAgent.MoveAgent : null;
+                    if (agent != null && agent.HasActiveDestination)
+                    {
+                        Vector3 toGoal = agent.FinalDestination - hubPos;
+                        toGoal.y = 0f;
+                        if (toGoal.sqrMagnitude <= CarvingActivationRadiusSqr)
+                        {
+                            shouldCarve = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (shouldCarve != _bladesCarvingActive)
+            {
+                _bladesCarvingActive = shouldCarve;
+                for (int i = 0; i < _bladeObstacles.Length; i++)
+                {
+                    if (_bladeObstacles[i] != null)
+                    {
+                        _bladeObstacles[i].carving = shouldCarve;
+                    }
+                }
+            }
         }
 
         private void SweepOverlappingLiveWolves(float speedDegPerSec, float spinDir)

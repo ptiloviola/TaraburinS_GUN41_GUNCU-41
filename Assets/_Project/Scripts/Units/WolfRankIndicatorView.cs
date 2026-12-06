@@ -24,6 +24,12 @@ namespace WolfPack.Units
                 _cubeRenderer = GetComponent<Renderer>();
             }
 
+            if (_cubeRenderer != null)
+            {
+                _cubeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _cubeRenderer.receiveShadows = false;
+            }
+
             _mpb = new MaterialPropertyBlock();
             _baseLocalPosition = transform.localPosition;
         }

@@ -438,11 +438,13 @@ namespace WolfPack.Units
             _stateMachine?.Stop();
             _objectsMover?.CancelAgentMovement(_groupAgent);
             _moveAgent.SetAgentEnabled(false);
+            _animatorView?.FreezeCorpsePose();
 
             if (_corpseObstacle != null)
             {
                 _corpseObstacle.carving = true;
-                _corpseObstacle.carveOnlyStationary = false;
+                _corpseObstacle.carveOnlyStationary = true;
+                _corpseObstacle.carvingTimeToStationary = 0.25f;
                 _corpseObstacle.radius = 0.82f;
                 _corpseObstacle.enabled = true;
             }
@@ -591,22 +593,47 @@ namespace WolfPack.Units
             {
                 _moveAgent.TickTurning(deltaTime, _balanceService.Wolf.SprintRunSpeed);
             }
+        }
 
-            if (_animatorView != null && _moveAgent != null && _balanceService != null)
+        public void TickMoveAgentLate(float deltaTime)
+        {
+            if (!IsDead && _moveAgent != null)
             {
-                // Track true ground travel speed (RealWorldSpeed) closely to prevent leg gliding
-                float visualSpeed = _moveAgent.HasActiveDestination
-                    ? Mathf.Lerp(_moveAgent.RealWorldSpeed, _moveAgent.CurrentSpeed, 0.35f)
-                    : _moveAgent.RealWorldSpeed;
-                _animatorView.UpdateLocomotion(
-                    visualSpeed,
-                    in _balanceService.Wolf,
-                    deltaTime,
-                    _moveAgent.CurrentTurnNormalized,
-                    _moveAgent.CurrentTurnSharpness,
-                    _moveAgent.IsPivotingInPlace,
-                    _moveAgent.ReverseStepIntensity,
-                    _moveAgent.BackwardPushSpeed);
+                _moveAgent.TickLate(deltaTime);
+            }
+        }
+
+        public void TickAnimatorLate(float deltaTime)
+        {
+            if (_animatorView != null)
+            {
+                if (_moveAgent != null && _balanceService != null && !IsDead)
+                {
+                    // Drive paw cadence from forward-aligned ground speed so pure lateral crowd pushes never churn legs
+                    float forwardGroundSpeed = Mathf.Max(0f, _moveAgent.SignedForwardWorldSpeed);
+                    float visualSpeed = _moveAgent.HasActiveDestination
+                        ? Mathf.Lerp(forwardGroundSpeed, Mathf.Max(forwardGroundSpeed, _moveAgent.CurrentSpeed * 0.85f), 0.30f)
+                        : forwardGroundSpeed;
+                    _animatorView.UpdateLocomotion(
+                        visualSpeed,
+                        in _balanceService.Wolf,
+                        deltaTime,
+                        _moveAgent.CurrentTurnNormalized,
+                        _moveAgent.CurrentTurnSharpness,
+                        _moveAgent.IsPivotingInPlace,
+                        _moveAgent.ReverseStepIntensity,
+                        _moveAgent.BackwardPushSpeed);
+                }
+
+                _animatorView.ApplyPostAnimatorCorrections(deltaTime);
+            }
+        }
+
+        public void SyncHealthBarBillboard(Quaternion cameraRotation)
+        {
+            if (!IsDead && _healthBarView != null)
+            {
+                _healthBarView.SyncBillboard(cameraRotation);
             }
         }
 

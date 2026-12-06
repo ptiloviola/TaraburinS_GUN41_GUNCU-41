@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using WolfPack.Commands;
 using WolfPack.Infrastructure.Pooling;
+using WolfPack.Infrastructure.Telemetry;
 using WolfPack.Units;
 using WolfPack.Units.Vfx;
 using WolfPack.Units.WorldTargets;
@@ -94,6 +95,7 @@ namespace WolfPack.Installers
             Container.BindInterfacesAndSelfTo<SelectionService>().AsSingle();
             Container.BindInterfacesAndSelfTo<UnitCommandService>().AsSingle();
             Container.BindInterfacesTo<ControlGroupsService>().AsSingle();
+            Container.BindInterfacesAndSelfTo<WolfMotionDiagnosticsRecorder>().AsSingle();
         }
     }
 }

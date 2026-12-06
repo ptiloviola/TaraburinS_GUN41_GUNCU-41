@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using WolfPack.Infrastructure.Telemetry;
 using WolfPack.Input;
 using Zenject;
 
@@ -21,6 +22,7 @@ namespace WolfPack.Installers
             Container.Bind<RtsCameraSettings>().FromInstance(_cameraSettings).AsSingle();
             Container.Bind<InputSettings>().FromInstance(_inputSettings).AsSingle();
             Container.BindInterfacesTo<StandaloneInputService>().AsSingle();
+            Container.BindInterfacesAndSelfTo<PerformanceTelemetryService>().AsSingle();
         }
     }
 }

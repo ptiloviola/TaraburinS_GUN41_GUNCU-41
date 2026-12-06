@@ -64,18 +64,6 @@ namespace WolfPack.Movement
                         snappedTarget,
                         balance.CornerWaypointReachDistance);
                 }
-                else if (Algorithms.TryCalculateObstacleDetour(
-                             moveAgent.Position,
-                             snappedTarget,
-                             balance.ObstacleProbeDistance,
-                             balance.ObstacleDetourOffset,
-                             out Vector3 detourPoint))
-                {
-                    moveAgent.SetDestinationWithCornerWaypoint(
-                        detourPoint,
-                        snappedTarget,
-                        balance.CornerWaypointReachDistance);
-                }
                 else
                 {
                     moveAgent.SetDestination(snappedTarget);

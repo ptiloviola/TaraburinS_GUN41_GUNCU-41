@@ -21,6 +21,12 @@ namespace WolfPack.Units.Vfx
         private float _totalLifetime;
         private float _elapsed;
         private bool _isActive;
+        private bool _isSmearSource;
+
+        public bool IsActive => _isActive;
+        public bool IsSmearSource => _isSmearSource;
+        public Color BaseColor => _baseColor;
+        public float CurrentRadius => Mathf.Max(transform.localScale.x, transform.localScale.y) * 0.42f;
 
         private void Awake()
         {
@@ -40,14 +46,15 @@ namespace WolfPack.Units.Vfx
             float growDuration,
             float lifetimeSeconds,
             Action<GroundDecalView> onExpired,
-            float startDelay = 0f)
+            float startDelay = 0f,
+            bool isSmearSource = true)
         {
             if (_mpb == null)
             {
                 _mpb = new MaterialPropertyBlock();
             }
 
-            float aspect = Mathf.Clamp(aspectRatio, 0.65f, 1.55f);
+            float aspect = Mathf.Clamp(aspectRatio, 0.50f, 1.90f);
             float start = Mathf.Max(0.05f, startScale);
             float target = Mathf.Max(start, targetScale);
 
@@ -59,6 +66,7 @@ namespace WolfPack.Units.Vfx
             _totalLifetime = Mathf.Max(_startDelay + _growDuration + FadeOutDuration, lifetimeSeconds);
             _elapsed = 0f;
             _onExpired = onExpired;
+            _isSmearSource = isSmearSource;
             _isActive = true;
 
             if (_startDelay > 0.01f)
@@ -91,18 +99,19 @@ namespace WolfPack.Units.Vfx
             _onExpired = null;
         }
 
-        private void Update()
+        // Centralized tick invoked by PackVfxService.Tick() (zero per-decal Update overhead)
+        public bool TickDecal(float deltaTime)
         {
             if (!_isActive)
             {
-                return;
+                return false;
             }
 
-            _elapsed += Time.deltaTime;
+            _elapsed += deltaTime;
 
             if (_elapsed < _startDelay)
             {
-                return;
+                return true;
             }
 
             float activeTime = _elapsed - _startDelay;
@@ -142,7 +151,7 @@ namespace WolfPack.Units.Vfx
                 Action<GroundDecalView> cb = _onExpired;
                 _onExpired = null;
                 cb?.Invoke(this);
-                return;
+                return false;
             }
 
             if (remaining < FadeOutDuration)
@@ -152,6 +161,8 @@ namespace WolfPack.Units.Vfx
                 faded.a = _baseColor.a * alphaScale;
                 ApplyColor(faded);
             }
+
+            return true;
         }
 
         private void ApplyColor(Color color)

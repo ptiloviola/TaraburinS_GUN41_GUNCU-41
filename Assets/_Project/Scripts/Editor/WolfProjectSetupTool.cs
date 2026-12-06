@@ -60,6 +60,8 @@ namespace WolfPack.Editor
             "Move_Run",
             "Move_Run_Curve_L",
             "Move_Run_Curve_R",
+            "Attack_Walk_Curve_L",
+            "Attack_Walk_Curve_R",
             "Eat"
         };
 
@@ -80,7 +82,11 @@ namespace WolfPack.Editor
             "Attack_Attack_St",
             "Attack_Attack_Short",
             "Attack_Attack_Long",
+            "Attack_Attack_WolfLink",
             "Attack_Attack_Ed",
+            "Attack_Walk_Curve_L",
+            "Attack_Walk_Curve_R",
+            "Move_Attack_Gear_3",
             "Eat_St",
             "Eat",
             "Eat_Ed",
@@ -90,6 +96,8 @@ namespace WolfPack.Editor
             "Notice_Look",
             "BackStep",
             "Hit_BackStep",
+            "Damage",
+            "Standup",
             "Dead",
             "Appear"
         };
@@ -317,7 +325,8 @@ namespace WolfPack.Editor
                 corpseObstacle.radius = 0.82f;
                 corpseObstacle.height = 1.1f;
                 corpseObstacle.carving = true;
-                corpseObstacle.carveOnlyStationary = false;
+                corpseObstacle.carveOnlyStationary = true;
+                corpseObstacle.carvingTimeToStationary = 0.25f;
                 corpseObstacle.enabled = false;
 
                 MoveAgent moveAgent = root.AddComponent<MoveAgent>();
@@ -367,9 +376,12 @@ namespace WolfPack.Editor
                 rankCube.transform.localRotation = Quaternion.Euler(45f, 45f, 45f);
                 rankCube.transform.localScale = new Vector3(0.24f, 0.24f, 0.24f);
                 UnityEngine.Object.DestroyImmediate(rankCube.GetComponent<Collider>());
-                rankCube.GetComponent<Renderer>().sharedMaterial = rankMat;
+                Renderer rankRenderer = rankCube.GetComponent<Renderer>();
+                rankRenderer.sharedMaterial = rankMat;
+                rankRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rankRenderer.receiveShadows = false;
                 WolfRankIndicatorView rankIndicatorView = rankCube.AddComponent<WolfRankIndicatorView>();
-                SetSerializedReference(rankIndicatorView, "_cubeRenderer", rankCube.GetComponent<Renderer>());
+                SetSerializedReference(rankIndicatorView, "_cubeRenderer", rankRenderer);
 
                 Material barBgMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarBg.mat", new Color(0.12f, 0.12f, 0.14f, 1f));
                 Material wolfHpFillMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_WolfHealthGreen.mat", new Color(0.22f, 0.90f, 0.36f, 1f));
@@ -524,7 +536,10 @@ namespace WolfPack.Editor
             bg.transform.SetParent(barRoot.transform, false);
             bg.transform.localScale = new Vector3(1.7f, 0.22f, 0.06f);
             UnityEngine.Object.DestroyImmediate(bg.GetComponent<Collider>());
-            bg.GetComponent<Renderer>().sharedMaterial = bgMat;
+            Renderer bgRenderer = bg.GetComponent<Renderer>();
+            bgRenderer.sharedMaterial = bgMat;
+            bgRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            bgRenderer.receiveShadows = false;
 
             GameObject fill = GameObject.CreatePrimitive(PrimitiveType.Cube);
             fill.name = "Fill";
@@ -532,7 +547,10 @@ namespace WolfPack.Editor
             fill.transform.localPosition = new Vector3(0f, 0f, -0.02f);
             fill.transform.localScale = new Vector3(1.6f, 0.16f, 0.06f);
             UnityEngine.Object.DestroyImmediate(fill.GetComponent<Collider>());
-            fill.GetComponent<Renderer>().sharedMaterial = fillMat;
+            Renderer fillRenderer = fill.GetComponent<Renderer>();
+            fillRenderer.sharedMaterial = fillMat;
+            fillRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            fillRenderer.receiveShadows = false;
 
             WorldHealthBarView barView = barRoot.AddComponent<WorldHealthBarView>();
             SetSerializedReference(barView, "_fillBarTransform", fill.transform);
@@ -619,6 +637,9 @@ namespace WolfPack.Editor
 
             NavMeshSurface navSurface = envRoot.AddComponent<NavMeshSurface>();
             navSurface.collectObjects = CollectObjects.Children;
+            // Small ~7.5m tiles isolate local carving (corpses/turnstile) so it NEVER invalidates paths across the whole arena!
+            navSurface.overrideTileSize = true;
+            navSurface.tileSize = 32;
             navSurface.BuildNavMesh();
 
             // 2. Camera
@@ -668,7 +689,7 @@ namespace WolfPack.Editor
 
             // 5. Strict MVP HUD Canvas & Tactical Visuals
             TMP_FontAsset cyrillicFont = CreateOrLoadCyrillicFontAsset();
-            (ControlHudView hudView, SelectionBoxView selectionBoxView, ContextTooltipView tooltipView, RuntimeBalanceWindowView balanceWindowView) = CreateHudCanvas(cyrillicFont);
+            (ControlHudView hudView, SelectionBoxView selectionBoxView, ContextTooltipView tooltipView, RuntimeBalanceWindowView balanceWindowView, PerformanceOverlayView performanceOverlayView) = CreateHudCanvas(cyrillicFont);
 
             FormationPreviewView formationPreviewView = CreateFormationPreview(systemsRoot.transform, formationSlotPrefab);
             OrderQueueLineView orderQueueLineView = CreateOrderQueueLine(systemsRoot.transform);
@@ -712,6 +733,7 @@ namespace WolfPack.Editor
             SetSerializedReference(hudInstaller, "_formationPreviewView", formationPreviewView);
             SetSerializedReference(hudInstaller, "_orderQueueLineView", orderQueueLineView);
             SetSerializedReference(hudInstaller, "_runtimeBalanceWindowView", balanceWindowView);
+            SetSerializedReference(hudInstaller, "_performanceOverlayView", performanceOverlayView);
 
             sceneContext.Installers = new MonoInstaller[]
             {
@@ -767,7 +789,7 @@ namespace WolfPack.Editor
             return dynamicFont;
         }
 
-        private static (ControlHudView, SelectionBoxView, ContextTooltipView, RuntimeBalanceWindowView) CreateHudCanvas(TMP_FontAsset uiFont)
+        private static (ControlHudView, SelectionBoxView, ContextTooltipView, RuntimeBalanceWindowView, PerformanceOverlayView) CreateHudCanvas(TMP_FontAsset uiFont)
         {
             GameObject canvasGo = new GameObject("HUD_Canvas");
             Canvas canvas = canvasGo.AddComponent<Canvas>();
@@ -844,6 +866,7 @@ namespace WolfPack.Editor
 
             Button balanceWindowBtn = CreateButton(panelGo.transform, "Настройки баланса (F1)", new Color(0.16f, 0.48f, 0.62f, 1f), uiFont);
 
+            PerformanceOverlayView performanceOverlayView = CreatePerformanceOverlay(canvasGo, uiFont);
             RuntimeBalanceWindowView balanceWindowView = CreateRuntimeBalanceWindow(canvasGo, uiFont);
 
             ControlHudView hudView = canvasGo.AddComponent<ControlHudView>();
@@ -867,7 +890,54 @@ namespace WolfPack.Editor
             SetSerializedReference(hudView, "_stopButton", stopBtn);
             SetSerializedReference(hudView, "_balanceWindowButton", balanceWindowBtn);
 
-            return (hudView, selectionBoxView, tooltipView, balanceWindowView);
+            return (hudView, selectionBoxView, tooltipView, balanceWindowView, performanceOverlayView);
+        }
+
+        private static PerformanceOverlayView CreatePerformanceOverlay(GameObject canvasGo, TMP_FontAsset uiFont)
+        {
+            GameObject panelGo = new GameObject("PerformanceOverlay");
+            panelGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform rect = panelGo.AddComponent<RectTransform>();
+            rect.anchorMin = new Vector2(1f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(1f, 1f);
+            rect.anchoredPosition = new Vector2(-16f, -16f);
+            rect.sizeDelta = new Vector2(400f, 196f);
+
+            Image bg = panelGo.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.08f, 0.12f, 0.84f);
+
+            VerticalLayoutGroup layout = panelGo.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(12, 12, 10, 10);
+            layout.spacing = 4f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            ContentSizeFitter fitter = panelGo.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            TMP_Text headline = CreateLabel(panelGo.transform, "FPS: 0 | 0.0 мс", 15.5f, FontStyles.Bold, new Color(0.42f, 0.96f, 0.56f, 1f), uiFont);
+            TMP_Text timings = CreateLabel(panelGo.transform, "CPU слои: ...", 12.5f, FontStyles.Normal, new Color(0.86f, 0.92f, 0.98f, 1f), uiFont);
+            TMP_Text engineStats = CreateLabel(panelGo.transform, "GC/кадр: 0 KB | DC: 0", 12.5f, FontStyles.Normal, new Color(0.76f, 0.84f, 0.92f, 1f), uiFont);
+
+            Button benchmarkBtn = CreateButton(panelGo.transform, "Запустить 30с бенчмарк", new Color(0.18f, 0.44f, 0.62f, 1f), uiFont);
+            TMP_Text benchmarkBtnText = benchmarkBtn.GetComponentInChildren<TMP_Text>();
+            if (benchmarkBtnText != null) benchmarkBtnText.fontSize = 13f;
+
+            TMP_Text benchmarkStatus = CreateLabel(panelGo.transform, "Бенчмарк не запускался", 12f, FontStyles.Italic, new Color(0.95f, 0.86f, 0.55f, 1f), uiFont);
+
+            PerformanceOverlayView view = canvasGo.AddComponent<PerformanceOverlayView>();
+            SetSerializedReference(view, "_panelRoot", panelGo);
+            SetSerializedReference(view, "_headlineFpsText", headline);
+            SetSerializedReference(view, "_timingsText", timings);
+            SetSerializedReference(view, "_engineStatsText", engineStats);
+            SetSerializedReference(view, "_benchmarkButton", benchmarkBtn);
+            SetSerializedReference(view, "_benchmarkButtonText", benchmarkBtnText);
+            SetSerializedReference(view, "_benchmarkStatusText", benchmarkStatus);
+            return view;
         }
 
         private static SelectionBoxView CreateSelectionBox(GameObject canvasGo, Canvas canvas)
@@ -1069,8 +1139,9 @@ namespace WolfPack.Editor
             ignoreStaticBake.ignoreFromBuild = true;
 
             NavMeshObstacle navObs = obs.AddComponent<NavMeshObstacle>();
-            navObs.carving = true;
-            navObs.carveOnlyStationary = false;
+            // Continuously sliding blocks use non-carving RVO avoidance + MovingObstacle physical push
+            // so they never trigger global NavMesh tile rebuilds every frame!
+            navObs.carving = false;
 
             MovingObstacle mover = obs.AddComponent<MovingObstacle>();
             SerializedObject so = new SerializedObject(mover);
@@ -1551,10 +1622,10 @@ namespace WolfPack.Editor
             bladeIgnoreBake.ignoreFromBuild = true;
 
             NavMeshObstacle obs = blade.AddComponent<NavMeshObstacle>();
-            obs.carving = true;
+            obs.carving = false;
             obs.carveOnlyStationary = false;
-            obs.carvingMoveThreshold = 0.08f;
-            obs.carvingTimeToStationary = 0.05f;
+            obs.carvingMoveThreshold = 0.50f;
+            obs.carvingTimeToStationary = 0.15f;
             return blade.transform;
         }
 

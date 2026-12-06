@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.AI;
 
 namespace WolfPack.Movement
@@ -10,6 +11,7 @@ namespace WolfPack.Movement
         private readonly List<MovingGroupAgent> _completedAgents = new List<MovingGroupAgent>();
         private readonly float _arrivalThreshold;
         private readonly float _chainContactMultiplier;
+        private readonly float _maxChainStopGoalRadius;
         private readonly bool _useChainStopping;
 
         public MovingGroup(
@@ -38,6 +40,10 @@ namespace WolfPack.Movement
                 agent.BeginGroupMovement();
                 _activeAgents.Add(agent);
             }
+
+            // Cap chain-stopping to a bounded pack cluster radius around the goal so a single early arrival
+            // can never cascade-cancel orders of trailing wolves 10..25m away or outside a maze entrance.
+            _maxChainStopGoalRadius = Mathf.Clamp(2.6f + Mathf.Sqrt(_activeAgents.Count) * 1.15f, 3.8f, 8.8f);
         }
 
         public bool IsCompleted()
@@ -79,6 +85,14 @@ namespace WolfPack.Movement
 
         private bool IsTouchingCompletedAgent(MovingGroupAgent activeAgent)
         {
+            MoveAgent activeMove = activeAgent.MoveAgent;
+            if (activeMove.HasIntermediateWaypoint
+                || activeMove.DistanceToGoal > _maxChainStopGoalRadius
+                || activeMove.NavMeshRemainingDistance > _maxChainStopGoalRadius * 1.25f)
+            {
+                return false;
+            }
+
             for (int i = 0; i < _completedAgents.Count; i++)
             {
                 MovingGroupAgent completed = _completedAgents[i];
@@ -87,11 +101,17 @@ namespace WolfPack.Movement
                     continue;
                 }
 
+                MoveAgent completedMove = completed.MoveAgent;
+                if (completedMove.DistanceToGoal > _maxChainStopGoalRadius)
+                {
+                    continue;
+                }
+
                 if (Algorithms.IsWithinChainStopDistance(
-                        activeAgent.MoveAgent,
-                        completed.MoveAgent,
+                        activeMove,
+                        completedMove,
                         _chainContactMultiplier)
-                    && !NavMesh.Raycast(activeAgent.MoveAgent.Position, completed.MoveAgent.Position, out _, NavMesh.AllAreas))
+                    && !NavMesh.Raycast(activeMove.Position, completedMove.Position, out _, NavMesh.AllAreas))
                 {
                     return true;
                 }

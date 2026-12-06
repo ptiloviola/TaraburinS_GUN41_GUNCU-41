@@ -331,6 +331,14 @@ namespace WolfPack.UI.Presenters
                 b => b.StainLifetimeSeconds, (ref PackVfxBalanceData b, float v) => b.StainLifetimeSeconds = v);
             AddVfxSlider(5, "Лимит активных луж", 60f, 600f, "0", "",
                 b => b.MaxActiveGroundDecals, (ref PackVfxBalanceData b, float v) => b.MaxActiveGroundDecals = Mathf.RoundToInt(v));
+            AddVfxSlider(5, "Размазывание блоками (сила)", 0f, 2.0f, "0.00", "x",
+                b => b.ObstacleSmearStrength, (ref PackVfxBalanceData b, float v) => b.ObstacleSmearStrength = v);
+            AddVfxSlider(5, "Длина шлейфа размазывания", 1f, 18f, "0.0", " м",
+                b => b.ObstacleSmearDistanceMeters, (ref PackVfxBalanceData b, float v) => b.ObstacleSmearDistanceMeters = v);
+            AddVfxSlider(5, "Размер мазка размазывания", 0.5f, 4.0f, "0.00", " м",
+                b => b.ObstacleSmearScale, (ref PackVfxBalanceData b, float v) => b.ObstacleSmearScale = v);
+            AddVfxSlider(5, "Шаг штамповки шлейфа", 0.25f, 2.0f, "0.00", " м",
+                b => b.ObstacleSmearStepSpacing, (ref PackVfxBalanceData b, float v) => b.ObstacleSmearStepSpacing = v);
         }
 
         private delegate void WolfMutator(ref WolfBalanceData data, float value);

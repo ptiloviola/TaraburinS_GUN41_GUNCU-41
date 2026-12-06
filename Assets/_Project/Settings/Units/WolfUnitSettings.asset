@@ -63,15 +63,15 @@ MonoBehaviour:
     RankDamageBonusMax: 1.1
     SatietyDamageBonusMax: 0.29540676
     DuelPowerInfluence: 1
-    MaxHealth: 25
+    MaxHealth: 199.9412
     DuelLoserDamage: 73.832016
     DuelWinnerDamage: 10
     HealthRegenWhenSatiatedPerSec: 5.9479737
     DeathAnimationDuration: 2
     KeepCorpsesAsObstaclesByDefault: 1
     HungerAggressionMultiplier: 5.026758
-    SatiatedIdleRestChance: 0.45
-    SatiatedRestLieDownChance: 1
+    SatiatedIdleRestChance: 0.612879
+    SatiatedRestLieDownChance: 0.9907804
     SatietyPerEatSecond: 22
     SatietyPerAttackHit: 6
     HungerDecayPerSecond: 1.784038
@@ -79,11 +79,11 @@ MonoBehaviour:
     DesperateHungerThreshold: 20
     RestDurationMin: 6
     RestDurationMax: 12
-    RestRetreatDistance: 11.380325
+    RestRetreatDistance: 10.648907
     RivalryMaxRankDiff: 16
     DuelTriggerDistance: 1.9
     DuelSnoutDistance: 1.677105
-    DuelChancePerCheck: 0.26
+    DuelChancePerCheck: 0.1678044
     DuelCheckInterval: 1
     DuelDuration: 1.35
     DuelCooldown: 5.5

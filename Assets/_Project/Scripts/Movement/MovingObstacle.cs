@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 using Zenject;
 
 namespace WolfPack.Movement
@@ -21,21 +22,38 @@ namespace WolfPack.Movement
 
         private WolfSpawnerService _spawnerService;
         private RuntimeBalanceService _balanceService;
+        private PackVfxService _vfxService;
         private Vector3 _origin;
         private Vector3 _previousPosition;
         private float _phase;
+        private float _smearCharge;
+        private float _smearStepAccum;
+        private Color _smearColor;
 
         [Inject]
-        public void Construct(WolfSpawnerService spawnerService, RuntimeBalanceService balanceService)
+        public void Construct(
+            WolfSpawnerService spawnerService,
+            RuntimeBalanceService balanceService,
+            PackVfxService vfxService)
         {
             _spawnerService = spawnerService;
             _balanceService = balanceService;
+            _vfxService = vfxService;
         }
 
         private void Awake()
         {
             _origin = transform.position;
             _previousPosition = _origin;
+
+            // Continuously sliding obstacles MUST NOT carve the NavMesh every frame (carving invalidates
+            // the entire NavMesh tile and freezes all agents' paths!). Non-carving NavMeshObstacle provides
+            // smooth local RVO avoidance while HandleLiveWolfImpacts handles exact physical collision/recoil.
+            NavMeshObstacle navObstacle = GetComponent<NavMeshObstacle>();
+            if (navObstacle != null)
+            {
+                navObstacle.carving = false;
+            }
         }
 
         private void Update()
@@ -54,6 +72,63 @@ namespace WolfPack.Movement
             Vector3 obstacleVelocity = dt > 0.0001f ? moveDelta / dt : Vector3.zero;
             HandleLiveWolfImpacts(moveDelta, obstacleVelocity);
             PushOverlappingCorpses(moveDelta);
+            UpdateBloodSmearing(moveDelta);
+        }
+
+        private void UpdateBloodSmearing(Vector3 moveDelta)
+        {
+            if (_vfxService == null || _balanceService == null)
+            {
+                return;
+            }
+
+            ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
+            if (vfxCfg.ObstacleSmearStrength <= 0.01f)
+            {
+                _smearCharge = 0f;
+                return;
+            }
+
+            float stepDist = moveDelta.magnitude;
+            if (stepDist < 0.0005f)
+            {
+                return;
+            }
+
+            if (_vfxService.TryPickUpSmearPaint(transform, UnitCubeHalfExtents, out Color picked))
+            {
+                _smearColor = _smearCharge > 0.1f ? Color.Lerp(_smearColor, picked, 0.55f) : picked;
+                _smearCharge = 1.0f;
+            }
+
+            if (_smearCharge <= 0.04f)
+            {
+                return;
+            }
+
+            float smearDistance = Mathf.Max(1.0f, vfxCfg.ObstacleSmearDistanceMeters > 0.5f ? vfxCfg.ObstacleSmearDistanceMeters : 7.5f);
+            float stepSpacing = Mathf.Clamp(vfxCfg.ObstacleSmearStepSpacing > 0.1f ? vfxCfg.ObstacleSmearStepSpacing : 0.62f, 0.25f, 2.0f);
+
+            _smearStepAccum += stepDist;
+            if (_smearStepAccum >= stepSpacing)
+            {
+                _smearStepAccum -= stepSpacing;
+                Vector3 travelDir = moveDelta / stepDist;
+                travelDir.y = 0f;
+                if (travelDir.sqrMagnitude > 0.001f)
+                {
+                    travelDir.Normalize();
+                    // Stamp just behind the trailing edge of the sliding block so it never raycasts onto the block itself
+                    Vector3 localMove = transform.InverseTransformDirection(travelDir);
+                    float extentAlongMove = Mathf.Abs(localMove.x) * (transform.lossyScale.x * 0.5f)
+                                            + Mathf.Abs(localMove.z) * (transform.lossyScale.z * 0.5f);
+                    Vector3 trailPos = transform.position - travelDir * (extentAlongMove + 0.28f);
+                    trailPos.y = 0f;
+                    _vfxService.SpawnSmearTrailDecal(trailPos, travelDir, _smearColor, _smearCharge);
+                }
+            }
+
+            _smearCharge = Mathf.Max(0f, _smearCharge - stepDist / smearDistance);
         }
 
         private void HandleLiveWolfImpacts(Vector3 moveDelta, Vector3 obstacleVelocity)
@@ -150,6 +225,13 @@ namespace WolfPack.Movement
                     corpseTransform.position = pushedPos;
                     float spinSign = (i % 2 == 0) ? 1f : -1f;
                     corpseTransform.Rotate(0f, spinSign * push.magnitude * 28f, 0f, Space.World);
+
+                    // Dragging a corpse across snow automatically picks up fresh blood for smearing!
+                    if (_vfxService != null)
+                    {
+                        _smearColor = _vfxService.GetCurrentBloodColor();
+                        _smearCharge = 1.0f;
+                    }
                 }
             }
         }

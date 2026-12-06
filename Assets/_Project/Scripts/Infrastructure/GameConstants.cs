@@ -27,7 +27,11 @@ namespace WolfPack.Infrastructure
             public static readonly int AttackStart = Animator.StringToHash("Attack_Attack_St");
             public static readonly int AttackShort = Animator.StringToHash("Attack_Attack_Short");
             public static readonly int AttackLong = Animator.StringToHash("Attack_Attack_Long");
+            public static readonly int AttackWolfLink = Animator.StringToHash("Attack_Attack_WolfLink");
             public static readonly int AttackEnd = Animator.StringToHash("Attack_Attack_Ed");
+            public static readonly int AttackWalkCurveL = Animator.StringToHash("Attack_Walk_Curve_L");
+            public static readonly int AttackWalkCurveR = Animator.StringToHash("Attack_Walk_Curve_R");
+            public static readonly int MoveAttackGear3 = Animator.StringToHash("Move_Attack_Gear_3");
 
             public static readonly int EatStart = Animator.StringToHash("Eat_St");
             public static readonly int EatLoop = Animator.StringToHash("Eat");
@@ -39,6 +43,8 @@ namespace WolfPack.Infrastructure
             public static readonly int NoticeLook = Animator.StringToHash("Notice_Look");
             public static readonly int BackStep = Animator.StringToHash("BackStep");
             public static readonly int HitBackStep = Animator.StringToHash("Hit_BackStep");
+            public static readonly int Damage = Animator.StringToHash("Damage");
+            public static readonly int Standup = Animator.StringToHash("Standup");
             public static readonly int Dead = Animator.StringToHash("Dead");
             public static readonly int Appear = Animator.StringToHash("Appear");
         }

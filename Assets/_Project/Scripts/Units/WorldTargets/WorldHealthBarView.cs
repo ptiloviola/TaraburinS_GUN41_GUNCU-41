@@ -15,6 +15,14 @@ namespace WolfPack.Units.WorldTargets
             {
                 _initialFillScale = _fillBarTransform.localScale;
             }
+
+            // World-space UI bars must never cast or receive distracting shadows on snow
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderers[i].receiveShadows = false;
+            }
         }
 
         public void SetCamera(Camera camera)
@@ -36,11 +44,12 @@ namespace WolfPack.Units.WorldTargets
                 _initialFillScale.z);
         }
 
-        private void LateUpdate()
+        // Centralized billboard sync invoked by spawner services (zero per-bar LateUpdate overhead)
+        public void SyncBillboard(Quaternion cameraRotation)
         {
-            if (_camera != null)
+            if (gameObject.activeInHierarchy)
             {
-                transform.rotation = _camera.transform.rotation;
+                transform.rotation = cameraRotation;
             }
         }
     }

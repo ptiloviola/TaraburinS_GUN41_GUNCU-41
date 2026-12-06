@@ -51,7 +51,19 @@ namespace WolfPack.Units
             _previousForward = GetFlatForward();
         }
 
-        private void LateUpdate()
+        public void FreezeCorpsePose()
+        {
+            if (_animator != null && _animator.enabled)
+            {
+                _animator.Update(0f);
+                ApplyPostAnimatorCorrections(0f);
+                // Disable Animator on static corpses -> 0.00 ms CPU for all resting corpses
+                _animator.enabled = false;
+            }
+        }
+
+        // Centralized post-animator pass invoked by WolfSpawnerService.LateTick() (zero per-wolf LateUpdate overhead)
+        public void ApplyPostAnimatorCorrections(float deltaTime)
         {
             if (_modelTransform == null)
             {
@@ -113,14 +125,14 @@ namespace WolfPack.Units
                 return;
             }
 
-            // If a standing idle wolf is pushed backward continuously, temporarily enter Locomotion
-            // so its paws step backward in sync with the push, then return smoothly to Wait once settled
-            if (_hasCurrentState && _currentStateHash == GameConstants.AnimatorStates.Wait && reverseStepIntensity > 0.14f)
+            // If any standing idle wolf (Wait / Wait_Random_A..C / Notice_*) is pushed backward continuously,
+            // temporarily enter Locomotion so its paws step backward in sync with the push, then return to Wait
+            if (_hasCurrentState && IsStandingIdleState(_currentStateHash) && reverseStepIntensity > 0.08f)
             {
                 _isInTemporaryReverseStep = true;
-                CrossFade(GameConstants.AnimatorStates.Locomotion, 0.09f);
+                CrossFade(GameConstants.AnimatorStates.Locomotion, 0.08f);
             }
-            else if (_isInTemporaryReverseStep && reverseStepIntensity < 0.03f && currentSpeed < 0.12f)
+            else if (_isInTemporaryReverseStep && reverseStepIntensity < 0.025f && currentSpeed < 0.14f)
             {
                 _isInTemporaryReverseStep = false;
                 CrossFade(GameConstants.AnimatorStates.Wait, 0.14f);
@@ -169,9 +181,11 @@ namespace WolfPack.Units
             }
             else if (isReverseStepping)
             {
-                animSpeedNorm = -0.33f * Mathf.Clamp01(reverseStepIntensity);
-                effectiveSpeedDamp = 0.09f;
-                effectiveTurnDamp = 0.14f;
+                // Lift off 0.0 (Wait) clearly into reversed walk (-0.33) while still scaling smoothly with push force & decay
+                float revBlend = Mathf.Clamp01(0.24f + 0.76f * Mathf.Clamp01(reverseStepIntensity));
+                animSpeedNorm = -0.33f * revBlend;
+                effectiveSpeedDamp = 0.07f;
+                effectiveTurnDamp = 0.12f;
             }
             else
             {
@@ -244,8 +258,23 @@ namespace WolfPack.Units
             }
         }
 
+        public bool HasState(int stateHash)
+        {
+            return _animator != null && _animator.HasState(0, stateHash);
+        }
+
         public void CrossFade(int stateHash, float fadeDuration, bool forceRestart = false)
         {
+            if (_animator == null || !_animator.enabled)
+            {
+                return;
+            }
+
+            if (!_animator.HasState(0, stateHash))
+            {
+                return;
+            }
+
             if (!forceRestart && _hasCurrentState && _currentStateHash == stateHash)
             {
                 return;
@@ -256,13 +285,24 @@ namespace WolfPack.Units
             _hasCurrentState = true;
 
             float effectiveFade = fadeDuration;
-            if (IsLyingOrLongIdle(_previousStateHash))
+            if (_isInTemporaryReverseStep && stateHash == GameConstants.AnimatorStates.Locomotion)
             {
-                effectiveFade = 0.10f;
+                effectiveFade = 0.08f;
             }
-            else if (stateHash == GameConstants.AnimatorStates.Locomotion || _previousStateHash == GameConstants.AnimatorStates.Locomotion)
+            else if (IsLyingOrLongIdle(_previousStateHash))
             {
-                // Snappier transitions into/out of Locomotion prevent gliding on start and stop
+                effectiveFade = Mathf.Clamp(fadeDuration, 0.10f, 0.18f);
+            }
+            else if (stateHash == GameConstants.AnimatorStates.Locomotion)
+            {
+                // Fast crisp start from Wait/Idle to avoid launch sliding, gentler blend from Attack/Eat/Howl
+                effectiveFade = IsStandingIdleState(_previousStateHash)
+                    ? Mathf.Min(fadeDuration, 0.11f)
+                    : Mathf.Clamp(fadeDuration, 0.14f, 0.22f);
+            }
+            else if (_previousStateHash == GameConstants.AnimatorStates.Locomotion)
+            {
+                // Snappier transition out of Locomotion when braking to a stop
                 effectiveFade = Mathf.Min(fadeDuration, 0.11f);
             }
             if (_rng != null && IsLoopingState(stateHash))
@@ -296,14 +336,18 @@ namespace WolfPack.Units
                 _modelTransform.localRotation = Quaternion.identity;
             }
 
-            if (_animator != null && _animator.isActiveAndEnabled)
+            if (_animator != null)
             {
-                _animator.Rebind();
-                _animator.Update(0f);
-                _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, 0f);
-                _animator.SetFloat(GameConstants.AnimatorStates.TurnParam, 0f);
-                ApplyRandomSpeed();
-                CrossFade(GameConstants.AnimatorStates.Wait, 0.05f, true);
+                _animator.enabled = true;
+                if (_animator.isActiveAndEnabled)
+                {
+                    _animator.Rebind();
+                    _animator.Update(0f);
+                    _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, 0f);
+                    _animator.SetFloat(GameConstants.AnimatorStates.TurnParam, 0f);
+                    ApplyRandomSpeed();
+                    CrossFade(GameConstants.AnimatorStates.Wait, 0.05f, true);
+                }
             }
         }
 
@@ -332,9 +376,22 @@ namespace WolfPack.Units
                    || stateHash == GameConstants.AnimatorStates.MoveWalk
                    || stateHash == GameConstants.AnimatorStates.MoveTrot
                    || stateHash == GameConstants.AnimatorStates.MoveRun
+                   || stateHash == GameConstants.AnimatorStates.AttackWalkCurveL
+                   || stateHash == GameConstants.AnimatorStates.AttackWalkCurveR
                    || stateHash == GameConstants.AnimatorStates.Wait
                    || stateHash == GameConstants.AnimatorStates.WaitRandomELoop
                    || stateHash == GameConstants.AnimatorStates.EatLoop;
+        }
+
+        private static bool IsStandingIdleState(int stateHash)
+        {
+            return stateHash == GameConstants.AnimatorStates.Wait
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomA
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomB
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomC
+                   || stateHash == GameConstants.AnimatorStates.Notice
+                   || stateHash == GameConstants.AnimatorStates.NoticeHearing
+                   || stateHash == GameConstants.AnimatorStates.NoticeLook;
         }
 
         private static bool IsLyingOrLongIdle(int stateHash)

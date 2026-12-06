@@ -28,3 +28,7 @@ MonoBehaviour:
     StainOpacity: 0.94
     StainLifetimeSeconds: 150
     MaxActiveGroundDecals: 360
+    ObstacleSmearStrength: 1
+    ObstacleSmearDistanceMeters: 7.5
+    ObstacleSmearScale: 1.85
+    ObstacleSmearStepSpacing: 0.62

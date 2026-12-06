@@ -31,18 +31,30 @@ namespace WolfPack.Units.States
             WolfBalanceData balance = Context.Balance;
             _targetBaseSpeed = Context.ShouldSprint ? balance.SprintRunSpeed : balance.PatrolWalkSpeed * 1.25f;
             _aggroScanTimer = Context.NextRandomRange(0f, AggroScanInterval);
-            _reactionDelayTimer = Context.Traits.ReactionDelay + Context.NextRandomRange(0f, 0.20f);
 
             Context.MoveAgent.SetSpeed(_targetBaseSpeed);
-            if (_reactionDelayTimer > 0.01f)
+
+            bool alreadyMoving = Context.MoveAgent.RealWorldSpeed > 0.35f || Context.MoveAgent.CurrentSpeed > 0.35f;
+            if (alreadyMoving)
             {
-                // Stay genuinely stationary during reaction delay instead of sliding in Wait pose!
-                Context.MoveAgent.SetMovementPaused(true);
+                // Already in motion: NEVER freeze the pack on re-clicks or double-click sprint transitions!
+                _reactionDelayTimer = 0f;
+                Context.MoveAgent.SetMovementPaused(false);
+                Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, 0.14f);
             }
             else
             {
-                Context.MoveAgent.SetMovementPaused(false);
-                Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+                _reactionDelayTimer = Context.Traits.ReactionDelay + Context.NextRandomRange(0f, 0.18f);
+                if (_reactionDelayTimer > 0.01f)
+                {
+                    // Stay genuinely stationary during reaction delay instead of sliding in Wait pose!
+                    Context.MoveAgent.SetMovementPaused(true);
+                }
+                else
+                {
+                    Context.MoveAgent.SetMovementPaused(false);
+                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+                }
             }
 
             Context.GroupAgent.OnGroupMovementCompleted += HandleGroupMovementCompleted;

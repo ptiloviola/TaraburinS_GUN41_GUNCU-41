@@ -70,7 +70,8 @@ namespace WolfPack.Movement
             }
 
             Vector3[] corners = ReusablePath.corners;
-            if (corners == null || corners.Length < 3)
+            // Only round simple open-field single-corner paths; never push waypoints outside multi-turn maze corridors
+            if (corners == null || corners.Length != 3)
             {
                 return false;
             }
@@ -104,7 +105,10 @@ namespace WolfPack.Movement
             float spreadFactor = 1f + Mathf.Clamp(Vector3.Dot(lateralOffset, bisector), 0f, 3f);
 
             Vector3 candidate = corner + bisector * (cornerRoundingOffset * spreadFactor);
-            if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, cornerRoundingOffset * 2f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, cornerRoundingOffset * 2f, NavMesh.AllAreas)
+                && !NavMesh.Raycast(agentPosition, hit.position, out _, NavMesh.AllAreas)
+                && NavMesh.FindClosestEdge(hit.position, out NavMeshHit wpEdge, NavMesh.AllAreas)
+                && wpEdge.distance >= 0.85f)
             {
                 roundedWaypoint = hit.position;
                 return true;

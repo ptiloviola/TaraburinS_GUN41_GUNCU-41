@@ -7,7 +7,7 @@ using Zenject;
 
 namespace WolfPack.Units.WorldTargets
 {
-    public sealed class WorldTargetsSpawnerService : IInitializable
+    public sealed class WorldTargetsSpawnerService : IInitializable, ILateTickable
     {
         private readonly ComponentPool<AttackTargetView> _attackTargetPool;
         private readonly ComponentPool<ResourcePointView> _resourcePointPool;
@@ -49,6 +49,25 @@ namespace WolfPack.Units.WorldTargets
             for (int i = 0; i < balance.InitialResourcePoints; i++)
             {
                 SpawnRandomResourcePoint();
+            }
+        }
+
+        public void LateTick()
+        {
+            if (_sceneCamera == null)
+            {
+                return;
+            }
+
+            Quaternion camRot = _sceneCamera.transform.rotation;
+            for (int i = 0; i < _activeAttackTargets.Count; i++)
+            {
+                _activeAttackTargets[i]?.SyncHealthBarBillboard(camRot);
+            }
+
+            for (int i = 0; i < _activeResourcePoints.Count; i++)
+            {
+                _activeResourcePoints[i]?.SyncHealthBarBillboard(camRot);
             }
         }
 

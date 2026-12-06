@@ -113,10 +113,12 @@ namespace WolfPack.Movement
                 Vector3 hardOverlapCorrection = Vector3.zero;
                 Vector3 wallClearanceForce = Vector3.zero;
                 Vector3 highRankAvoidanceForce = Vector3.zero;
+                float wallEdgeDistance = 4.0f;
 
                 // 0) Oriented Snout & Tail Wall Clearance (prevents noses/tails clipping into static & dynamic obstacles)
                 if (NavMesh.FindClosestEdge(self.Position, out NavMeshHit edgeHit, NavMesh.AllAreas))
                 {
+                    wallEdgeDistance = edgeHit.distance;
                     Vector3 edgeNormal = edgeHit.normal;
                     edgeNormal.y = 0f;
                     if (edgeNormal.sqrMagnitude > 0.001f)
@@ -369,8 +371,9 @@ namespace WolfPack.Movement
                 if (self.IsMoving)
                 {
                     float goalFade = Mathf.Clamp01(self.DistanceToGoal / Mathf.Max(0.5f, balance.WanderGoalFadeDistance));
+                    float corridorWanderFade = Mathf.InverseLerp(0.85f, 2.0f, wallEdgeDistance);
                     float lateralNoise = Mathf.PerlinNoise(self.PerlinSeed, elapsedTime * balance.LateralWanderFrequency) * 2f - 1f;
-                    wanderForce = selfRightDir * (lateralNoise * balance.LateralWanderAmplitude * goalFade);
+                    wanderForce = selfRightDir * (lateralNoise * balance.LateralWanderAmplitude * goalFade * corridorWanderFade);
 
                     float pulseNoise = Mathf.PerlinNoise(self.PerlinSeed + 37.3f, elapsedTime * balance.SpeedPulseFrequency) * 2f - 1f;
                     float speedPulse = 1f + pulseNoise * balance.SpeedPulseAmplitude * goalFade;
@@ -396,18 +399,22 @@ namespace WolfPack.Movement
                                          + wanderForce;
                 targetSteering.y = 0f;
 
-                // Allow stronger lateral steering while moving/overtaking; keep idle/lying wolves anchored to prevent sliding
+                // Keep lateral steering bounded relative to forward speed to prevent sideways skating;
+                // keep idle/lying wolves anchored
                 float dynamicCap = self.IsMoving
-                    ? Mathf.Min(balance.MaxSteeringSpeed + (strongestOvertakeUrgency > 0.05f ? 1.2f : 0f), Mathf.Max(1.4f, self.Velocity.magnitude * 0.58f))
-                    : Mathf.Min(balance.MaxSteeringSpeed, 0.32f);
+                    ? Mathf.Min(balance.MaxSteeringSpeed + (strongestOvertakeUrgency > 0.05f ? 0.6f : 0f), Mathf.Max(0.95f, self.Velocity.magnitude * 0.36f))
+                    : Mathf.Min(balance.MaxSteeringSpeed, 0.30f);
 
                 if (targetSteering.sqrMagnitude > dynamicCap * dynamicCap)
                 {
                     targetSteering = targetSteering.normalized * dynamicCap;
                 }
 
-                // Frame-rate independent, bounded depenetration (never catapults wolves out of dense packs!)
-                float maxHardStep = Mathf.Min(0.075f, 2.6f * deltaTime);
+                // Frame-rate independent, bounded depenetration (never catapults wolves out of dense packs,
+                // and keeps pivoting/stationary wolves from being surfed sideways at 2.6 m/s)
+                float maxHardStep = self.IsMoving
+                    ? Mathf.Min(0.075f, 2.4f * deltaTime)
+                    : Mathf.Min(0.04f, 1.15f * deltaTime);
                 if (hardOverlapCorrection.sqrMagnitude > maxHardStep * maxHardStep)
                 {
                     hardOverlapCorrection = hardOverlapCorrection.normalized * maxHardStep;

@@ -21,6 +21,8 @@ namespace WolfPack.Input
         private InputAction _selectAllHotkeyAction;
         private InputAction _attackMoveHotkeyAction;
         private InputAction _balanceWindowHotkeyAction;
+        private InputAction _telemetryOverlayHotkeyAction;
+        private InputAction _motionDiagnosticsHotkeyAction;
         private InputAction _group1Action;
         private InputAction _group2Action;
         private InputAction _group3Action;
@@ -33,6 +35,8 @@ namespace WolfPack.Input
         public event Action OnSelectAllHotkeyPressed;
         public event Action OnAttackMoveHotkeyPressed;
         public event Action OnBalanceWindowHotkeyPressed;
+        public event Action OnTelemetryOverlayHotkeyPressed;
+        public event Action OnMotionDiagnosticsHotkeyPressed;
         public event Action<int> OnControlGroupHotkeyPressed;
 
         public Vector2 PointerScreenPosition => _pointerPositionAction.ReadValue<Vector2>();
@@ -96,6 +100,12 @@ namespace WolfPack.Input
             _balanceWindowHotkeyAction = new InputAction("BalanceWindowHotkey", InputActionType.Button, "<Keyboard>/f1");
             _balanceWindowHotkeyAction.performed += HandleBalanceWindowHotkey;
 
+            _telemetryOverlayHotkeyAction = new InputAction("TelemetryOverlayHotkey", InputActionType.Button, "<Keyboard>/f2");
+            _telemetryOverlayHotkeyAction.performed += HandleTelemetryOverlayHotkey;
+
+            _motionDiagnosticsHotkeyAction = new InputAction("MotionDiagnosticsHotkey", InputActionType.Button, "<Keyboard>/f3");
+            _motionDiagnosticsHotkeyAction.performed += HandleMotionDiagnosticsHotkey;
+
             _group1Action = new InputAction("ControlGroup1", InputActionType.Button, "<Keyboard>/1");
             _group1Action.performed += HandleGroup1;
             _group2Action = new InputAction("ControlGroup2", InputActionType.Button, "<Keyboard>/2");
@@ -123,6 +133,8 @@ namespace WolfPack.Input
             if (_selectAllHotkeyAction != null) _selectAllHotkeyAction.performed -= HandleSelectAllHotkey;
             if (_attackMoveHotkeyAction != null) _attackMoveHotkeyAction.performed -= HandleAttackMoveHotkey;
             if (_balanceWindowHotkeyAction != null) _balanceWindowHotkeyAction.performed -= HandleBalanceWindowHotkey;
+            if (_telemetryOverlayHotkeyAction != null) _telemetryOverlayHotkeyAction.performed -= HandleTelemetryOverlayHotkey;
+            if (_motionDiagnosticsHotkeyAction != null) _motionDiagnosticsHotkeyAction.performed -= HandleMotionDiagnosticsHotkey;
             if (_group1Action != null) _group1Action.performed -= HandleGroup1;
             if (_group2Action != null) _group2Action.performed -= HandleGroup2;
             if (_group3Action != null) _group3Action.performed -= HandleGroup3;
@@ -140,6 +152,8 @@ namespace WolfPack.Input
             DisposeAction(ref _selectAllHotkeyAction);
             DisposeAction(ref _attackMoveHotkeyAction);
             DisposeAction(ref _balanceWindowHotkeyAction);
+            DisposeAction(ref _telemetryOverlayHotkeyAction);
+            DisposeAction(ref _motionDiagnosticsHotkeyAction);
             DisposeAction(ref _group1Action);
             DisposeAction(ref _group2Action);
             DisposeAction(ref _group3Action);
@@ -171,6 +185,8 @@ namespace WolfPack.Input
         private void HandleSelectAllHotkey(InputAction.CallbackContext _) => OnSelectAllHotkeyPressed?.Invoke();
         private void HandleAttackMoveHotkey(InputAction.CallbackContext _) => OnAttackMoveHotkeyPressed?.Invoke();
         private void HandleBalanceWindowHotkey(InputAction.CallbackContext _) => OnBalanceWindowHotkeyPressed?.Invoke();
+        private void HandleTelemetryOverlayHotkey(InputAction.CallbackContext _) => OnTelemetryOverlayHotkeyPressed?.Invoke();
+        private void HandleMotionDiagnosticsHotkey(InputAction.CallbackContext _) => OnMotionDiagnosticsHotkeyPressed?.Invoke();
         private void HandleGroup1(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(1);
         private void HandleGroup2(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(2);
         private void HandleGroup3(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(3);
@@ -195,6 +211,8 @@ namespace WolfPack.Input
             _selectAllHotkeyAction.Enable();
             _attackMoveHotkeyAction.Enable();
             _balanceWindowHotkeyAction.Enable();
+            _telemetryOverlayHotkeyAction.Enable();
+            _motionDiagnosticsHotkeyAction.Enable();
             _group1Action.Enable();
             _group2Action.Enable();
             _group3Action.Enable();

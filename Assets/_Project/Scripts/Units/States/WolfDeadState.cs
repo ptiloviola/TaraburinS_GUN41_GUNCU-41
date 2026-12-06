@@ -20,14 +20,17 @@ namespace WolfPack.Units.States
 
             Context.MoveAgent.Stop();
             Context.MoveAgent.SetUpdateRotation(false);
-            Context.AnimatorView.SetClampHorizontalMotion(true, 0.1f);
+            // Lock horizontal offset tightly to root during death so the body never snaps/jerks
+            // when ConvertToCorpseObstacle stops the state machine
+            Context.AnimatorView.SetClampHorizontalMotion(true, 0.0f);
             Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.Dead, 0.12f, true);
         }
 
         public override void Exit()
         {
+            // Do NOT release horizontal clamp on death exit (prevents the corpse from snapping sideways);
+            // WolfAnimatorView.ResetAnimator() restores defaults cleanly when the wolf is pooled & respawned.
             Context.MoveAgent.SetUpdateRotation(true);
-            Context.AnimatorView.SetClampHorizontalMotion(false);
         }
 
         public override void Tick(float deltaTime)

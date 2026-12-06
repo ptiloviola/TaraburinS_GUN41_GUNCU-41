@@ -110,21 +110,25 @@ namespace WolfPack.Units.Vfx
             if (_dropletsSystem != null) _dropletsSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
 
-        private void Update()
+        // Centralized tick invoked by PackVfxService.Tick() (zero per-burst Update overhead)
+        public bool TickBurst(float deltaTime)
         {
             if (!_isPlaying)
             {
-                return;
+                return false;
             }
 
-            _remainingLifetime -= Time.deltaTime;
+            _remainingLifetime -= deltaTime;
             if (_remainingLifetime <= 0f)
             {
                 _isPlaying = false;
                 Action<ChunkBurstVfxView> callback = _onCompleted;
                 _onCompleted = null;
                 callback?.Invoke(this);
+                return false;
             }
+
+            return true;
         }
 
         private void CacheBaseCurves()

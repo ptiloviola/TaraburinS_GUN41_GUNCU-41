@@ -5,13 +5,14 @@ using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
+using WolfPack.Infrastructure.Telemetry;
 using WolfPack.Movement;
 using WolfPack.Units.WorldTargets;
 using Zenject;
 
 namespace WolfPack.Units.Vfx
 {
-    public sealed class PackVfxService : IInitializable
+    public sealed class PackVfxService : IInitializable, ITickable
     {
         private const int PrewarmBurstCount = 48;
         private const int PrewarmDecalCount = 96;
@@ -24,12 +25,15 @@ namespace WolfPack.Units.Vfx
         private readonly ComponentPool<ChunkBurstVfxView> _burstPool;
         private readonly ComponentPool<GroundDecalView> _decalPool;
         private readonly RuntimeBalanceService _balanceService;
+        private readonly PerformanceTelemetryService _telemetryService;
         private readonly Action<ChunkBurstVfxView> _returnBurstHandler;
         private readonly Action<GroundDecalView> _returnDecalHandler;
         private readonly Queue<GroundDecalView> _activeDecals = new Queue<GroundDecalView>(360);
         private readonly HashSet<GroundDecalView> _activeDecalSet = new HashSet<GroundDecalView>();
         private readonly Queue<GroundDecalView> _activeDeathPoolDecals = new Queue<GroundDecalView>(MaxActiveDeathPoolDecals);
         private readonly HashSet<GroundDecalView> _activeDeathPoolSet = new HashSet<GroundDecalView>();
+        private readonly List<GroundDecalView> _tickingDecals = new List<GroundDecalView>(512);
+        private readonly List<ChunkBurstVfxView> _tickingBursts = new List<ChunkBurstVfxView>(64);
         private readonly RaycastHit[] _groundRayBuffer = new RaycastHit[16];
         private readonly System.Random _rng = new System.Random(1337);
 
@@ -38,11 +42,13 @@ namespace WolfPack.Units.Vfx
         public PackVfxService(
             ComponentPool<ChunkBurstVfxView> burstPool,
             ComponentPool<GroundDecalView> decalPool,
-            RuntimeBalanceService balanceService)
+            RuntimeBalanceService balanceService,
+            PerformanceTelemetryService telemetryService)
         {
             _burstPool = burstPool ?? throw new ArgumentNullException(nameof(burstPool));
             _decalPool = decalPool ?? throw new ArgumentNullException(nameof(decalPool));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _telemetryService = telemetryService ?? throw new ArgumentNullException(nameof(telemetryService));
             _returnBurstHandler = ReturnBurstToPool;
             _returnDecalHandler = ReturnDecalToPool;
         }
@@ -51,6 +57,37 @@ namespace WolfPack.Units.Vfx
         {
             _burstPool.Prewarm(PrewarmBurstCount);
             _decalPool.Prewarm(PrewarmDecalCount);
+        }
+
+        public void Tick()
+        {
+            float dt = Time.deltaTime;
+            long tVfx = PerformanceTelemetryService.BeginSample();
+
+            for (int i = _tickingDecals.Count - 1; i >= 0; i--)
+            {
+                GroundDecalView d = _tickingDecals[i];
+                if (d == null || !d.TickDecal(dt))
+                {
+                    int last = _tickingDecals.Count - 1;
+                    _tickingDecals[i] = _tickingDecals[last];
+                    _tickingDecals.RemoveAt(last);
+                }
+            }
+
+            for (int i = _tickingBursts.Count - 1; i >= 0; i--)
+            {
+                ChunkBurstVfxView b = _tickingBursts[i];
+                if (b == null || !b.TickBurst(dt))
+                {
+                    int last = _tickingBursts.Count - 1;
+                    _tickingBursts[i] = _tickingBursts[last];
+                    _tickingBursts.RemoveAt(last);
+                }
+            }
+
+            _telemetryService.RecordVfxDecalsMs(PerformanceTelemetryService.EndSampleMs(tVfx));
+            _telemetryService.RecordDecalCount(_activeDecalSet.Count + _activeDeathPoolSet.Count);
         }
 
         public void SpawnBloodFleshBurst(Vector3 worldPosition, Vector3 sprayDirection, float intensity = 1f)
@@ -72,6 +109,7 @@ namespace WolfPack.Units.Vfx
             darkFlesh.a = 1f;
 
             ChunkBurstVfxView vfx = _burstPool.Spawn(worldPosition, Quaternion.identity);
+            _tickingBursts.Add(vfx);
             vfx.Play(
                 primaryBlood,
                 darkFlesh,
@@ -179,6 +217,7 @@ namespace WolfPack.Units.Vfx
             darkShade.a = 1f;
 
             ChunkBurstVfxView vfx = _burstPool.Spawn(worldPosition, Quaternion.identity);
+            _tickingBursts.Add(vfx);
             vfx.Play(
                 lightShade,
                 darkShade,
@@ -217,6 +256,97 @@ namespace WolfPack.Units.Vfx
             }
         }
 
+        public bool TryPickUpSmearPaint(
+            Transform boxTransform,
+            Vector3 boxHalfExtents,
+            out Color pickedColor)
+        {
+            pickedColor = default;
+            if (boxTransform == null || _tickingDecals.Count == 0)
+            {
+                return false;
+            }
+
+            Vector3 lossy = boxTransform.lossyScale;
+            float scaleX = Mathf.Max(0.05f, Mathf.Abs(lossy.x));
+            float scaleZ = Mathf.Max(0.05f, Mathf.Abs(lossy.z));
+            float invScaleX = 1f / scaleX;
+            float invScaleZ = 1f / scaleZ;
+
+            for (int i = _tickingDecals.Count - 1; i >= 0; i--)
+            {
+                GroundDecalView decal = _tickingDecals[i];
+                if (decal == null || !decal.IsActive || !decal.IsSmearSource)
+                {
+                    continue;
+                }
+
+                Vector3 localPos = boxTransform.InverseTransformPoint(decal.transform.position);
+                float r = decal.CurrentRadius * 0.65f;
+                if (Mathf.Abs(localPos.x) <= boxHalfExtents.x + r * invScaleX
+                    && Mathf.Abs(localPos.z) <= boxHalfExtents.z + r * invScaleZ)
+                {
+                    pickedColor = decal.BaseColor;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public Color GetCurrentBloodColor()
+        {
+            return BuildBloodDecalColor(in _balanceService.Vfx, isDeathPool: true);
+        }
+
+        public void SpawnSmearTrailDecal(Vector3 worldPos, Vector3 travelDirection, Color paintColor, float charge01)
+        {
+            ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
+            float strength = Mathf.Clamp(vfxCfg.ObstacleSmearStrength, 0f, 2f);
+            if (strength <= 0.01f || charge01 <= 0.03f)
+            {
+                return;
+            }
+
+            Vector3 flatDir = travelDirection;
+            flatDir.y = 0f;
+            if (flatDir.sqrMagnitude < 0.001f)
+            {
+                flatDir = Vector3.forward;
+            }
+            else
+            {
+                flatDir.Normalize();
+            }
+
+            float baseScale = Mathf.Clamp(vfxCfg.ObstacleSmearScale > 0.2f ? vfxCfg.ObstacleSmearScale : 1.85f, 0.5f, 4.0f);
+            float scale = baseScale * Mathf.Lerp(0.60f, 1.08f, charge01) * NextRange(0.90f, 1.12f);
+
+            Color smearColor = paintColor;
+            float targetAlpha = Mathf.Clamp01(paintColor.a * charge01 * strength * 0.78f);
+            if (targetAlpha < 0.04f)
+            {
+                return;
+            }
+
+            smearColor.a = targetAlpha;
+            float yawDeg = Mathf.Atan2(flatDir.x, flatDir.z) * Mathf.Rad2Deg + NextRange(-7f, 7f);
+
+            SpawnGroundDecal(
+                worldPos,
+                smearColor,
+                startScale: scale * 0.88f,
+                targetScale: scale,
+                growDuration: 0.28f,
+                lifetimeSeconds: GetStainLifetime(in vfxCfg) * 0.85f,
+                allowCorpseSpot: true,
+                isProtectedDeathPool: false,
+                startDelay: 0f,
+                explicitYawDeg: yawDeg,
+                explicitAspectRatio: NextRange(0.62f, 0.74f),
+                isSmearSource: false);
+        }
+
         public void ClearAllDecals()
         {
             while (_activeDecals.Count > 0)
@@ -240,6 +370,7 @@ namespace WolfPack.Units.Vfx
             }
 
             _activeDeathPoolSet.Clear();
+            _tickingDecals.Clear();
         }
 
         private void SpawnGroundDecal(
@@ -251,7 +382,10 @@ namespace WolfPack.Units.Vfx
             float lifetimeSeconds,
             bool allowCorpseSpot,
             bool isProtectedDeathPool = false,
-            float startDelay = 0f)
+            float startDelay = 0f,
+            float? explicitYawDeg = null,
+            float? explicitAspectRatio = null,
+            bool isSmearSource = true)
         {
             if (!TrySampleGroundSurface(approximateWorldPos, allowCorpseSpot, out Vector3 surfacePos, out Vector3 surfaceNormal))
             {
@@ -316,21 +450,22 @@ namespace WolfPack.Units.Vfx
             Vector3 spawnPos = surfacePos + surfaceNormal * heightBias;
 
             // Quad lies in XY by default -> rotate +90 around X to lay flat on XZ, then spin yaw, then align to hill normal
-            float randomYaw = NextRange(0f, 360f);
-            float randomAspect = NextRange(0.88f, 1.14f);
+            float yaw = explicitYawDeg ?? NextRange(0f, 360f);
+            float aspect = explicitAspectRatio ?? NextRange(0.88f, 1.14f);
             Quaternion alignToNormal = Quaternion.FromToRotation(Vector3.up, surfaceNormal);
-            Quaternion rot = alignToNormal * Quaternion.Euler(90f, randomYaw, 0f);
+            Quaternion rot = alignToNormal * Quaternion.Euler(90f, yaw, 0f);
 
             GroundDecalView decal = _decalPool.Spawn(spawnPos, rot);
             decal.Activate(
                 color,
                 Mathf.Min(startScale, effectiveTargetScale),
                 effectiveTargetScale,
-                randomAspect,
+                aspect,
                 growDuration,
                 lifetimeSeconds,
                 _returnDecalHandler,
-                startDelay);
+                startDelay,
+                isSmearSource);
 
             if (isProtectedDeathPool)
             {
@@ -342,6 +477,8 @@ namespace WolfPack.Units.Vfx
                 _activeDecals.Enqueue(decal);
                 _activeDecalSet.Add(decal);
             }
+
+            _tickingDecals.Add(decal);
         }
 
         private bool TrySampleGroundSurface(

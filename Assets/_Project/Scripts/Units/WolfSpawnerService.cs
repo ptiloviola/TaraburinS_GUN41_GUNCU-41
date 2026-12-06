@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
+using WolfPack.Infrastructure.Telemetry;
 using WolfPack.Movement;
 using WolfPack.Units.Vfx;
 using WolfPack.Units.WorldTargets;
@@ -11,7 +12,7 @@ using Zenject;
 
 namespace WolfPack.Units
 {
-    public sealed class WolfSpawnerService : IInitializable, ITickable
+    public sealed class WolfSpawnerService : IInitializable, ITickable, ILateTickable
     {
         private readonly ComponentPool<WolfUnitFacade> _wolfPool;
         private readonly ComponentPool<OrderMarkerView> _markerPool;
@@ -19,6 +20,8 @@ namespace WolfPack.Units
         private readonly RuntimeBalanceService _balanceService;
         private readonly CrowdSteeringSystem _crowdSteeringSystem;
         private readonly PackVfxService _vfxService;
+        private readonly PerformanceTelemetryService _telemetryService;
+        private readonly Camera _sceneCamera;
         private readonly List<WolfUnitFacade> _activeWolves = new List<WolfUnitFacade>();
         private readonly List<WolfUnitFacade> _persistedCorpses = new List<WolfUnitFacade>();
         private readonly List<MoveAgent> _activeMoveAgentsBuffer = new List<MoveAgent>();
@@ -46,6 +49,8 @@ namespace WolfPack.Units
             RuntimeBalanceService balanceService,
             CrowdSteeringSystem crowdSteeringSystem,
             PackVfxService vfxService,
+            PerformanceTelemetryService telemetryService,
+            Camera sceneCamera,
             Vector3 spawnCenter)
         {
             _wolfPool = wolfPool ?? throw new ArgumentNullException(nameof(wolfPool));
@@ -54,11 +59,15 @@ namespace WolfPack.Units
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _crowdSteeringSystem = crowdSteeringSystem ?? throw new ArgumentNullException(nameof(crowdSteeringSystem));
             _vfxService = vfxService ?? throw new ArgumentNullException(nameof(vfxService));
+            _telemetryService = telemetryService ?? throw new ArgumentNullException(nameof(telemetryService));
+            _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
             _spawnCenter = spawnCenter;
         }
 
         public void Initialize()
         {
+            // Default Unity pathfindingIterationsPerFrame (100) starves large wolf packs inside multi-corridor mazes
+            NavMesh.pathfindingIterationsPerFrame = 1500;
             _keepCorpsesAsObstacles = _balanceService.Wolf.KeepCorpsesAsObstaclesByDefault;
             PackSpawnBalanceData balance = _spawnSettings.Balance;
             _wolfPool.Prewarm(Mathf.Max(balance.InitialPackSize, balance.PrewarmCount));
@@ -133,6 +142,7 @@ namespace WolfPack.Units
             float dt = Time.deltaTime;
             _activeMoveAgentsBuffer.Clear();
 
+            long tFsm = PerformanceTelemetryService.BeginSample();
             for (int i = 0; i < _activeWolves.Count; i++)
             {
                 WolfUnitFacade wolf = _activeWolves[i];
@@ -143,8 +153,45 @@ namespace WolfPack.Units
                 }
             }
 
-            _crowdSteeringSystem.Tick(_activeMoveAgentsBuffer, dt, Time.time);
             TickRivalryDuels(dt);
+            _telemetryService.RecordWolfFsmMs(PerformanceTelemetryService.EndSampleMs(tFsm));
+
+            long tSteer = PerformanceTelemetryService.BeginSample();
+            _crowdSteeringSystem.Tick(_activeMoveAgentsBuffer, dt, Time.time);
+            _telemetryService.RecordCrowdSteeringMs(PerformanceTelemetryService.EndSampleMs(tSteer));
+
+            _telemetryService.RecordEntityCounts(_activeWolves.Count, _persistedCorpses.Count);
+        }
+
+        public void LateTick()
+        {
+            float dt = Time.deltaTime;
+            int count = _activeWolves.Count;
+
+            long tMove = PerformanceTelemetryService.BeginSample();
+            for (int i = 0; i < count; i++)
+            {
+                _activeWolves[i].TickMoveAgentLate(dt);
+            }
+
+            _telemetryService.RecordMoveAgentLateMs(PerformanceTelemetryService.EndSampleMs(tMove));
+
+            long tAnim = PerformanceTelemetryService.BeginSample();
+            for (int i = 0; i < count; i++)
+            {
+                _activeWolves[i].TickAnimatorLate(dt);
+            }
+
+            _telemetryService.RecordAnimatorSyncMs(PerformanceTelemetryService.EndSampleMs(tAnim));
+
+            long tBill = PerformanceTelemetryService.BeginSample();
+            Quaternion camRot = _sceneCamera.transform.rotation;
+            for (int i = 0; i < count; i++)
+            {
+                _activeWolves[i].SyncHealthBarBillboard(camRot);
+            }
+
+            _telemetryService.RecordBillboardsMs(PerformanceTelemetryService.EndSampleMs(tBill));
         }
 
         private void TickRivalryDuels(float deltaTime)
@@ -448,10 +495,69 @@ namespace WolfPack.Units
 
         private Vector3 GetRandomSpawnPosition()
         {
-            double angle = _rng.NextDouble() * Math.PI * 2.0;
-            float dist = (float)Math.Sqrt(_rng.NextDouble()) * _spawnSettings.Balance.SpawnSpreadRadius;
-            Vector3 candidate = _spawnCenter + new Vector3(Mathf.Cos((float)angle) * dist, 0f, Mathf.Sin((float)angle) * dist);
-            return Algorithms.SampleNavMeshOrFallback(candidate, _spawnCenter);
+            const float minSpacing = 1.95f;
+            const float minSpacingSqr = minSpacing * minSpacing;
+            float baseRadius = Mathf.Max(3.5f, _spawnSettings.Balance.SpawnSpreadRadius);
+
+            Vector3 bestCandidate = Algorithms.SampleNavMeshOrFallback(_spawnCenter, _spawnCenter);
+            float bestMinNeighborDistSqr = -1f;
+
+            // Expand search rings when the center gets crowded so bulk +5 spawns never overlap
+            // and never catapult wolves spinning across the map
+            for (int ring = 0; ring < 4; ring++)
+            {
+                float ringRadius = baseRadius + ring * 3.8f;
+                for (int attempt = 0; attempt < 10; attempt++)
+                {
+                    double angle = _rng.NextDouble() * Math.PI * 2.0;
+                    float dist = (float)Math.Sqrt(_rng.NextDouble()) * ringRadius;
+                    Vector3 desired = _spawnCenter + new Vector3(Mathf.Cos((float)angle) * dist, 0f, Mathf.Sin((float)angle) * dist);
+                    if (!NavMesh.SamplePosition(desired, out NavMeshHit hit, 3.0f, NavMesh.AllAreas))
+                    {
+                        continue;
+                    }
+
+                    Vector3 candidate = Algorithms.PullAwayFromNavMeshEdge(hit.position, 1.15f);
+                    float nearestSqr = FindNearestWolfOrCorpseDistSqr(candidate);
+                    if (nearestSqr >= minSpacingSqr)
+                    {
+                        return candidate;
+                    }
+
+                    if (nearestSqr > bestMinNeighborDistSqr)
+                    {
+                        bestMinNeighborDistSqr = nearestSqr;
+                        bestCandidate = candidate;
+                    }
+                }
+            }
+
+            return bestCandidate;
+        }
+
+        private float FindNearestWolfOrCorpseDistSqr(Vector3 point)
+        {
+            float minSqr = float.PositiveInfinity;
+
+            for (int i = 0; i < _activeWolves.Count; i++)
+            {
+                WolfUnitFacade w = _activeWolves[i];
+                if (w == null) continue;
+                Vector3 d = w.Position - point;
+                d.y = 0f;
+                if (d.sqrMagnitude < minSqr) minSqr = d.sqrMagnitude;
+            }
+
+            for (int i = 0; i < _persistedCorpses.Count; i++)
+            {
+                WolfUnitFacade c = _persistedCorpses[i];
+                if (c == null) continue;
+                Vector3 d = c.Position - point;
+                d.y = 0f;
+                if (d.sqrMagnitude < minSqr) minSqr = d.sqrMagnitude;
+            }
+
+            return minSqr;
         }
 
         private void NotifyPoolStatsChanged()

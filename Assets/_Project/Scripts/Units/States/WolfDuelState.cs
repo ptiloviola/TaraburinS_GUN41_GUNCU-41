@@ -6,19 +6,23 @@ namespace WolfPack.Units.States
     public sealed class WolfDuelState : WolfStateBase
     {
         private const float FacingTurnSpeed = 14f;
-        private const float DuelMaxLungeDistance = 0.0f;
-        private const float DuelSpacingPushSpeed = 6.5f;
+        private const float DuelMaxLungeDistance = 0.08f;
+        private const float DuelSpacingPushSpeed = 5.2f;
+        private const float LungeForwardSpeed = 0.85f;
+        private const float KnockbackSpeed = 1.65f;
 
         private enum DuelPhase
         {
-            Snarl,
-            Clash,
+            Standoff,
+            Lunge,
+            Grapple,
             Resolve
         }
 
         private readonly WolfIdleState _idleState;
         private DuelPhase _phase;
         private float _phaseTimer;
+        private float _sideSign;
 
         public WolfDuelState(
             WolfStateContext context,
@@ -36,9 +40,14 @@ namespace WolfPack.Units.States
             Context.MoveAgent.SetUpdateRotation(false);
             Context.AnimatorView.SetClampHorizontalMotion(true, DuelMaxLungeDistance);
 
-            _phase = DuelPhase.Snarl;
-            _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.22f, 0.36f);
-            Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.ExRoar, balance.DefaultCrossFadeDuration, true);
+            _phase = DuelPhase.Standoff;
+            _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.22f, 0.34f);
+            _sideSign = Context.IsDuelWinner ? 1f : -1f;
+
+            int introHash = Context.Rng.Next(2) == 0 && Context.AnimatorView.HasState(GameConstants.AnimatorStates.AttackStart)
+                ? GameConstants.AnimatorStates.AttackStart
+                : GameConstants.AnimatorStates.ExRoar;
+            Context.AnimatorView.CrossFade(introHash, 0.12f, true);
         }
 
         public override void Exit()
@@ -57,52 +66,107 @@ namespace WolfPack.Units.States
             }
 
             WolfBalanceData balance = Context.Balance;
+            Vector3 selfPos = Context.MoveAgent.Position;
             Vector3 opponentPos = Context.DuelOpponent.Position;
             Context.RotateTowards(opponentPos, deltaTime, FacingTurnSpeed);
 
-            // Keep configurable snout-to-snout duel spacing so heads stay at the tuned gap
+            Vector3 toOpponent = opponentPos - selfPos;
+            toOpponent.y = 0f;
+            float dist = toOpponent.magnitude;
+            Vector3 dirToOpponent = dist > 0.01f ? toOpponent / dist : Context.RootTransform.forward;
+            Vector3 tangent = Vector3.Cross(Vector3.up, dirToOpponent) * _sideSign;
+
             float snoutLength = Mathf.Max(0.2f, Context.SteeringBalance.BodyLengthFront);
-            float minDuelCenterDistance = snoutLength * 2f + Mathf.Max(0f, balance.DuelSnoutDistance);
-            Vector3 awayFromOpponent = Context.MoveAgent.Position - opponentPos;
-            awayFromOpponent.y = 0f;
-            float dist = awayFromOpponent.magnitude;
-            if (dist < minDuelCenterDistance)
+            float baseDuelDist = snoutLength * 2f + Mathf.Max(0f, balance.DuelSnoutDistance);
+
+            // Grounded spacing without sideways ice-skating: keep clean snout distance, small lunge on strike, recoil on hit
+            if (_phase == DuelPhase.Standoff)
             {
-                Vector3 pushDir = dist > 0.01f ? awayFromOpponent / dist : -Context.RootTransform.forward;
-                float step = Mathf.Min((minDuelCenterDistance - dist) * 0.65f, DuelSpacingPushSpeed * deltaTime);
-                Context.MoveAgent.ApplySeparationOffset(pushDir * step);
+                if (dist < baseDuelDist)
+                {
+                    float step = Mathf.Min((baseDuelDist - dist) * 0.65f, DuelSpacingPushSpeed * deltaTime);
+                    Context.MoveAgent.ApplySeparationOffset(-dirToOpponent * step);
+                }
+            }
+            else if (_phase == DuelPhase.Lunge)
+            {
+                float clinchDist = Mathf.Max(snoutLength * 1.75f, baseDuelDist * 0.84f);
+                if (dist > clinchDist)
+                {
+                    Context.MoveAgent.ApplySeparationOffset(dirToOpponent * (LungeForwardSpeed * deltaTime));
+                }
+            }
+            else if (_phase == DuelPhase.Grapple)
+            {
+                if (!Context.IsDuelWinner && dist < baseDuelDist)
+                {
+                    Context.MoveAgent.ApplySeparationOffset(-dirToOpponent * (0.9f * deltaTime));
+                }
+            }
+            else if (_phase == DuelPhase.Resolve)
+            {
+                if (!Context.IsDuelWinner && dist < baseDuelDist + 0.65f)
+                {
+                    Context.MoveAgent.ApplySeparationOffset(-dirToOpponent * (KnockbackSpeed * deltaTime));
+                }
             }
 
             _phaseTimer -= deltaTime;
-
             if (_phaseTimer > 0f)
             {
                 return;
             }
 
-            if (_phase == DuelPhase.Snarl)
+            if (_phase == DuelPhase.Standoff)
             {
-                _phase = DuelPhase.Clash;
-                _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.36f, 0.50f);
-                int clashHash = Context.Rng.Next(2) == 0
-                    ? GameConstants.AnimatorStates.AttackShort
-                    : GameConstants.AnimatorStates.AttackLong;
-                Context.AnimatorView.CrossFade(clashHash, balance.DefaultCrossFadeDuration, true);
+                _phase = DuelPhase.Lunge;
+                _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.24f, 0.34f);
 
-                Vector3 clashMid = (Context.MoveAgent.Position + opponentPos) * 0.5f + Vector3.up * 0.72f;
-                Vector3 clashSpray = Vector3.Cross(Vector3.up, (opponentPos - Context.MoveAgent.Position).normalized) * (Context.IsDuelWinner ? 1f : -1f) + Vector3.up * 0.85f;
-                Context.Actions.SpawnBloodBurst(clashMid, clashSpray, 0.95f);
+                int lungeHash = Context.Rng.Next(3) switch
+                {
+                    0 when Context.AnimatorView.HasState(GameConstants.AnimatorStates.MoveAttackGear3) => GameConstants.AnimatorStates.MoveAttackGear3,
+                    1 when Context.AnimatorView.HasState(GameConstants.AnimatorStates.AttackWolfLink) => GameConstants.AnimatorStates.AttackWolfLink,
+                    _ => GameConstants.AnimatorStates.AttackLong
+                };
+                Context.AnimatorView.CrossFade(lungeHash, 0.10f, true);
+
+                Vector3 clashMid = (selfPos + opponentPos) * 0.5f + Vector3.up * 0.72f;
+                Vector3 clashSpray = tangent + Vector3.up * 0.85f;
+                Context.Actions.SpawnBloodBurst(clashMid, clashSpray, 1.05f);
                 return;
             }
 
-            if (_phase == DuelPhase.Clash)
+            if (_phase == DuelPhase.Lunge)
+            {
+                _phase = DuelPhase.Grapple;
+                _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.26f, 0.38f);
+
+                int grappleHash;
+                if (Context.IsDuelWinner)
+                {
+                    grappleHash = Context.Rng.Next(2) == 0
+                        ? GameConstants.AnimatorStates.AttackShort
+                        : GameConstants.AnimatorStates.AttackLong;
+                }
+                else
+                {
+                    grappleHash = Context.AnimatorView.HasState(GameConstants.AnimatorStates.Damage)
+                        ? GameConstants.AnimatorStates.Damage
+                        : GameConstants.AnimatorStates.HitBackStep;
+                }
+
+                Context.AnimatorView.CrossFade(grappleHash, 0.10f, true);
+
+                Vector3 hitPoint = Vector3.Lerp(selfPos, opponentPos, 0.35f) + Vector3.up * 0.68f;
+                Vector3 hitSpray = (-dirToOpponent) + Vector3.up * 0.82f;
+                Context.Actions.SpawnBloodBurst(hitPoint, hitSpray, Context.IsDuelWinner ? 0.95f : 1.55f);
+                return;
+            }
+
+            if (_phase == DuelPhase.Grapple)
             {
                 _phase = DuelPhase.Resolve;
-                _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.24f, 0.38f);
-
-                Vector3 hitPoint = Vector3.Lerp(Context.MoveAgent.Position, opponentPos, 0.35f) + Vector3.up * 0.68f;
-                Vector3 hitSpray = (Context.MoveAgent.Position - opponentPos).normalized + Vector3.up * 0.8f;
-                Context.Actions.SpawnBloodBurst(hitPoint, hitSpray, Context.IsDuelWinner ? 0.9f : 1.45f);
+                _phaseTimer = balance.DuelDuration * Context.NextRandomRange(0.22f, 0.34f);
 
                 float opponentPower = Context.DuelOpponent != null ? Context.DuelOpponent.CombatPowerMultiplier : 1f;
 
@@ -116,7 +180,7 @@ namespace WolfPack.Units.States
                         return;
                     }
 
-                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.ExRoar, balance.DefaultCrossFadeDuration, true);
+                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.ExRoar, 0.12f, true);
                 }
                 else
                 {
@@ -128,7 +192,10 @@ namespace WolfPack.Units.States
                         return;
                     }
 
-                    Context.AnimatorView.CrossFade(GameConstants.AnimatorStates.BackStep, balance.DefaultCrossFadeDuration, true);
+                    int recoilHash = Context.AnimatorView.HasState(GameConstants.AnimatorStates.HitBackStep)
+                        ? GameConstants.AnimatorStates.HitBackStep
+                        : GameConstants.AnimatorStates.BackStep;
+                    Context.AnimatorView.CrossFade(recoilHash, 0.10f, true);
                 }
 
                 return;

@@ -75,6 +75,14 @@ namespace WolfPack.Units.WorldTargets
             }
         }
 
+        public void SyncHealthBarBillboard(Quaternion cameraRotation)
+        {
+            if (_healthBarView != null)
+            {
+                _healthBarView.SyncBillboard(cameraRotation);
+            }
+        }
+
         private void UpdateHealthBar()
         {
             if (_healthBarView != null)
