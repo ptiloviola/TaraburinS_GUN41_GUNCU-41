@@ -394,7 +394,7 @@ namespace WolfPack.Units
                 _corpseObstacle.carving = true;
                 _corpseObstacle.carveOnlyStationary = true;
                 _corpseObstacle.carvingTimeToStationary = 0.25f;
-                _corpseObstacle.radius = 0.82f;
+                _corpseObstacle.radius = 0.62f;
                 _corpseObstacle.enabled = true;
             }
         }
@@ -531,11 +531,11 @@ namespace WolfPack.Units
             }
         }
 
-        public void TickMoveAgentLate(float deltaTime)
+        public void TickMoveAgentLate(float deltaTime, CrowdSteeringSystem crowdSteering = null)
         {
             if (!IsDead && _moveAgent != null)
             {
-                _moveAgent.TickLate(deltaTime);
+                _moveAgent.TickLate(deltaTime, crowdSteering);
             }
         }
 

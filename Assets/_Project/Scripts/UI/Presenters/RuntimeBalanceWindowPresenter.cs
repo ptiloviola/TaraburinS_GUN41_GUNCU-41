@@ -323,9 +323,17 @@ namespace WolfPack.UI.Presenters
                 b => b.CornerRoundingOffset, (ref GroupMovementBalanceData b, float v) => b.CornerRoundingOffset = v);
 
             // ==================== Tab 4: Окружение ====================
-            _windowView.CreateSectionHeader(4, "ОСНОВНЫЕ: ДИНАМИЧЕСКИЕ ПРЕПЯТСТВИЯ", true);
-            AddEnvironmentSlider(4, "Скорость турникета (°/с)", -90f, 90f, "0", "°/с",
+            _windowView.CreateSectionHeader(4, "ОСНОВНЫЕ: ТУРНИКЕТЫ (СКОРОСТЬ КАЖДОГО)", true);
+            AddEnvironmentSlider(4, "Турникет: Загон (СВ)", -180f, 180f, "0", "°/с",
                 b => b.TurnstileRotationSpeedDegPerSec, (ref EnvironmentBalanceData b, float v) => b.TurnstileRotationSpeedDegPerSec = v, true);
+            AddEnvironmentSlider(4, "Турникет: Поле 1 (Запад)", -180f, 180f, "0", "°/с",
+                b => b.OpenTurnstile1SpeedDegPerSec, (ref EnvironmentBalanceData b, float v) => b.OpenTurnstile1SpeedDegPerSec = v, true);
+            AddEnvironmentSlider(4, "Турникет: Поле 2 (Восток)", -180f, 180f, "0", "°/с",
+                b => b.OpenTurnstile2SpeedDegPerSec, (ref EnvironmentBalanceData b, float v) => b.OpenTurnstile2SpeedDegPerSec = v, true);
+            AddEnvironmentSlider(4, "Турникет: Поле 3 (Юг-Восток)", -180f, 180f, "0", "°/с",
+                b => b.OpenTurnstile3SpeedDegPerSec, (ref EnvironmentBalanceData b, float v) => b.OpenTurnstile3SpeedDegPerSec = v, true);
+
+            _windowView.CreateSectionHeader(4, "ОСНОВНЫЕ: КАТАЮЩИЕСЯ БЛОКИ", true);
             AddEnvironmentSlider(4, "Скорость движ. блоков", 0f, 3f, "0.00", "x",
                 b => b.MovingObstacleSpeedMultiplier, (ref EnvironmentBalanceData b, float v) => b.MovingObstacleSpeedMultiplier = v, true);
 

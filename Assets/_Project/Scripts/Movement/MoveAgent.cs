@@ -169,8 +169,32 @@ namespace WolfPack.Movement
 
         public void TickLocomotion(float deltaTime, float maxRunSpeed, float patrolWalkSpeed = 2.8f)
         {
-            if (deltaTime <= 0.0001f || _navMeshAgent == null || !_navMeshAgent.enabled || !_navMeshAgent.isOnNavMesh)
+            if (deltaTime <= 0.0001f || _navMeshAgent == null || !_navMeshAgent.enabled)
             {
+                return;
+            }
+
+            // If a dynamically carved NavMeshObstacle (corpse or turnstile blade) swallowed this wolf off NavMesh,
+            // smoothly walk it back onto the nearest valid NavMesh edge and re-attach cleanly!
+            if (!_navMeshAgent.isOnNavMesh)
+            {
+                if (NavMesh.SamplePosition(transform.position, out NavMeshHit recoveryHit, 4.5f, NavMesh.AllAreas))
+                {
+                    Vector3 stepped = Vector3.MoveTowards(transform.position, recoveryHit.position, 5.2f * deltaTime);
+                    stepped.y = recoveryHit.position.y;
+                    transform.position = stepped;
+                    Vector3 toRec = recoveryHit.position - stepped;
+                    toRec.y = 0f;
+                    if (toRec.sqrMagnitude <= 0.09f)
+                    {
+                        _navMeshAgent.Warp(recoveryHit.position);
+                        if (_hasActiveDestination)
+                        {
+                            _navMeshAgent.SetDestination(_hasIntermediateWaypoint ? _intermediateWaypoint : _finalDestination);
+                        }
+                    }
+                }
+
                 return;
             }
 
@@ -575,10 +599,30 @@ namespace WolfPack.Movement
             }
 
             Vector3 pos = transform.position;
+            float requestedDist = Mathf.Sqrt(magSqr);
+
+            // Carved-hole escape guard: if a fresh corpse NavMeshObstacle or spinning turnstile blade just carved
+            // a hole underneath this live wolf, smoothly walk/slide it back onto the nearest valid NavMesh edge
+            // instead of rejecting the move and freezing the wolf inside the carved hole forever!
+            if (NavMesh.SamplePosition(pos, out NavMeshHit currentNavHit, 3.2f, NavMesh.AllAreas))
+            {
+                Vector3 toValid = currentNavHit.position - pos;
+                toValid.y = 0f;
+                float offNavDistSqr = toValid.sqrMagnitude;
+                if (offNavDistSqr > 0.0324f) // > 0.18m off valid NavMesh
+                {
+                    float escapeSpeed = deltaTime > 0.0001f ? Mathf.Max(requestedDist, 5.2f * deltaTime) : Mathf.Max(requestedDist, 0.12f);
+                    Vector3 stepped = Vector3.MoveTowards(pos, currentNavHit.position, escapeSpeed);
+                    stepped.y = currentNavHit.position.y;
+                    transform.position = stepped;
+                    _navMeshAgent.nextPosition = stepped;
+                    return;
+                }
+            }
+
             _navMeshAgent.nextPosition = pos;
 
             Vector3 safeOffset = worldOffset;
-            float requestedDist = Mathf.Sqrt(magSqr);
             bool hitWall = NavMesh.Raycast(pos, pos + safeOffset, out NavMeshHit hit, NavMesh.AllAreas);
             if (hitWall)
             {
@@ -666,7 +710,7 @@ namespace WolfPack.Movement
         }
 
         // Centralized post-movement tick invoked by WolfSpawnerService.LateTick() (zero per-agent LateUpdate overhead)
-        public void TickLate(float dt)
+        public void TickLate(float dt, CrowdSteeringSystem crowdSteering = null)
         {
             if (dt > 0.0001f)
             {
@@ -696,7 +740,7 @@ namespace WolfPack.Movement
 
                 UpdateBackwardPushResponse(dt);
                 TickWaypoints();
-                TickDynamicObstacleRepath(dt);
+                TickDynamicObstacleRepath(dt, crowdSteering);
             }
 
             _previousFramePosition = transform.position;
@@ -736,7 +780,7 @@ namespace WolfPack.Movement
             }
         }
 
-        private void TickDynamicObstacleRepath(float dt)
+        private void TickDynamicObstacleRepath(float dt, CrowdSteeringSystem crowdSteering)
         {
             if (!_hasActiveDestination || _isMovementPaused || _isPivotingInPlace
                 || _navMeshAgent == null || !_navMeshAgent.enabled || !_navMeshAgent.isOnNavMesh)
@@ -753,6 +797,9 @@ namespace WolfPack.Movement
                 DistanceToGoal,
                 _realWorldSpeed,
                 PerlinSeed,
+                ForwardCongestion,
+                HasForwardContact,
+                crowdSteering,
                 ref _hasIntermediateWaypoint,
                 ref _intermediateWaypoint,
                 ref _cornerReachDistance);

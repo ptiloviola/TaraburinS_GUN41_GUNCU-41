@@ -26,11 +26,41 @@ namespace WolfPack.Movement
         private readonly List<int> _computedOvertakeSigns = new List<int>(64);
         private readonly List<float> _computedOvertakeTimers = new List<float>(64);
         private readonly List<int> _neighborIndicesBuffer = new List<int>(32);
+        private readonly List<int> _densityQueryBuffer = new List<int>(32);
         private readonly List<MovingObstacle> _dynamicObstacles = new List<MovingObstacle>(8);
 
         public CrowdSteeringSystem(RuntimeBalanceService balanceService)
         {
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+        }
+
+        public int CountAgentsNear(Vector3 worldPos, float radius)
+        {
+            if (_snapshots.Count == 0 || radius <= 0.05f)
+            {
+                return 0;
+            }
+
+            _grid.QueryNeighbors(worldPos, radius, _densityQueryBuffer);
+            float radSqr = radius * radius;
+            int count = 0;
+            for (int i = 0; i < _densityQueryBuffer.Count; i++)
+            {
+                int idx = _densityQueryBuffer[i];
+                if (idx < 0 || idx >= _snapshots.Count)
+                {
+                    continue;
+                }
+
+                Vector3 d = _snapshots[idx].Position - worldPos;
+                d.y = 0f;
+                if (d.sqrMagnitude <= radSqr)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         public void RegisterDynamicObstacle(MovingObstacle obstacle)

@@ -179,7 +179,7 @@ namespace WolfPack.Units
             long tMove = PerformanceTelemetryService.BeginSample();
             for (int i = 0; i < count; i++)
             {
-                _activeWolves[i].TickMoveAgentLate(dt);
+                _activeWolves[i].TickMoveAgentLate(dt, _crowdSteeringSystem);
             }
 
             _telemetryService.RecordMoveAgentLateMs(_lastLocomotionMs + PerformanceTelemetryService.EndSampleMs(tMove));

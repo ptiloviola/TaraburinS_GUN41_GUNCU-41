@@ -13,11 +13,11 @@ namespace WolfPack.Infrastructure.Telemetry
 
         private static readonly Vector3[] BenchmarkWaypoints =
         {
-            new Vector3(17f, 0f, 20f),   // Turnstile courtyard
-            new Vector3(-16f, 0f, 14f),  // NW snowdrift hill
-            new Vector3(-12f, 0f, -14f), // Maze entrance corridor
-            new Vector3(17f, 0f, -14f),  // SE snowdrift hill
-            new Vector3(0f, 0f, -2f)     // Central arena
+            new Vector3(38f, 0f, 42f),   // Large NE turnstile courtyard
+            new Vector3(-42f, 0f, 42f),  // NW snowdrift hill (past open west turnstile)
+            new Vector3(-20f, 0f, -26f), // Expanded SW maze entrance corridor
+            new Vector3(42f, 0f, -24f),  // SE open turnstiles zone
+            new Vector3(-4f, 0f, -4f)    // Central arena
         };
 
         private readonly PerformanceTelemetryService _telemetryService;

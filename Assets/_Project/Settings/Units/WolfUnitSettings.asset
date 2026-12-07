@@ -89,7 +89,7 @@ MonoBehaviour:
     RivalryMaxRankDiff: 16
     DuelTriggerDistance: 1.9
     DuelSnoutDistance: 1.677105
-    DuelChancePerCheck: 0.03258418
+    DuelChancePerCheck: 0.9453212
     DuelCheckInterval: 1
     DuelDuration: 1.35
     DuelCooldown: 5.5

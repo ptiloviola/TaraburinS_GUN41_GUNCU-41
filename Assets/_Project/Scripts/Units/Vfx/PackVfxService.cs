@@ -261,7 +261,49 @@ namespace WolfPack.Units.Vfx
             Vector3 boxHalfExtents,
             out Color pickedColor)
         {
+            return TryPickUpSmearPaintWithPosition(boxTransform, boxHalfExtents, out pickedColor, out _);
+        }
+
+        public bool TryPickUpSmearPaintAtPoint(
+            Vector3 worldPoint,
+            float pickupRadius,
+            out Color pickedColor)
+        {
             pickedColor = default;
+            if (_tickingDecals.Count == 0 || pickupRadius <= 0.05f)
+            {
+                return false;
+            }
+
+            for (int i = _tickingDecals.Count - 1; i >= 0; i--)
+            {
+                GroundDecalView decal = _tickingDecals[i];
+                if (decal == null || !decal.IsActive || !decal.IsSmearSource)
+                {
+                    continue;
+                }
+
+                Vector3 delta = decal.transform.position - worldPoint;
+                delta.y = 0f;
+                float combined = pickupRadius + decal.CurrentRadius * 0.78f;
+                if (delta.sqrMagnitude <= combined * combined)
+                {
+                    pickedColor = decal.BaseColor;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool TryPickUpSmearPaintWithPosition(
+            Transform boxTransform,
+            Vector3 boxHalfExtents,
+            out Color pickedColor,
+            out Vector3 pickedWorldPos)
+        {
+            pickedColor = default;
+            pickedWorldPos = Vector3.zero;
             if (boxTransform == null || _tickingDecals.Count == 0)
             {
                 return false;
@@ -281,12 +323,14 @@ namespace WolfPack.Units.Vfx
                     continue;
                 }
 
-                Vector3 localPos = boxTransform.InverseTransformPoint(decal.transform.position);
+                Vector3 decalPos = decal.transform.position;
+                Vector3 localPos = boxTransform.InverseTransformPoint(decalPos);
                 float r = decal.CurrentRadius * 0.65f;
                 if (Mathf.Abs(localPos.x) <= boxHalfExtents.x + r * invScaleX
                     && Mathf.Abs(localPos.z) <= boxHalfExtents.z + r * invScaleZ)
                 {
                     pickedColor = decal.BaseColor;
+                    pickedWorldPos = decalPos;
                     return true;
                 }
             }
@@ -345,6 +389,103 @@ namespace WolfPack.Units.Vfx
                 explicitYawDeg: yawDeg,
                 explicitAspectRatio: NextRange(0.62f, 0.74f),
                 isSmearSource: false);
+        }
+
+        public void SpawnCentrifugalDropletDecal(
+            Vector3 worldPos,
+            Vector3 flingDirection,
+            Color paintColor,
+            float charge01,
+            float centrifugal01,
+            float sizeMultiplier = 1f)
+        {
+            ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
+            float strength = Mathf.Clamp(vfxCfg.ObstacleSmearStrength, 0f, 2f);
+            if (strength <= 0.01f || charge01 <= 0.04f)
+            {
+                return;
+            }
+
+            Vector3 flatDir = flingDirection;
+            flatDir.y = 0f;
+            if (flatDir.sqrMagnitude < 0.001f)
+            {
+                flatDir = Vector3.forward;
+            }
+            else
+            {
+                flatDir.Normalize();
+            }
+
+            float baseScale = Mathf.Clamp(vfxCfg.ObstacleSmearScale > 0.2f ? vfxCfg.ObstacleSmearScale : 1.85f, 0.5f, 4.0f);
+            float scale = baseScale * Mathf.Lerp(0.24f, 0.64f, charge01 * (0.40f + 0.60f * centrifugal01)) * Mathf.Clamp(sizeMultiplier, 0.45f, 1.55f);
+
+            // Keep rich saturated crimson color instead of pale grey streaks at low charge
+            Color dropColor = Color.Lerp(BloodDeepCrimson, paintColor, 0.65f);
+            float targetAlpha = Mathf.Clamp(Mathf.Lerp(0.28f, 0.92f, charge01) * Mathf.Clamp01(strength), 0.16f, 0.95f);
+            dropColor.a = targetAlpha;
+
+            // Organic droplet scatter: mix compact splashes with slightly elongated tangent streaks (never thin uniform tick marks!)
+            float yawDeg = Mathf.Atan2(flatDir.x, flatDir.z) * Mathf.Rad2Deg + NextRange(-24f, 24f);
+            float aspect = _rng.NextDouble() < 0.48
+                ? NextRange(0.76f, 1.08f)
+                : NextRange(0.56f, 0.78f);
+
+            SpawnGroundDecal(
+                worldPos,
+                dropColor,
+                startScale: scale * 0.70f,
+                targetScale: scale,
+                growDuration: NextRange(0.12f, 0.26f),
+                lifetimeSeconds: GetStainLifetime(in vfxCfg) * NextRange(0.65f, 0.90f),
+                allowCorpseSpot: true,
+                isProtectedDeathPool: false,
+                startDelay: NextRange(0.03f, 0.11f),
+                explicitYawDeg: yawDeg,
+                explicitAspectRatio: aspect,
+                isSmearSource: false);
+        }
+
+        public void SpawnCentrifugalBloodSpray(
+            Vector3 worldPosition,
+            Vector3 sprayDirection,
+            Color paintColor,
+            float intensity,
+            float centrifugal01)
+        {
+            ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
+            float strength = Mathf.Clamp(vfxCfg.ObstacleSmearStrength, 0f, 2f);
+            if (strength <= 0.01f)
+            {
+                return;
+            }
+
+            float burstMult = Mathf.Clamp(vfxCfg.BurstIntensityMultiplier, 0.2f, 3.0f);
+            float forceMult = Mathf.Clamp(vfxCfg.SprayForceMultiplier, 0.3f, 3.0f);
+            float chunkSize = Mathf.Clamp(vfxCfg.ChunkSizeMultiplier, 0.4f, 3.0f);
+            float chunkLife = Mathf.Clamp(vfxCfg.ChunkGroundLifetimeSeconds, 1.5f, 30f) * 0.65f;
+
+            int chunks = Mathf.Clamp(Mathf.RoundToInt(4f * intensity * burstMult * strength), 1, 14);
+            int droplets = Mathf.Clamp(Mathf.RoundToInt(9f * intensity * burstMult * strength), 2, 24);
+
+            Color primary = paintColor;
+            primary.a = 1f;
+            Color secondary = Color.Lerp(primary, BloodDeepCrimson, 0.45f);
+            secondary.a = 1f;
+
+            ChunkBurstVfxView vfx = _burstPool.Spawn(worldPosition, Quaternion.identity);
+            _tickingBursts.Add(vfx);
+            vfx.Play(
+                primary,
+                secondary,
+                sprayDirection,
+                chunks,
+                droplets,
+                forceMult * Mathf.Lerp(0.75f, 1.95f, centrifugal01),
+                Mathf.Lerp(26f, 16f, centrifugal01),
+                chunkSize * 0.72f,
+                chunkLife,
+                _returnBurstHandler);
         }
 
         public void ClearAllDecals()
@@ -443,9 +584,8 @@ namespace WolfPack.Units.Vfx
                 }
             }
 
-            // Monotonic micro-height offset prevents Z-fighting between overlapping splatters
-            // Protected death pools sit slightly proud of regular splatters so their spreading is always visible
-            float baseBias = isProtectedDeathPool ? 0.036f : 0.026f;
+            // Monotonic micro-height offset prevents Z-fighting and keeps all smears cleanly above floor/turnstile pads
+            float baseBias = isProtectedDeathPool ? 0.044f : 0.035f;
             float heightBias = baseBias + (_decalLayerCounter++ % 48) * 0.0008f;
             Vector3 spawnPos = surfacePos + surfaceNormal * heightBias;
 

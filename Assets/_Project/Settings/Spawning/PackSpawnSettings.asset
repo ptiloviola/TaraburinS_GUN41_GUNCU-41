@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _settingsId: default_pack_spawn
   _balance:
-    SpawnSpreadRadius: 5
+    SpawnSpreadRadius: 8
     InitialPackSize: 8
-    PrewarmCount: 15
-    MarkerPrewarmCount: 8
+    PrewarmCount: 30
+    MarkerPrewarmCount: 12

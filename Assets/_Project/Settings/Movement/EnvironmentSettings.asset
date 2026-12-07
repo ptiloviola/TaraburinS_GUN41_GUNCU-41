@@ -14,6 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _settingsId: default_environment
   _balance:
-    TurnstileRotationSpeedDegPerSec: 4.552095
+    TurnstileRotationSpeedDegPerSec: 18
+    OpenTurnstile1SpeedDegPerSec: -32
+    OpenTurnstile2SpeedDegPerSec: 48
+    OpenTurnstile3SpeedDegPerSec: 2.2133589
     MovingObstacleSpeedMultiplier: 1
     GroundStainLifetimeSeconds: 45

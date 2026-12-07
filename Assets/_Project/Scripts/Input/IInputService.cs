@@ -22,6 +22,7 @@ namespace WolfPack.Input
         bool IsPrimaryPointerHeld { get; }
         bool IsSecondaryPointerHeld { get; }
         bool IsCameraDragHeld { get; }
+        bool IsPointerOverUi { get; }
         bool IsAdditiveModifierHeld { get; }
         bool IsControlModifierHeld { get; }
         Vector2 CameraMoveInput { get; }

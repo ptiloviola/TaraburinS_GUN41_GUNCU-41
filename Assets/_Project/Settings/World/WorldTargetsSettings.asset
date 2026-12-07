@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _settingsId: default_world_targets
   _balance:
-    SpawnAreaHalfExtents: {x: 22, y: 22}
-    InitialAttackTargets: 2
-    InitialResourcePoints: 2
-    TargetPrewarmCount: 5
+    SpawnAreaHalfExtents: {x: 48, y: 48}
+    InitialAttackTargets: 4
+    InitialResourcePoints: 4
+    TargetPrewarmCount: 10
     AttackTargetMaxHealth: 120
     AttackTargetInteractionRadius: 2.4
     ResourcePointMaxHealth: 450

@@ -44,6 +44,7 @@ namespace WolfPack.Input
         public bool IsPrimaryPointerHeld => _primaryPressAction.IsPressed();
         public bool IsSecondaryPointerHeld => _secondaryCommandAction.IsPressed();
         public bool IsCameraDragHeld => _cameraDragAction.IsPressed();
+        public bool IsPointerOverUi => IsPointerOverUiInternal();
         public bool IsAdditiveModifierHeld => _additiveModifierAction.IsPressed();
         public bool IsControlModifierHeld => _controlModifierAction.IsPressed();
         public Vector2 CameraMoveInput => _cameraMoveAction.ReadValue<Vector2>();
@@ -161,7 +162,7 @@ namespace WolfPack.Input
 
         private void HandlePrimaryStarted(InputAction.CallbackContext _)
         {
-            if (IsPointerOverUi()) return;
+            if (IsPointerOverUiInternal()) return;
             OnPrimaryPointerDown?.Invoke(PointerScreenPosition);
         }
 
@@ -172,7 +173,7 @@ namespace WolfPack.Input
 
         private void HandleSecondaryStarted(InputAction.CallbackContext _)
         {
-            if (IsPointerOverUi()) return;
+            if (IsPointerOverUiInternal()) return;
             OnSecondaryPointerDown?.Invoke(PointerScreenPosition);
         }
 
@@ -191,7 +192,7 @@ namespace WolfPack.Input
         private void HandleGroup2(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(2);
         private void HandleGroup3(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(3);
 
-        private static bool IsPointerOverUi()
+        private static bool IsPointerOverUiInternal()
         {
             return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
         }

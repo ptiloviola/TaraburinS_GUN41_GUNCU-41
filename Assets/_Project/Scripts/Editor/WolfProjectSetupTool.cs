@@ -601,36 +601,79 @@ namespace WolfPack.Editor
 
             ConfigureWinterLightingAndAtmosphere();
 
-            // 1. Environment + Snow Relief + NavMeshSurface
+            // 1. Environment + Snow Relief + NavMeshSurface (2x expanded 140x140m arena for large packs)
             GameObject envRoot = new GameObject("Environment");
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground";
             ground.transform.SetParent(envRoot.transform, false);
-            ground.transform.localScale = new Vector3(7f, 1f, 7f);
+            ground.transform.localScale = new Vector3(14f, 1f, 14f);
             ground.GetComponent<Renderer>().sharedMaterial = groundMat;
 
-            CreateSlopeHill(envRoot.transform, "Hill_NorthWest", new Vector3(-16f, 0.35f, 14f), new Vector3(10f, 0.8f, 8f), new Vector3(5f, 15f, 0f), hillMat);
-            CreateSlopeHill(envRoot.transform, "Hill_SouthEast", new Vector3(17f, 0.35f, -14f), new Vector3(10f, 0.8f, 9f), new Vector3(-5f, -20f, 4f), hillMat);
+            CreateSlopeHill(envRoot.transform, "Hill_NorthWest", new Vector3(-42f, 0.35f, 42f), new Vector3(16f, 0.9f, 13f), new Vector3(5f, 15f, 0f), hillMat);
+            CreateSlopeHill(envRoot.transform, "Hill_NorthCenter", new Vector3(-2f, 0.35f, 48f), new Vector3(14f, 0.85f, 11f), new Vector3(4f, -12f, 3f), hillMat);
+            CreateSlopeHill(envRoot.transform, "Hill_SouthCenter", new Vector3(6f, 0.35f, -48f), new Vector3(15f, 0.9f, 12f), new Vector3(-5f, -18f, 4f), hillMat);
+            CreateSlopeHill(envRoot.transform, "Hill_FarEast", new Vector3(56f, 0.35f, -10f), new Vector3(12f, 0.85f, 14f), new Vector3(-4f, 22f, -3f), hillMat);
 
-            CreateStaticObstacle(envRoot.transform, "Wall_Corner_A", new Vector3(0f, 1.5f, 6f), new Vector3(8f, 3f, 1.4f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Wall_Corner_B", new Vector3(4f, 1.5f, 2f), new Vector3(1.4f, 3f, 7f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Pillar_West", new Vector3(-9f, 1.5f, -3f), new Vector3(3f, 3f, 3f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_Corner_A", new Vector3(0f, 1.5f, 12f), new Vector3(12f, 3f, 1.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_Corner_B", new Vector3(6f, 1.5f, 5f), new Vector3(1.6f, 3f, 12f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Pillar_West", new Vector3(-14f, 1.5f, -6f), new Vector3(3.6f, 3f, 3.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_NorthWest", new Vector3(-18f, 1.5f, 36f), new Vector3(10f, 3f, 1.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Pillar_North", new Vector3(14f, 1.5f, 36f), new Vector3(3.8f, 3f, 3.8f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_SouthMid", new Vector3(-10f, 1.5f, -30f), new Vector3(1.6f, 3f, 11f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Pillar_SouthEast", new Vector3(18f, 1.5f, -32f), new Vector3(3.6f, 3f, 3.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_FarWest", new Vector3(-52f, 1.5f, 6f), new Vector3(1.6f, 3f, 12f), obstacleMat);
 
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_1", new Vector3(-2f, 1f, -9f), new Vector3(3.5f, 2f, 1.2f), Vector3.right, 5f, 1.1f, dynamicObsMat);
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_2", new Vector3(10f, 1f, 3f), new Vector3(1.2f, 2f, 3.5f), Vector3.forward, 4.5f, 0.9f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_1", new Vector3(-2f, 1f, -15f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.0f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_2", new Vector3(16f, 1f, 6f), new Vector3(1.4f, 2f, 4.2f), Vector3.forward, 8f, 0.95f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_3", new Vector3(-14f, 1f, 24f), new Vector3(4.0f, 2f, 1.4f), Vector3.right, 8f, 1.15f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_4", new Vector3(8f, 1f, -24f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.05f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_5", new Vector3(-42f, 1f, -10f), new Vector3(1.4f, 2f, 4.0f), Vector3.forward, 7.5f, 1.1f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_6", new Vector3(44f, 1f, 8f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.2f, dynamicObsMat);
 
             CreateTurnstileCorridor(
                 envRoot.transform,
                 "TurnstileArena",
-                new Vector3(17f, 0f, 11f),
+                new Vector3(38f, 0f, 26f),
+                turnstileSlotIndex: 0,
+                fallbackSpeedDegPerSec: 18f,
                 obstacleMat,
+                turnstileHubMat,
+                turnstileBladeMat);
+
+            CreateStandaloneOpenTurnstile(
+                envRoot.transform,
+                "OpenTurnstile_West",
+                new Vector3(-28f, 0f, 14f),
+                bladeLength: 12.6f,
+                turnstileSlotIndex: 1,
+                fallbackSpeedDegPerSec: -32f,
+                turnstileHubMat,
+                turnstileBladeMat);
+
+            CreateStandaloneOpenTurnstile(
+                envRoot.transform,
+                "OpenTurnstile_East",
+                new Vector3(28f, 0f, -10f),
+                bladeLength: 12.6f,
+                turnstileSlotIndex: 2,
+                fallbackSpeedDegPerSec: 48f,
+                turnstileHubMat,
+                turnstileBladeMat);
+
+            CreateStandaloneOpenTurnstile(
+                envRoot.transform,
+                "OpenTurnstile_SouthEast",
+                new Vector3(42f, 0f, -42f),
+                bladeLength: 14.0f,
+                turnstileSlotIndex: 3,
+                fallbackSpeedDegPerSec: -75f,
                 turnstileHubMat,
                 turnstileBladeMat);
 
             CreateSouthWestMaze(
                 envRoot.transform,
                 "Maze_SouthWest",
-                new Vector3(-22f, 0f, -22f));
+                new Vector3(-42f, 0f, -40f));
 
             CreateWinterPineRim(envRoot.transform);
             CreateWinterSnowfall(envRoot.transform);
@@ -651,7 +694,7 @@ namespace WolfPack.Editor
                 camGo.tag = "MainCamera";
             }
 
-            mainCam.transform.position = new Vector3(0f, 21f, -21f);
+            mainCam.transform.position = new Vector3(0f, 32f, -32f);
             mainCam.transform.rotation = Quaternion.Euler(48f, 0f, 0f);
             mainCam.clearFlags = CameraClearFlags.SolidColor;
             mainCam.backgroundColor = new Color(0.70f, 0.78f, 0.88f, 1f);
@@ -680,7 +723,7 @@ namespace WolfPack.Editor
 
             GameObject spawnCenter = new GameObject("PackSpawnCenter");
             spawnCenter.transform.SetParent(systemsRoot.transform, false);
-            spawnCenter.transform.position = new Vector3(-2f, 0f, -2f);
+            spawnCenter.transform.position = new Vector3(-4f, 0f, -4f);
 
             // 4. EventSystem (New Input System)
             GameObject eventSystemGo = new GameObject("EventSystem");
@@ -1155,6 +1198,8 @@ namespace WolfPack.Editor
             Transform parent,
             string objName,
             Vector3 gateCenter,
+            int turnstileSlotIndex,
+            float fallbackSpeedDegPerSec,
             Material wallMat,
             Material hubMat,
             Material bladeMat)
@@ -1163,23 +1208,23 @@ namespace WolfPack.Editor
             arenaRoot.transform.SetParent(parent, false);
             arenaRoot.transform.position = gateCenter;
 
-            // Enclosed U-shaped courtyard behind a wide 12.8m turnstile gate:
-            // Gate opening on South side (Z = gateCenter.z, X in [gateCenter.x - 6.4, gateCenter.x + 6.4]).
-            // Blade length = 11.0m (half = 5.5m): sealed shut when horizontal (0.9m gap < 1.44m agent diameter),
-            // wide 2.51m openings on BOTH sides at 45 deg so large packs flow cleanly through the rotating quadrants.
-            CreateStaticObstacle(arenaRoot.transform, "Courtyard_FrontWall_Left", gateCenter + new Vector3(-9.0f, 1.5f, 0f), new Vector3(5.2f, 3f, 1.4f), wallMat);
-            CreateStaticObstacle(arenaRoot.transform, "Courtyard_FrontWall_Right", gateCenter + new Vector3(9.0f, 1.5f, 0f), new Vector3(5.2f, 3f, 1.4f), wallMat);
-            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_West", gateCenter + new Vector3(-11.0f, 1.5f, 10.0f), new Vector3(1.2f, 3f, 21.4f), wallMat);
-            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_East", gateCenter + new Vector3(11.0f, 1.5f, 10.0f), new Vector3(1.2f, 3f, 21.4f), wallMat);
-            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_North", gateCenter + new Vector3(0f, 1.5f, 20.0f), new Vector3(23.2f, 3f, 1.2f), wallMat);
+            // Larger 34x30m enclosed U-shaped courtyard behind a wide 16.4m turnstile gate:
+            // Gate opening on South side (Z = gateCenter.z, X in [gateCenter.x - 8.2, gateCenter.x + 8.2]).
+            // Blade length = 14.6m (half = 7.3m): sealed shut when horizontal (0.9m gap),
+            // wide 3.3m+ openings on BOTH sides at 45 deg so large packs flow cleanly through the rotating quadrants.
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_FrontWall_Left", gateCenter + new Vector3(-12.6f, 1.5f, 0f), new Vector3(8.8f, 3f, 1.6f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_FrontWall_Right", gateCenter + new Vector3(12.6f, 1.5f, 0f), new Vector3(8.8f, 3f, 1.6f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_West", gateCenter + new Vector3(-17.0f, 1.5f, 15.0f), new Vector3(1.6f, 3f, 31.6f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_East", gateCenter + new Vector3(17.0f, 1.5f, 15.0f), new Vector3(1.6f, 3f, 31.6f), wallMat);
+            CreateStaticObstacle(arenaRoot.transform, "Courtyard_Wall_North", gateCenter + new Vector3(0f, 1.5f, 30.0f), new Vector3(35.6f, 3f, 1.6f), wallMat);
 
-            // Frozen ice-rink floor + target pad inside the enclosed courtyard (ignored by NavMesh bake & no colliders)
+            // Frozen ice-rink floor + target pad inside the enclosed courtyard (flush below ground decals!)
             Material courtyardFloorMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileCourtyard.mat", new Color(0.64f, 0.82f, 0.93f, 1f), 0.74f, 0.08f);
             GameObject floorAccent = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floorAccent.name = "Courtyard_FloorAccent";
             floorAccent.transform.SetParent(arenaRoot.transform, false);
-            floorAccent.transform.localPosition = new Vector3(0f, 0.015f, 10.2f);
-            floorAccent.transform.localScale = new Vector3(20.6f, 0.02f, 18.6f);
+            floorAccent.transform.localPosition = new Vector3(0f, 0.006f, 15.2f);
+            floorAccent.transform.localScale = new Vector3(32.2f, 0.012f, 28.4f);
             UnityEngine.Object.DestroyImmediate(floorAccent.GetComponent<Collider>());
             floorAccent.GetComponent<Renderer>().sharedMaterial = courtyardFloorMat;
             NavMeshModifier floorIgnore = floorAccent.AddComponent<NavMeshModifier>();
@@ -1188,23 +1233,77 @@ namespace WolfPack.Editor
             GameObject targetPad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             targetPad.name = "Courtyard_GoalPad";
             targetPad.transform.SetParent(arenaRoot.transform, false);
-            targetPad.transform.localPosition = new Vector3(0f, 0.03f, 11.5f);
-            targetPad.transform.localScale = new Vector3(3.6f, 0.02f, 3.6f);
+            targetPad.transform.localPosition = new Vector3(0f, 0.012f, 16.5f);
+            targetPad.transform.localScale = new Vector3(4.8f, 0.008f, 4.8f);
             UnityEngine.Object.DestroyImmediate(targetPad.GetComponent<Collider>());
             targetPad.GetComponent<Renderer>().sharedMaterial = bladeMat;
             NavMeshModifier padIgnore = targetPad.AddComponent<NavMeshModifier>();
             padIgnore.ignoreFromBuild = true;
 
-            // Central rotating turnstile hub + 2 long crossed carving blades (4-wing turnstile)
+            BuildTurnstileRotor(
+                arenaRoot.transform,
+                localPosition: new Vector3(0f, 1.0f, 0f),
+                bladeLength: 14.6f,
+                turnstileSlotIndex,
+                fallbackSpeedDegPerSec,
+                hubMat,
+                bladeMat);
+        }
+
+        private static void CreateStandaloneOpenTurnstile(
+            Transform parent,
+            string objName,
+            Vector3 hubWorldCenter,
+            float bladeLength,
+            int turnstileSlotIndex,
+            float fallbackSpeedDegPerSec,
+            Material hubMat,
+            Material bladeMat)
+        {
+            GameObject root = new GameObject(objName);
+            root.transform.SetParent(parent, false);
+            root.transform.position = hubWorldCenter;
+
+            // Subtle icy circular sweep zone on the snow (kept flush at y <= 0.014m so blood decals & smears render cleanly ON TOP!)
+            Material sweepMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileCourtyard.mat", new Color(0.64f, 0.82f, 0.93f, 1f), 0.74f, 0.08f);
+            GameObject sweepPad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            sweepPad.name = "SweepPad";
+            sweepPad.transform.SetParent(root.transform, false);
+            sweepPad.transform.localPosition = new Vector3(0f, 0.007f, 0f);
+            sweepPad.transform.localScale = new Vector3(bladeLength + 0.6f, 0.007f, bladeLength + 0.6f);
+            UnityEngine.Object.DestroyImmediate(sweepPad.GetComponent<Collider>());
+            sweepPad.GetComponent<Renderer>().sharedMaterial = sweepMat;
+            NavMeshModifier padIgnore = sweepPad.AddComponent<NavMeshModifier>();
+            padIgnore.ignoreFromBuild = true;
+
+            BuildTurnstileRotor(
+                root.transform,
+                localPosition: new Vector3(0f, 1.0f, 0f),
+                bladeLength,
+                turnstileSlotIndex,
+                fallbackSpeedDegPerSec,
+                hubMat,
+                bladeMat);
+        }
+
+        private static void BuildTurnstileRotor(
+            Transform parent,
+            Vector3 localPosition,
+            float bladeLength,
+            int turnstileSlotIndex,
+            float fallbackSpeedDegPerSec,
+            Material hubMat,
+            Material bladeMat)
+        {
             GameObject rotorGo = new GameObject("TurnstileRotor");
-            rotorGo.transform.SetParent(arenaRoot.transform, false);
-            rotorGo.transform.localPosition = new Vector3(0f, 1.0f, 0f);
+            rotorGo.transform.SetParent(parent, false);
+            rotorGo.transform.localPosition = localPosition;
 
             GameObject hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             hub.name = "Hub";
             hub.transform.SetParent(rotorGo.transform, false);
             hub.transform.localPosition = Vector3.zero;
-            hub.transform.localScale = new Vector3(1.2f, 1.15f, 1.2f);
+            hub.transform.localScale = new Vector3(1.35f, 1.15f, 1.35f);
             hub.GetComponent<Renderer>().sharedMaterial = hubMat;
 
             NavMeshModifier hubIgnoreBake = hub.AddComponent<NavMeshModifier>();
@@ -1215,13 +1314,14 @@ namespace WolfPack.Editor
             hubObs.carving = true;
             hubObs.carveOnlyStationary = true;
 
-            Transform bladeA = CreateTurnstileBlade(rotorGo.transform, "Blade_A", new Vector3(11.0f, 1.8f, 0.45f), bladeMat);
-            Transform bladeB = CreateTurnstileBlade(rotorGo.transform, "Blade_B", new Vector3(0.45f, 1.8f, 11.0f), bladeMat);
+            Transform bladeA = CreateTurnstileBlade(rotorGo.transform, "Blade_A", new Vector3(bladeLength, 1.8f, 0.50f), bladeMat);
+            Transform bladeB = CreateTurnstileBlade(rotorGo.transform, "Blade_B", new Vector3(0.50f, 1.8f, bladeLength), bladeMat);
 
             RotatingTurnstile turnstile = rotorGo.AddComponent<RotatingTurnstile>();
             SerializedObject so = new SerializedObject(turnstile);
             so.FindProperty("_rotorTransform").objectReferenceValue = rotorGo.transform;
-            so.FindProperty("_fallbackRotationSpeedDegPerSec").floatValue = 20f;
+            so.FindProperty("_turnstileSlotIndex").intValue = turnstileSlotIndex;
+            so.FindProperty("_fallbackRotationSpeedDegPerSec").floatValue = fallbackSpeedDegPerSec;
 
             SerializedProperty bladesProp = so.FindProperty("_bladeTransforms");
             bladesProp.arraySize = 2;
@@ -1240,39 +1340,56 @@ namespace WolfPack.Editor
             mazeRoot.transform.SetParent(parent, false);
             mazeRoot.transform.position = mazeCenter;
 
-            // Subtle floor pad showing the 20x20m maze footprint
+            // Expanded 36x36m single-entrance multi-route maze matching user sketch:
+            // Strictly ONE outer entrance (East-North: local x=+18, z in [+11.0, +17.4], 6.4m wide).
+            // Top-right wall seals East entry directly into North corridor -> down West corridor -> East under MidWest ->
+            // TWO upward passages into the upper-central hall -> around East side ->
+            // TWO downward passages (inner shortcut through EastDivider + LowerDivider OR outer East-South flank)
+            // converging on the SW goal chamber (-11.5, -11.5)!
             GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.name = "Maze_Floor";
             floor.transform.SetParent(mazeRoot.transform, false);
-            floor.transform.localPosition = new Vector3(0f, 0.015f, 0f);
-            floor.transform.localScale = new Vector3(20f, 0.02f, 20f);
+            floor.transform.localPosition = new Vector3(0f, 0.006f, 0f);
+            floor.transform.localScale = new Vector3(36f, 0.012f, 36f);
             UnityEngine.Object.DestroyImmediate(floor.GetComponent<Collider>());
             floor.GetComponent<Renderer>().sharedMaterial = mazeFloorMat;
             NavMeshModifier floorIgnore = floor.AddComponent<NavMeshModifier>();
             floorIgnore.ignoreFromBuild = true;
 
-            // Glowing goal pad deep in the innermost South-West chamber (-7, -7 local => -29, -29 world)
+            // Glowing goal pad inside the South-West inner chamber
             GameObject goalPad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             goalPad.name = "Maze_GoalPad";
             goalPad.transform.SetParent(mazeRoot.transform, false);
-            goalPad.transform.localPosition = new Vector3(-7.0f, 0.03f, -7.0f);
-            goalPad.transform.localScale = new Vector3(3.2f, 0.02f, 3.2f);
+            goalPad.transform.localPosition = new Vector3(-11.5f, 0.012f, -11.5f);
+            goalPad.transform.localScale = new Vector3(4.8f, 0.008f, 4.8f);
             UnityEngine.Object.DestroyImmediate(goalPad.GetComponent<Collider>());
             goalPad.GetComponent<Renderer>().sharedMaterial = mazeGoalMat;
             NavMeshModifier padIgnore = goalPad.AddComponent<NavMeshModifier>();
             padIgnore.ignoreFromBuild = true;
 
-            // Outer perimeter (only open at East-North entrance: local x=+10, z in [+4.9, +9.5], ~4.6m clear)
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_South", mazeCenter + new Vector3(0f, 1.3f, -10.0f), new Vector3(21.0f, 2.6f, 1.0f), mazeWallMat);
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_West", mazeCenter + new Vector3(-10.0f, 1.3f, 0f), new Vector3(1.0f, 2.6f, 21.0f), mazeWallMat);
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_North", mazeCenter + new Vector3(0f, 1.3f, 10.0f), new Vector3(21.0f, 2.6f, 1.0f), mazeWallMat);
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_East", mazeCenter + new Vector3(10.0f, 1.3f, -2.8f), new Vector3(1.0f, 2.6f, 15.4f), mazeWallMat);
+            // Solid outer perimeter with STRICTLY ONE outer entrance at East-North (x=+18, z in [+11.0, +17.4])
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_North", mazeCenter + new Vector3(0f, 1.4f, 18.0f), new Vector3(37.2f, 2.8f, 1.2f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_South", mazeCenter + new Vector3(0f, 1.4f, -18.0f), new Vector3(37.2f, 2.8f, 1.2f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_West", mazeCenter + new Vector3(-18.0f, 1.4f, 0f), new Vector3(1.2f, 2.8f, 37.2f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Outer_East", mazeCenter + new Vector3(18.0f, 1.4f, -3.8f), new Vector3(1.2f, 2.8f, 29.6f), mazeWallMat);
 
-            // Winding multi-turn baffles with ~4.0-5.0m corridors (S-curve + double-switchback into inner chamber)
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_1", mazeCenter + new Vector3(2.5f, 1.3f, 4.4f), new Vector3(15.0f, 2.6f, 1.0f), mazeWallMat);
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_2", mazeCenter + new Vector3(-2.5f, 1.3f, -0.8f), new Vector3(15.0f, 2.6f, 1.0f), mazeWallMat);
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_3", mazeCenter + new Vector3(1.5f, 1.3f, -3.1f), new Vector3(1.0f, 2.6f, 5.2f), mazeWallMat);
-            CreateStaticObstacle(mazeRoot.transform, "Maze_Baffle_4", mazeCenter + new Vector3(-4.2f, 1.3f, -7.4f), new Vector3(1.0f, 2.6f, 5.6f), mazeWallMat);
+            // Inner walls matching sketch:
+            // 1) Top corridor divider extends all the way East (x in [-11.0, +18.0], z=+10.6) -> forces pack West then South
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_TopWall", mazeCenter + new Vector3(3.5f, 1.4f, 10.6f), new Vector3(29.0f, 2.8f, 1.2f), mazeWallMat);
+            // 2) West vertical divider (x=-10.4, z in [-2.4, +10.2]) -> leaves 4.8m passage underneath into central-left hall
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_MidWest", mazeCenter + new Vector3(-10.4f, 1.4f, 3.9f), new Vector3(1.2f, 2.8f, 12.6f), mazeWallMat);
+            // 3) Split horizontal baffle with TWO upward passages (left 4.8m doorway [-9.8..-5.0] + right 4.2m doorway [-1.8..+2.4])
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_ChokePillar", mazeCenter + new Vector3(-3.4f, 1.4f, 1.8f), new Vector3(3.2f, 2.8f, 1.2f), mazeWallMat);
+            // 4) Central vertical solid wall sealing ChokeRight down to LowerDivider (x=+2.4, z in [-7.8, +1.8])
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_CenterVert", mazeCenter + new Vector3(2.4f, 1.4f, -3.0f), new Vector3(1.2f, 2.8f, 10.8f), mazeWallMat);
+            // 5) Right horizontal baffle (x in [+2.4, +10.8], z=+1.8) -> leaves 6.6m East corridor
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_ChokeRight", mazeCenter + new Vector3(6.6f, 1.4f, 1.8f), new Vector3(8.4f, 2.8f, 1.2f), mazeWallMat);
+            // 6) Split East divider with 4.6m leftward shortcut doorway (x=+10.2, open z in [-5.2, -0.6])
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_EastDividerTop", mazeCenter + new Vector3(10.2f, 1.4f, 0.6f), new Vector3(1.2f, 2.8f, 2.4f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_EastDividerBottom", mazeCenter + new Vector3(10.2f, 1.4f, -6.5f), new Vector3(1.2f, 2.8f, 2.6f), mazeWallMat);
+            // 7) Lower horizontal divider extended all the way West (sealing SW chamber from above) + 5.4m downward shortcut doorway (x in [+3.0, +8.4])
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_LowerDividerLeft", mazeCenter + new Vector3(-7.5f, 1.4f, -7.8f), new Vector3(21.0f, 2.8f, 1.2f), mazeWallMat);
+            CreateStaticObstacle(mazeRoot.transform, "Maze_Inner_LowerDividerCorner", mazeCenter + new Vector3(9.6f, 1.4f, -7.8f), new Vector3(2.4f, 2.8f, 1.2f), mazeWallMat);
         }
 
         private static ChunkBurstVfxView CreateOrUpdateChunkBurstVfxPrefab()
@@ -2099,8 +2216,8 @@ namespace WolfPack.Editor
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.74f, 0.82f, 0.91f, 1f);
-            RenderSettings.fogStartDistance = 62f;
-            RenderSettings.fogEndDistance = 135f;
+            RenderSettings.fogStartDistance = 115f;
+            RenderSettings.fogEndDistance = 250f;
         }
 
         private static void CreateWinterPineRim(Transform envParent)
@@ -2112,22 +2229,35 @@ namespace WolfPack.Editor
             GameObject forestRoot = new GameObject("WinterPines_Rim");
             forestRoot.transform.SetParent(envParent, false);
 
-            // Stylized low-poly snowy spruces framing the outer rim without blocking paths or camera sightlines
+            // Stylized low-poly snowy spruces framing the expanded 140x140m outer rim
             Vector4[] treeSpecs =
             {
-                new Vector4(-31.5f, 30.5f, 1.30f, 12f),
-                new Vector4(-28.0f, 32.0f, 1.00f, 45f),
-                new Vector4(-32.2f, 24.5f, 1.15f, -22f),
-                new Vector4(-32.0f,  5.5f, 1.25f, 30f),
-                new Vector4(-31.2f,  1.8f, 0.92f, 70f),
-                new Vector4( -6.5f, 31.8f, 1.20f, 18f),
-                new Vector4( -2.8f, 32.2f, 0.95f, -35f),
-                new Vector4( 31.5f, 31.0f, 1.35f, 25f),
-                new Vector4( 32.0f, 12.0f, 1.10f, 55f),
-                new Vector4( 31.5f, -8.5f, 1.25f, -15f),
-                new Vector4( 31.2f, -29.5f, 1.35f, 40f),
-                new Vector4( 27.5f, -31.8f, 1.00f, -28f),
-                new Vector4(  8.5f, -32.0f, 1.12f, 10f)
+                new Vector4(-64.0f,  63.0f, 1.45f,  12f),
+                new Vector4(-58.0f,  65.0f, 1.15f,  45f),
+                new Vector4(-65.0f,  48.0f, 1.30f, -22f),
+                new Vector4(-64.5f,  26.0f, 1.35f,  30f),
+                new Vector4(-63.5f,  19.0f, 1.00f,  70f),
+                new Vector4(-64.5f,  -4.0f, 1.30f, -15f),
+                new Vector4(-64.0f, -24.0f, 1.25f,  42f),
+                new Vector4(-64.5f, -58.0f, 1.40f, -30f),
+                new Vector4(-42.0f,  64.5f, 1.35f,  18f),
+                new Vector4(-24.0f,  65.0f, 1.15f, -35f),
+                new Vector4(-18.0f,  63.5f, 1.40f,  52f),
+                new Vector4(  4.0f,  64.5f, 1.25f,  10f),
+                new Vector4( 20.0f,  64.0f, 1.35f, -28f),
+                new Vector4( 48.0f,  64.5f, 1.40f,  25f),
+                new Vector4( 64.0f,  63.0f, 1.50f,  35f),
+                new Vector4( 64.5f,  42.0f, 1.25f,  55f),
+                new Vector4( 64.0f,  22.0f, 1.35f, -18f),
+                new Vector4( 65.0f,   2.0f, 1.20f,  64f),
+                new Vector4( 64.5f, -24.0f, 1.35f, -15f),
+                new Vector4( 64.0f, -46.0f, 1.25f,  40f),
+                new Vector4( 63.5f, -62.5f, 1.50f,  20f),
+                new Vector4( 57.0f, -64.5f, 1.10f, -28f),
+                new Vector4( 36.0f, -64.0f, 1.30f,  12f),
+                new Vector4( 18.0f, -64.5f, 1.20f, -42f),
+                new Vector4( -4.0f, -64.0f, 1.35f,  28f),
+                new Vector4(-22.0f, -64.5f, 1.20f,  15f)
             };
 
             for (int i = 0; i < treeSpecs.Length; i++)
@@ -2193,16 +2323,16 @@ namespace WolfPack.Editor
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.95f, 0.98f, 1.0f, 0.92f),
                 new Color(0.82f, 0.90f, 0.98f, 0.85f));
-            main.maxParticles = 380;
+            main.maxParticles = 760;
 
             ParticleSystem.EmissionModule emission = ps.emission;
             emission.enabled = true;
-            emission.rateOverTime = 46f;
+            emission.rateOverTime = 90f;
 
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(72f, 1f, 72f);
+            shape.scale = new Vector3(144f, 1f, 144f);
 
             ParticleSystem.VelocityOverLifetimeModule vel = ps.velocityOverLifetime;
             vel.enabled = true;
