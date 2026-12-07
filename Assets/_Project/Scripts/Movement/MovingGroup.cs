@@ -42,8 +42,8 @@ namespace WolfPack.Movement
             }
 
             // Cap chain-stopping to a bounded pack cluster radius around the goal so a single early arrival
-            // can never cascade-cancel orders of trailing wolves 10..25m away or outside a maze entrance.
-            _maxChainStopGoalRadius = Mathf.Clamp(2.6f + Mathf.Sqrt(_activeAgents.Count) * 1.15f, 3.8f, 8.8f);
+            // can never cascade-cancel orders of trailing wolves far away or outside a maze entrance.
+            _maxChainStopGoalRadius = Mathf.Clamp(2.2f + Mathf.Sqrt(_activeAgents.Count) * 0.95f, 3.2f, 7.2f);
         }
 
         public bool IsCompleted()

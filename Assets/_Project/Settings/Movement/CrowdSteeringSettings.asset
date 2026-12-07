@@ -44,3 +44,4 @@ MonoBehaviour:
     OvertakeLookaheadDistance: 4.2
     OvertakeLateralWeight: 3.8
     FlankArcOffset: 3.2
+    DynamicObstacleLookahead: 6.8

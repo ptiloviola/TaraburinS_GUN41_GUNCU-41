@@ -401,23 +401,19 @@ namespace WolfPack.Movement
 
             if (penXWorld < penZWorld)
             {
-                float signX = localPos.x >= 0f ? 1f : -1f;
-                if (Mathf.Abs(localVel.x) > 0.25f)
-                {
-                    signX = localVel.x >= 0f ? 1f : -1f;
-                }
+                float signX = Mathf.Abs(localPos.x) > 0.02f
+                    ? (localPos.x >= 0f ? 1f : -1f)
+                    : (localVel.x >= 0f ? 1f : -1f);
 
-                localPush = new Vector3(signX * (halfX - Mathf.Abs(localPos.x) + 0.08f / scaleX), 0f, 0f);
+                localPush = new Vector3(signX * (halfX - Mathf.Abs(localPos.x) + 0.015f / scaleX), 0f, 0f);
             }
             else
             {
-                float signZ = localPos.z >= 0f ? 1f : -1f;
-                if (Mathf.Abs(localVel.z) > 0.25f)
-                {
-                    signZ = localVel.z >= 0f ? 1f : -1f;
-                }
+                float signZ = Mathf.Abs(localPos.z) > 0.02f
+                    ? (localPos.z >= 0f ? 1f : -1f)
+                    : (localVel.z >= 0f ? 1f : -1f);
 
-                localPush = new Vector3(0f, 0f, signZ * (halfZ - Mathf.Abs(localPos.z) + 0.08f / scaleZ));
+                localPush = new Vector3(0f, 0f, signZ * (halfZ - Mathf.Abs(localPos.z) + 0.015f / scaleZ));
             }
 
             pushVector = boxTransform.TransformVector(localPush);

@@ -30,6 +30,7 @@ namespace WolfPack.Units
         private readonly System.Random _rng = new System.Random(42);
         private float _duelCheckTimer = 0.6f;
         private int _duelScanCursor;
+        private float _lastLocomotionMs;
         private bool _keepCorpsesAsObstacles;
 
         public event Action<int, int> OnPoolStatsChanged;
@@ -160,6 +161,13 @@ namespace WolfPack.Units
             _crowdSteeringSystem.Tick(_activeMoveAgentsBuffer, dt, Time.time);
             _telemetryService.RecordCrowdSteeringMs(PerformanceTelemetryService.EndSampleMs(tSteer));
 
+            long tLoco = PerformanceTelemetryService.BeginSample();
+            for (int i = 0; i < _activeWolves.Count; i++)
+            {
+                _activeWolves[i].TickLocomotion(dt);
+            }
+
+            _lastLocomotionMs = PerformanceTelemetryService.EndSampleMs(tLoco);
             _telemetryService.RecordEntityCounts(_activeWolves.Count, _persistedCorpses.Count);
         }
 
@@ -174,7 +182,7 @@ namespace WolfPack.Units
                 _activeWolves[i].TickMoveAgentLate(dt);
             }
 
-            _telemetryService.RecordMoveAgentLateMs(PerformanceTelemetryService.EndSampleMs(tMove));
+            _telemetryService.RecordMoveAgentLateMs(_lastLocomotionMs + PerformanceTelemetryService.EndSampleMs(tMove));
 
             long tAnim = PerformanceTelemetryService.BeginSample();
             for (int i = 0; i < count; i++)
@@ -197,6 +205,11 @@ namespace WolfPack.Units
         private void TickRivalryDuels(float deltaTime)
         {
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
+            if (balance.DuelChancePerCheck <= 0.0001f)
+            {
+                return;
+            }
+
             float baseInterval = balance.DuelCheckInterval > 0.1f ? balance.DuelCheckInterval : 1.0f;
             _duelCheckTimer -= deltaTime;
             if (_duelCheckTimer > 0f)
@@ -204,9 +217,9 @@ namespace WolfPack.Units
                 return;
             }
 
-            // Staggered randomized check cadence (starting at most 1 duel pair per check)
-            // prevents multiple pairs in a large pack from starting fights on the exact same frame
-            float jitter = 0.30f + (float)_rng.NextDouble() * 0.55f;
+            // Evaluate at most ONE eligible rival pair per interval so DuelChancePerCheck scales predictably
+            // regardless of pack size (avoids N*(N-1)/2 probability explosion when 30 wolves stand close together)
+            float jitter = 0.75f + (float)_rng.NextDouble() * 0.50f;
             _duelCheckTimer = baseInterval * jitter;
 
             int count = _activeWolves.Count;
@@ -253,7 +266,8 @@ namespace WolfPack.Units
                         continue;
                     }
 
-                    // Closer ranks + higher hunger -> significantly more frequent fights
+                    // Roll ONCE for this eligible pair and advance cursor so 30 nearby pairs don't multiply chance 30x
+                    _duelScanCursor = (j + 1) % count;
                     float closeness = 1f - (rankDiff / effectiveMaxDiff);
                     float avgHunger = 1f - Mathf.Clamp01((wolfA.Satiety + wolfB.Satiety) * 0.005f);
                     float hungerBoost = Mathf.Lerp(1f, Mathf.Max(1f, balance.HungerAggressionMultiplier), avgHunger);
@@ -268,11 +282,11 @@ namespace WolfPack.Units
                         wolfA.StartDuel(wolfB, aWins);
                         wolfB.StartDuel(wolfA, !aWins);
 
-                        // Advance cursor past this pair and add a brief breathing gap before any other pair can ignite
-                        _duelScanCursor = (j + 1) % count;
-                        _duelCheckTimer = baseInterval * (0.45f + (float)_rng.NextDouble() * 0.70f);
-                        return;
+                        // Breathing gap before the pack can spark another simultaneous duel
+                        _duelCheckTimer = baseInterval * (2.6f + (float)_rng.NextDouble() * 2.2f);
                     }
+
+                    return;
                 }
             }
         }

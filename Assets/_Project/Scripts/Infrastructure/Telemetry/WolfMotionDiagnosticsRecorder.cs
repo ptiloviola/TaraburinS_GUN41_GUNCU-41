@@ -19,7 +19,7 @@ namespace WolfPack.Infrastructure.Telemetry
     /// - Buffers 20 Hz motion samples for EVERY active wolf in the pack for 6 seconds (or until F3 is pressed again).
     /// - Automatically selects the worst spinner/twister, worst foot-slider, worst staller, and a clean reference wolf
     ///   after the capture finishes, so you never have to guess which wolf will glitch.
-    /// - Saves every clip to a separate numbered file (Logs/wolf_motion_01_HH-mm-ss.txt, #02, #03...)
+    /// - Saves every clip to a separate chronologically sorted file (Logs/wolf_motion_yyyy-MM-dd_HH-mm-ss_c01.txt, c02, c03...)
     ///   AND updates Logs/wolf_motion_telemetry.txt with the latest capture.
     /// </summary>
     public sealed class WolfMotionDiagnosticsRecorder : IInitializable, ILateTickable, IDisposable
@@ -233,7 +233,7 @@ namespace WolfPack.Infrastructure.Telemetry
                 string stateLabel = wolf.CurrentStatusLabel;
                 float realSpeed = agent.RealWorldSpeed;
                 float fwdSpeed = agent.SignedForwardWorldSpeed;
-                float latSpeed = Mathf.Sqrt(Mathf.Max(0f, realSpeed * realSpeed - fwdSpeed * fwdSpeed));
+                float latSpeed = agent.LateralWorldSpeed;
                 float slipRatio = realSpeed > 0.35f ? latSpeed / Mathf.Max(0.5f, realSpeed) : 0f;
                 float distToGoal = agent.DistanceToGoal;
                 bool hasDest = agent.HasActiveDestination;
@@ -587,7 +587,7 @@ namespace WolfPack.Infrastructure.Telemetry
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string logsDir = Path.Combine(projectRoot, "Logs");
             string latestPath = Path.Combine(logsDir, "wolf_motion_telemetry.txt");
-            string clipFileName = string.Format(inv, "wolf_motion_{0:D2}_{1:HH-mm-ss}.txt", _clipSequenceNumber, DateTime.Now);
+            string clipFileName = string.Format(inv, "wolf_motion_{0:yyyy-MM-dd_HH-mm-ss}_c{1:D2}.txt", DateTime.Now, _clipSequenceNumber);
             string numberedPath = Path.Combine(logsDir, clipFileName);
 
             try

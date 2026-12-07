@@ -312,7 +312,7 @@ namespace WolfPack.Editor
                 agent.angularSpeed = 420f;
                 agent.acceleration = 16f;
                 agent.stoppingDistance = 0.2f;
-                agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
+                agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
 
                 CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
                 collider.center = new Vector3(0f, 0.65f, 0f);

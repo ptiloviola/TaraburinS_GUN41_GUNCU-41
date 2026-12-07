@@ -58,6 +58,8 @@ namespace WolfPack.Movement
         [Min(0f)] public float OvertakeLateralWeight;
         [Tooltip("Ширина фланговой дуги при обходе цели атаки/еды сбоку")]
         [Range(0f, 6f)] public float FlankArcOffset;
+        [Tooltip("Макс. дальность обнаружения движущихся препятствий (оранжевых блоков) для заблаговременного обхода (м)")]
+        [Range(2.5f, 12f)] public float DynamicObstacleLookahead;
     }
 
     [CreateAssetMenu(fileName = "CrowdSteeringSettings", menuName = "WolfPack/Settings/Crowd Steering Settings")]
@@ -95,7 +97,8 @@ namespace WolfPack.Movement
             OpenSpaceSpeedBoost = 0.15f,
             OvertakeLookaheadDistance = 4.2f,
             OvertakeLateralWeight = 3.8f,
-            FlankArcOffset = 3.2f
+            FlankArcOffset = 3.2f,
+            DynamicObstacleLookahead = 6.8f
         };
 
         public string SettingsId => _settingsId;

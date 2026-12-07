@@ -257,13 +257,13 @@ namespace WolfPack.Units
             if (_corpseObstacle != null) _corpseObstacle.enabled = false;
             _moveAgent.SetAgentEnabled(true);
             _orderQueue.Clear();
-            _duelCooldownTimer = _context.NextRandomRange(1.5f, 5.5f);
+            _duelCooldownTimer = _context.NextRandomRange(4.5f, 9.0f);
             _trappedHowlCooldown = 0f;
             _impactRecoilTimer = 0f;
             _impactRecoilCooldown = 0f;
             _impactRecoilVelocity = Vector3.zero;
             _currentHealth = MaxHealth;
-            _satiety = _context.NextRandomRange(20f, 55f);
+            _satiety = _context.NextRandomRange(45f, 80f);
             if (_bodyCollider != null) _bodyCollider.enabled = true;
             if (_rankIndicatorView != null) _rankIndicatorView.gameObject.SetActive(true);
             if (_healthBarView != null)
@@ -588,10 +588,14 @@ namespace WolfPack.Units
                     _stateMachine.ChangeState<WolfHowlState>();
                 }
             }
+        }
 
+        public void TickLocomotion(float deltaTime)
+        {
             if (_moveAgent != null && _balanceService != null && !IsDead && _impactRecoilTimer <= 0f)
             {
-                _moveAgent.TickTurning(deltaTime, _balanceService.Wolf.SprintRunSpeed);
+                ref readonly WolfBalanceData wolfBalance = ref _balanceService.Wolf;
+                _moveAgent.TickLocomotion(deltaTime, wolfBalance.SprintRunSpeed, wolfBalance.PatrolWalkSpeed);
             }
         }
 
@@ -609,10 +613,10 @@ namespace WolfPack.Units
             {
                 if (_moveAgent != null && _balanceService != null && !IsDead)
                 {
-                    // Drive paw cadence from forward-aligned ground speed so pure lateral crowd pushes never churn legs
+                    // Drive paw cadence from forward-aligned ground speed so pure lateral crowd pushes & wall stops never churn legs
                     float forwardGroundSpeed = Mathf.Max(0f, _moveAgent.SignedForwardWorldSpeed);
                     float visualSpeed = _moveAgent.HasActiveDestination
-                        ? Mathf.Lerp(forwardGroundSpeed, Mathf.Max(forwardGroundSpeed, _moveAgent.CurrentSpeed * 0.85f), 0.30f)
+                        ? Mathf.Lerp(forwardGroundSpeed, Mathf.Max(forwardGroundSpeed, _moveAgent.CurrentSpeed * 0.85f), 0.14f)
                         : forwardGroundSpeed;
                     _animatorView.UpdateLocomotion(
                         visualSpeed,

@@ -15,7 +15,7 @@ MonoBehaviour:
   _unitId: wolf_standard
   _balance:
     PatrolWalkSpeed: 2.7930062
-    SprintRunSpeed: 7.2
+    SprintRunSpeed: 8.078931
     AngularTurnSpeed: 110
     RunTurnRateMultiplier: 0.8192748
     TurnSlowdownMax: 0.52854353
@@ -31,6 +31,12 @@ MonoBehaviour:
     LocomotionTurnDampTime: 0.2
     TurnBankMaxDegrees: 6
     MoveAcceleration: 10.5
+    SprintClearSpaceDistance: 6.5534577
+    SprintSafeTurnAngle: 16.68938
+    ManeuverWalkSpeedMultiplier: 1.18
+    SprintCrowdCongestionLimit: 1.15
+    GaitHoldDuration: 0.72
+    CornerWallOffset: 0.56
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
     PostCommandIdleMinDuration: 3.5
@@ -69,21 +75,21 @@ MonoBehaviour:
     HealthRegenWhenSatiatedPerSec: 5.9479737
     DeathAnimationDuration: 2
     KeepCorpsesAsObstaclesByDefault: 1
-    HungerAggressionMultiplier: 5.026758
-    SatiatedIdleRestChance: 0.612879
+    HungerAggressionMultiplier: 2.8755264
+    SatiatedIdleRestChance: 0.7327333
     SatiatedRestLieDownChance: 0.9907804
     SatietyPerEatSecond: 22
     SatietyPerAttackHit: 6
     HungerDecayPerSecond: 1.784038
     SatietyFullThreshold: 92
-    DesperateHungerThreshold: 20
+    DesperateHungerThreshold: 11.932882
     RestDurationMin: 6
     RestDurationMax: 12
-    RestRetreatDistance: 10.648907
+    RestRetreatDistance: 9.315144
     RivalryMaxRankDiff: 16
     DuelTriggerDistance: 1.9
     DuelSnoutDistance: 1.677105
-    DuelChancePerCheck: 0.1678044
+    DuelChancePerCheck: 0.03258418
     DuelCheckInterval: 1
     DuelDuration: 1.35
     DuelCooldown: 5.5

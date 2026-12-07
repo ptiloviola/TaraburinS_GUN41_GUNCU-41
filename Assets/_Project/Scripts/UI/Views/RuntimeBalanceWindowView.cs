@@ -10,6 +10,10 @@ namespace WolfPack.UI.Views
     {
         private static readonly Color ActiveTabColor = new Color(0.24f, 0.56f, 0.82f, 1f);
         private static readonly Color InactiveTabColor = new Color(0.18f, 0.21f, 0.26f, 1f);
+        private static readonly Color PrimaryHeaderBgColor = new Color(0.15f, 0.34f, 0.50f, 0.95f);
+        private static readonly Color PrimaryHeaderTextColor = new Color(1.0f, 0.94f, 0.72f, 1f);
+        private static readonly Color NuancedHeaderBgColor = new Color(0.18f, 0.20f, 0.24f, 0.90f);
+        private static readonly Color NuancedHeaderTextColor = new Color(0.72f, 0.78f, 0.86f, 1f);
 
         [Header("Root")]
         [SerializeField] private GameObject _windowRoot;
@@ -117,6 +121,50 @@ namespace WolfPack.UI.Views
                     }
                 }
             }
+        }
+
+        public void CreateSectionHeader(int tabIndex, string title, bool isPrimary)
+        {
+            if (_tabContentRoots == null || tabIndex < 0 || tabIndex >= _tabContentRoots.Length)
+            {
+                throw new InvalidOperationException($"{nameof(RuntimeBalanceWindowView)} cannot create section header for tab {tabIndex}.");
+            }
+
+            Transform parent = _tabContentRoots[tabIndex];
+            GameObject headerObj = new GameObject(isPrimary ? "Header_Primary" : "Header_Nuanced", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            headerObj.transform.SetParent(parent, false);
+
+            Image bg = headerObj.GetComponent<Image>();
+            bg.color = isPrimary ? PrimaryHeaderBgColor : NuancedHeaderBgColor;
+            bg.raycastTarget = false;
+
+            LayoutElement layout = headerObj.GetComponent<LayoutElement>();
+            layout.minHeight = 26f;
+            layout.preferredHeight = 26f;
+            layout.flexibleWidth = 1f;
+
+            GameObject textObj = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
+            textObj.transform.SetParent(headerObj.transform, false);
+
+            RectTransform textRect = textObj.GetComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(10f, 0f);
+            textRect.offsetMax = new Vector2(-10f, 0f);
+
+            TextMeshProUGUI label = textObj.GetComponent<TextMeshProUGUI>();
+            if (_rowTemplate != null && _rowTemplate.LabelFont != null)
+            {
+                label.font = _rowTemplate.LabelFont;
+            }
+
+            float baseSize = _rowTemplate != null ? _rowTemplate.LabelFontSize : 14f;
+            label.fontSize = Mathf.Max(12f, baseSize - 0.5f);
+            label.fontStyle = FontStyles.Bold;
+            label.color = isPrimary ? PrimaryHeaderTextColor : NuancedHeaderTextColor;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.raycastTarget = false;
+            label.text = title;
         }
 
         public RuntimeBalanceSliderRowView CreateSliderRow(int tabIndex)

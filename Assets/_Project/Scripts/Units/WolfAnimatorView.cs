@@ -10,8 +10,9 @@ namespace WolfPack.Units
         private const float MinAnimatorSpeedMultiplier = 0.86f;
         private const float MaxAnimatorSpeedMultiplier = 1.16f;
         private const float MaxTurnRateDegPerSec = 95f;
-        private const float SpeedDampTime = 0.11f;
-        private const float TurnDampTime = 0.20f;
+        private const float SpeedDampTime = 0.16f;
+        private const float TurnDampTime = 0.12f;
+        private const float WalkNaturalSpeedRatio = 0.33f;
         private const float MaxTurnBankDegrees = 6.0f;
 
         [SerializeField] private Animator _animator;
@@ -189,11 +190,16 @@ namespace WolfPack.Units
             }
             else
             {
+                // Lift low-speed walking (0.18..2.4 m/s) quickly out of the Wait<->Walk half-stride float zone
+                // onto full Walk pose (0.33) while scaling playback cadence below to match actual ground travel!
+                float liftedWalkNorm = speedNorm < WalkNaturalSpeedRatio
+                    ? Mathf.SmoothStep(0f, WalkNaturalSpeedRatio, Mathf.Clamp01(currentSpeed / 0.85f))
+                    : speedNorm;
                 float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
                 float minTurnBlendFloor = smoothSharpness * 0.30f;
-                animSpeedNorm = Mathf.Max(speedNorm, minTurnBlendFloor);
+                animSpeedNorm = Mathf.Max(liftedWalkNorm, minTurnBlendFloor);
                 effectiveSpeedDamp = SpeedDampTime;
-                effectiveTurnDamp = configuredTurnDamp;
+                effectiveTurnDamp = Mathf.Min(configuredTurnDamp, 0.13f);
             }
 
             _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, animSpeedNorm, effectiveSpeedDamp, deltaTime);
@@ -221,21 +227,24 @@ namespace WolfPack.Units
                 }
                 else
                 {
-                    // Gait-specific cadence calibration (Walk vs Run) + ground-speed stride matching
+                    // Gait-specific cadence calibration (Walk vs Run) + full-range ground-speed stride matching
                     float gaitCalibration = Mathf.Lerp(walkScale, runScale, Mathf.SmoothStep(0f, 1f, speedNorm));
+                    float walkNaturalSpeed = maxRunSpeed * WalkNaturalSpeedRatio;
                     float groundMatch = 1f;
-                    if (rawSpeedNorm > 0.04f && rawSpeedNorm < 0.28f)
+                    if (currentSpeed > 0.08f && currentSpeed < walkNaturalSpeed)
                     {
-                        groundMatch = Mathf.Lerp(0.74f, 1.0f, rawSpeedNorm / 0.28f);
+                        // Full-stride Walk pose played at proportionally slower cadence -> zero tiptoe floating!
+                        groundMatch = Mathf.Clamp(currentSpeed / Mathf.Max(0.5f, walkNaturalSpeed), 0.42f, 1.0f);
                     }
                     else if (rawSpeedNorm > 1.0f)
                     {
-                        groundMatch = Mathf.Clamp(rawSpeedNorm, 1.0f, 1.30f);
+                        // Match fast Alpha sprint speeds (up to ~10.5 m/s) so paws never lag behind ground motion
+                        groundMatch = Mathf.Clamp(rawSpeedNorm, 1.0f, 1.48f);
                     }
 
                     float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
                     float turnCadence = 1f + smoothSharpness * turnCadenceBoostMax;
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * gaitCalibration * groundMatch * turnCadence, 0.50f, 2.40f);
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * gaitCalibration * groundMatch * turnCadence, 0.42f, 2.40f);
                 }
 
                 float cadenceLerp = (isPivotingInPlace || isReverseStepping) ? 10.0f : 6.5f;

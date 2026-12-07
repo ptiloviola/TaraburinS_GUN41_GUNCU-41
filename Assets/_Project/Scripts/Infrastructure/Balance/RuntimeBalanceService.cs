@@ -62,11 +62,54 @@ namespace WolfPack.Infrastructure.Balance
         public void ResetToBlueprints()
         {
             _wolfBalance = _wolfBlueprint.Balance;
+            ApplyMissingWolfDefaults(ref _wolfBalance);
             _steeringBalance = _steeringBlueprint.Balance;
+            ApplyMissingSteeringDefaults(ref _steeringBalance);
             _groupBalance = _groupBlueprint.Balance;
             _environmentBalance = _environmentBlueprint.Balance;
             _vfxBalance = _vfxBlueprint.Balance;
             OnBalanceChanged?.Invoke();
+        }
+
+        private static void ApplyMissingWolfDefaults(ref WolfBalanceData data)
+        {
+            // Backfill defaults for newly introduced fields when reading older serialized .asset files
+            if (data.SprintClearSpaceDistance <= 0.1f)
+            {
+                data.SprintClearSpaceDistance = 7.5f;
+                if (data.CornerWallOffset <= 0.001f)
+                {
+                    data.CornerWallOffset = 0.56f;
+                }
+            }
+
+            if (data.ManeuverWalkSpeedMultiplier <= 0.1f)
+            {
+                data.ManeuverWalkSpeedMultiplier = 1.18f;
+            }
+
+            if (data.SprintCrowdCongestionLimit <= 0.05f)
+            {
+                data.SprintCrowdCongestionLimit = 1.15f;
+            }
+
+            if (data.GaitHoldDuration <= 0.05f)
+            {
+                data.GaitHoldDuration = 0.72f;
+            }
+
+            if (data.SprintSafeTurnAngle <= 1.0f)
+            {
+                data.SprintSafeTurnAngle = 32f;
+            }
+        }
+
+        private static void ApplyMissingSteeringDefaults(ref CrowdSteeringBalanceData data)
+        {
+            if (data.DynamicObstacleLookahead <= 0.5f)
+            {
+                data.DynamicObstacleLookahead = 6.8f;
+            }
         }
 
         public void UpdateWolfBalance(in WolfBalanceData updated)

@@ -23,22 +23,42 @@ namespace WolfPack.Movement
         private WolfSpawnerService _spawnerService;
         private RuntimeBalanceService _balanceService;
         private PackVfxService _vfxService;
+        private CrowdSteeringSystem _crowdSteeringSystem;
         private Vector3 _origin;
         private Vector3 _previousPosition;
+        private Vector3 _currentVelocity;
         private float _phase;
         private float _smearCharge;
         private float _smearStepAccum;
         private Color _smearColor;
 
+        public Vector3 CurrentVelocity => _currentVelocity;
+
         [Inject]
         public void Construct(
             WolfSpawnerService spawnerService,
             RuntimeBalanceService balanceService,
-            PackVfxService vfxService)
+            PackVfxService vfxService,
+            CrowdSteeringSystem crowdSteeringSystem)
         {
             _spawnerService = spawnerService;
             _balanceService = balanceService;
             _vfxService = vfxService;
+            _crowdSteeringSystem = crowdSteeringSystem;
+            if (isActiveAndEnabled)
+            {
+                _crowdSteeringSystem?.RegisterDynamicObstacle(this);
+            }
+        }
+
+        private void OnEnable()
+        {
+            _crowdSteeringSystem?.RegisterDynamicObstacle(this);
+        }
+
+        private void OnDisable()
+        {
+            _crowdSteeringSystem?.UnregisterDynamicObstacle(this);
         }
 
         private void Awake()
@@ -70,6 +90,7 @@ namespace WolfPack.Movement
             _previousPosition = nextPosition;
 
             Vector3 obstacleVelocity = dt > 0.0001f ? moveDelta / dt : Vector3.zero;
+            _currentVelocity = obstacleVelocity;
             HandleLiveWolfImpacts(moveDelta, obstacleVelocity);
             PushOverlappingCorpses(moveDelta);
             UpdateBloodSmearing(moveDelta);
@@ -166,6 +187,11 @@ namespace WolfPack.Movement
                     moveAgent.ApplySeparationOffset(push);
 
                     Vector3 pushDir = push.sqrMagnitude > 0.0001f ? push.normalized : velocityHint;
+                    if (pushDir.sqrMagnitude > 0.0001f)
+                    {
+                        moveAgent.ApplyDynamicObstacleDeflection(pushDir, obstacleVelocity, Time.deltaTime);
+                    }
+
                     Vector3 wolfFwd = moveAgent.Forward;
                     wolfFwd.y = 0f;
                     if (wolfFwd.sqrMagnitude > 0.001f)

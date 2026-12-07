@@ -39,6 +39,20 @@ namespace WolfPack.Units
         [Range(0f, 15f)] public float TurnBankMaxDegrees;
         [Min(2f)] public float MoveAcceleration;
 
+        [Header("Clear-Space Sprint Gait & Corner Offset")]
+        [Tooltip("Сколько метров чистого пути впереди нужно для перехода в галоп (сброс в шаг происходит на ~70% от этой дистанции)")]
+        [Range(4f, 15f)] public float SprintClearSpaceDistance;
+        [Tooltip("Максимальный безопасный угол поворота/изгиба на бегу (°), при котором галоп и анимация бега не прерываются")]
+        [Range(12f, 65f)] public float SprintSafeTurnAngle;
+        [Tooltip("Множитель скорости шага для манёвров в лабиринте, поворотах и толпе (1.18 = ~3.3 м/с)")]
+        [Range(0.85f, 1.75f)] public float ManeuverWalkSpeedMultiplier;
+        [Tooltip("Порог плотности толпы впереди, при котором бегущий волк плавно переходит на шаг")]
+        [Range(0.3f, 2.8f)] public float SprintCrowdCongestionLimit;
+        [Tooltip("Минимальное время удержания шага/галопа перед обратной сменой аллюра (гистерезис, сек)")]
+        [Range(0.2f, 2.0f)] public float GaitHoldDuration;
+        [Tooltip("Отступ промежуточных углов NavMesh от стен к центру коридора (м)")]
+        [Range(0f, 1.0f)] public float CornerWallOffset;
+
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
@@ -160,6 +174,12 @@ namespace WolfPack.Units
             LocomotionTurnDampTime = 0.20f,
             TurnBankMaxDegrees = 6.0f,
             MoveAcceleration = 10.5f,
+            SprintClearSpaceDistance = 7.5f,
+            SprintSafeTurnAngle = 32f,
+            ManeuverWalkSpeedMultiplier = 1.18f,
+            SprintCrowdCongestionLimit = 1.15f,
+            GaitHoldDuration = 0.72f,
+            CornerWallOffset = 0.56f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,

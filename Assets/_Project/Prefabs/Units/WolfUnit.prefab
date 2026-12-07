@@ -63,7 +63,7 @@ NavMeshAgent:
   m_Height: 1.2
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
-  m_ObstacleAvoidanceType: 4
+  m_ObstacleAvoidanceType: 0
 --- !u!136 &8452089625896185188
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -100,9 +100,9 @@ NavMeshObstacle:
   m_Extents: {x: 0.82, y: 0.55, z: 0.82}
   m_MoveThreshold: 0.1
   m_Carve: 1
-  m_CarveOnlyStationary: 0
+  m_CarveOnlyStationary: 1
   m_Center: {x: 0, y: 0.55, z: 0}
-  m_TimeToStationary: 0.5
+  m_TimeToStationary: 0.25
 --- !u!114 &7058065457597156320
 MonoBehaviour:
   m_ObjectHideFlags: 0
