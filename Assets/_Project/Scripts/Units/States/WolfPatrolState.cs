@@ -26,7 +26,7 @@ namespace WolfPack.Units.States
 
             Vector3 randomOffset = GetRandomPointInCircle(balance.PatrolRadius);
             Vector3 desiredPoint = Context.PatrolOrigin + randomOffset;
-            Vector3 navMeshPoint = Algorithms.SampleNavMeshOrFallback(desiredPoint, Context.MoveAgent.Position);
+            Vector3 navMeshPoint = NavMeshQueryHelper.SampleNavMeshOrFallback(desiredPoint, Context.MoveAgent.Position);
 
             float dist = Vector3.Distance(Context.MoveAgent.Position, navMeshPoint);
             _patrolTimeout = Mathf.Max(8.0f, (dist / walkSpeed) * 2.5f + 3.5f);

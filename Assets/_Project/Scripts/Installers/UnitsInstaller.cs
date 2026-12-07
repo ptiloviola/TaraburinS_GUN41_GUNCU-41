@@ -85,15 +85,21 @@ namespace WolfPack.Installers
                 .AsSingle()
                 .WithArguments(_groundDecalPrefab, _vfxPoolContainer);
 
+            Container.Bind<GroundDecalService>().AsSingle();
             Container.BindInterfacesAndSelfTo<PackVfxService>().AsSingle();
+            Container.Bind<PackRivalryDuelService>().AsSingle();
 
             Container.BindInterfacesAndSelfTo<WolfSpawnerService>()
                 .AsSingle()
                 .WithArguments(spawnCenter);
 
+            Container.Bind<PackFeedingCoordinator>().AsSingle();
+            Container.BindInterfacesAndSelfTo<OrderMarkerService>().AsSingle();
             Container.BindInterfacesAndSelfTo<WorldTargetsSpawnerService>().AsSingle();
             Container.BindInterfacesAndSelfTo<SelectionService>().AsSingle();
+            Container.Bind<PackOrderDispatcher>().AsSingle();
             Container.BindInterfacesAndSelfTo<UnitCommandService>().AsSingle();
+            Container.BindInterfacesAndSelfTo<HoverContextPreviewService>().AsSingle();
             Container.BindInterfacesTo<ControlGroupsService>().AsSingle();
             Container.BindInterfacesAndSelfTo<WolfMotionDiagnosticsRecorder>().AsSingle();
             Container.BindInterfacesAndSelfTo<PackBenchmarkRunnerService>().AsSingle();

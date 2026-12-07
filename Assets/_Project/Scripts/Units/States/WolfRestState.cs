@@ -158,7 +158,7 @@ namespace WolfPack.Units.States
                     continue;
                 }
 
-                Vector3 candidate = Algorithms.PullAwayFromNavMeshEdge(hit.position, 0.95f);
+                Vector3 candidate = NavMeshQueryHelper.PullAwayFromNavMeshEdge(hit.position, 0.95f);
                 Vector3 deltaFromSelf = candidate - selfPos;
                 deltaFromSelf.y = 0f;
                 float movedDist = deltaFromSelf.magnitude;
@@ -183,7 +183,7 @@ namespace WolfPack.Units.States
             if (bestScore <= float.NegativeInfinity)
             {
                 Vector3 fallback = selfPos + baseAwayDir * baseDistance;
-                return Algorithms.SampleNavMeshOrFallback(fallback, selfPos);
+                return NavMeshQueryHelper.SampleNavMeshOrFallback(fallback, selfPos);
             }
 
             return bestPoint;

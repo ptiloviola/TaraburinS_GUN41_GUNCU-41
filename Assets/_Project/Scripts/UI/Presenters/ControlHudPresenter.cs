@@ -22,6 +22,7 @@ namespace WolfPack.UI.Presenters
         private readonly SelectionService _selectionService;
         private readonly ObjectsMover _objectsMover;
         private readonly UnitCommandService _commandService;
+        private readonly HoverContextPreviewService _hoverContextPreviewService;
 
         public ControlHudPresenter(
             ControlHudView hudView,
@@ -33,7 +34,8 @@ namespace WolfPack.UI.Presenters
             WorldTargetsSpawnerService targetsSpawnerService,
             SelectionService selectionService,
             ObjectsMover objectsMover,
-            UnitCommandService commandService)
+            UnitCommandService commandService,
+            HoverContextPreviewService hoverContextPreviewService)
         {
             _hudView = hudView != null ? hudView : throw new ArgumentNullException(nameof(hudView));
             _selectionBoxView = selectionBoxView != null ? selectionBoxView : throw new ArgumentNullException(nameof(selectionBoxView));
@@ -45,6 +47,7 @@ namespace WolfPack.UI.Presenters
             _selectionService = selectionService ?? throw new ArgumentNullException(nameof(selectionService));
             _objectsMover = objectsMover ?? throw new ArgumentNullException(nameof(objectsMover));
             _commandService = commandService ?? throw new ArgumentNullException(nameof(commandService));
+            _hoverContextPreviewService = hoverContextPreviewService ?? throw new ArgumentNullException(nameof(hoverContextPreviewService));
         }
 
         public void Initialize()
@@ -68,7 +71,7 @@ namespace WolfPack.UI.Presenters
             _selectionService.OnSelectionChanged += HandleSelectionChanged;
             _selectionService.OnSelectionBoxUpdated += HandleSelectionBoxUpdated;
             _objectsMover.OnMovementModeChanged += HandleMovementModeChanged;
-            _commandService.OnHoverContextChanged += HandleHoverContextChanged;
+            _hoverContextPreviewService.OnHoverContextChanged += HandleHoverContextChanged;
             _commandService.OnAttackMoveArmedChanged += HandleAttackMoveArmedChanged;
             _commandService.OnFormationPreviewUpdated += HandleFormationPreviewUpdated;
             _commandService.OnOrderQueuePathUpdated += HandleOrderQueuePathUpdated;
@@ -102,7 +105,7 @@ namespace WolfPack.UI.Presenters
             _selectionService.OnSelectionChanged -= HandleSelectionChanged;
             _selectionService.OnSelectionBoxUpdated -= HandleSelectionBoxUpdated;
             _objectsMover.OnMovementModeChanged -= HandleMovementModeChanged;
-            _commandService.OnHoverContextChanged -= HandleHoverContextChanged;
+            _hoverContextPreviewService.OnHoverContextChanged -= HandleHoverContextChanged;
             _commandService.OnAttackMoveArmedChanged -= HandleAttackMoveArmedChanged;
             _commandService.OnFormationPreviewUpdated -= HandleFormationPreviewUpdated;
             _commandService.OnOrderQueuePathUpdated -= HandleOrderQueuePathUpdated;

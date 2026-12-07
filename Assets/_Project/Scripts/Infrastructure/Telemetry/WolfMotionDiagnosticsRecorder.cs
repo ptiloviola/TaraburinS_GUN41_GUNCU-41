@@ -8,6 +8,7 @@ using UnityEngine.AI;
 using WolfPack.Commands;
 using WolfPack.Input;
 using WolfPack.Movement;
+using WolfPack.UI;
 using WolfPack.Units;
 using Zenject;
 
@@ -230,7 +231,8 @@ namespace WolfPack.Infrastructure.Telemetry
                     _statsList.Add(stats);
                 }
 
-                string stateLabel = wolf.CurrentStatusLabel;
+                WolfActivityStatus activityStatus = wolf.CurrentActivityStatus;
+                string stateLabel = WolfUiTextFormatter.FormatActivityStatus(activityStatus);
                 float realSpeed = agent.RealWorldSpeed;
                 float fwdSpeed = agent.SignedForwardWorldSpeed;
                 float latSpeed = agent.LateralWorldSpeed;
@@ -316,8 +318,8 @@ namespace WolfPack.Infrastructure.Telemetry
                     stalledFarCount++;
                 }
 
-                bool isMoveOrderNow = stateLabel == "Движение";
-                if (stats.WasMovingToGoal && stateLabel == "Покой")
+                bool isMoveOrderNow = activityStatus == WolfActivityStatus.Moving;
+                if (stats.WasMovingToGoal && activityStatus == WolfActivityStatus.Idle)
                 {
                     Vector3 delta = stats.LastGoalPosition - wolf.Position;
                     delta.y = 0f;

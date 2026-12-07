@@ -16,6 +16,25 @@ namespace WolfPack.Units
     [RequireComponent(typeof(MoveAgent), typeof(MovingGroupAgent))]
     public sealed class WolfUnitFacade : MonoBehaviour, IPoolableEntity, IWolfUnitContextActions
     {
+        private const float DefaultDominance = 50f;
+        private const float DefaultAlphaRankThreshold = 80f;
+        private const float DominanceDeltaEpsilon = 0.0001f;
+        private const float DominanceDecayEpsilon = 0.00001f;
+        private const float MaxSatietyNormalizedDivisor = 100f;
+        private const float MinDuelCooldownMultiplier = 0.75f;
+        private const float MaxDuelCooldownMultiplier = 1.35f;
+        private const float DeathBloodBurstOffsetY = 0.65f;
+        private const float DeathBloodBurstIntensity = 1.85f;
+        private const float CorpseCarveTimeToStationary = 0.25f;
+        private const float CorpseCarveRadius = 0.62f;
+        private const float MinConfiguredTrappedHowlDelay = 0.3f;
+        private const float FallbackTrappedHowlDelay = 2.0f;
+        private const float MinTrappedHowlCooldown = 7.0f;
+        private const float MaxTrappedHowlCooldown = 11.5f;
+        private const float VisualSpeedTargetScale = 0.85f;
+        private const float VisualSpeedBlendFactor = 0.14f;
+        private const float AttackMoveDirEpsilonSqr = 0.01f;
+
         [SerializeField] private MoveAgent _moveAgent;
         [SerializeField] private MovingGroupAgent _groupAgent;
         [SerializeField] private WolfAnimatorView _animatorView;
@@ -29,34 +48,26 @@ namespace WolfPack.Units
 
         private readonly WolfOrderQueue _orderQueue = new WolfOrderQueue();
         private readonly WolfVitalStatsModel _vitalStats = new WolfVitalStatsModel();
+        private readonly WolfImpactRecoilController _impactRecoil = new WolfImpactRecoilController();
         private readonly List<MovingGroupAgent> _singleAgentBuffer = new List<MovingGroupAgent>(1);
 
         private RuntimeBalanceService _balanceService;
         private ObjectsMover _objectsMover;
         private WolfSpawnerService _spawnerService;
+        private PackFeedingCoordinator _feedingCoordinator;
         private WorldTargetsSpawnerService _targetsSpawnerService;
         private PackVfxService _vfxService;
         private Camera _sceneCamera;
         private WolfStateContext _context;
-        private WolfStateMachine _stateMachine;
-        private WolfIdleState _idleState;
-        private WolfAttackState _attackState;
-        private WolfEatState _eatState;
-        private WolfDuelState _duelState;
-        private WolfRestState _restState;
-        private WolfHowlState _howlState;
-        private WolfDeadState _deadState;
-        private float _impactRecoilTimer;
-        private float _impactRecoilCooldown;
-        private Vector3 _impactRecoilVelocity;
+        private WolfStateSet _states;
         private bool _isInitialized;
 
         public MovingGroupAgent GroupAgent => _groupAgent;
         public Vector3 Position => transform.position;
-        public float Dominance => _context != null ? _context.Traits.Dominance : 50f;
+        public float Dominance => _context != null ? _context.Traits.Dominance : DefaultDominance;
         public float Satiety => _vitalStats.Satiety;
         public float CurrentHealth => _vitalStats.CurrentHealth;
-        public float MaxHealth => _balanceService != null ? WolfVitalStatsModel.GetMaxHealth(in _balanceService.Wolf) : 100f;
+        public float MaxHealth => _balanceService != null ? _balanceService.Wolf.MaxHealth : 0f;
         public bool IsDead => _vitalStats.IsDead;
 
         public float CombatPowerMultiplier
@@ -68,57 +79,44 @@ namespace WolfPack.Units
                 return _vitalStats.ComputeCombatPowerMultiplier(in traits, in _balanceService.Wolf);
             }
         }
+
         public bool IsAlpha => _context != null && _context.Traits.IsAlpha;
         public bool IsDesperatelyHungry => _balanceService != null && _vitalStats.IsDesperatelyHungry(in _balanceService.Wolf);
         public bool IsFullSatiety => _balanceService != null && _vitalStats.IsFullSatiety(in _balanceService.Wolf);
-        public bool IsCurrentlyEating => _stateMachine != null && _stateMachine.CurrentState == _eatState && _eatState.IsEatingInPlace;
-        public bool CanClaimVacatedFoodSlot(InteractableTargetBase foodTarget) => _stateMachine != null
-                                                                                  && _stateMachine.CurrentState == _eatState
-                                                                                  && _eatState.CanClaimVacatedSlot(foodTarget);
-        public bool IsActivelyAttacking => _stateMachine != null && _stateMachine.CurrentState == _attackState && !_attackState.IsWaitingForOpening;
-        public bool IsDueling => _stateMachine != null && _stateMachine.CurrentState == _duelState;
+        public bool IsCurrentlyEating => _states.Machine != null && _states.Machine.CurrentState == _states.Eat && _states.Eat.IsEatingInPlace;
+        public bool CanClaimVacatedFoodSlot(InteractableTargetBase foodTarget) => _states.Machine != null
+                                                                                  && _states.Machine.CurrentState == _states.Eat
+                                                                                  && _states.Eat.CanClaimVacatedSlot(foodTarget);
+        public bool IsActivelyAttacking => _states.Machine != null && _states.Machine.CurrentState == _states.Attack && !_states.Attack.IsWaitingForOpening;
+        public bool IsDueling => _states.Machine != null && _states.Machine.CurrentState == _states.Duel;
         public bool CanParticipateInDuel => _isInitialized
                                             && gameObject.activeInHierarchy
                                             && !IsDead
                                             && _vitalStats.IsDuelCooldownReady
                                             && !IsDueling
-                                            && (_stateMachine.CurrentState is WolfIdleState
-                                                || _stateMachine.CurrentState is WolfPatrolState);
+                                            && (_states.Machine.CurrentState is WolfIdleState
+                                                || _states.Machine.CurrentState is WolfPatrolState);
 
-        public string RankTitle => WolfVitalStatsModel.GetRankTitle(Dominance, IsAlpha);
+        public WolfRankTier RankTier => WolfVitalStatsModel.GetRankTier(
+            Dominance,
+            IsAlpha,
+            _balanceService != null ? _balanceService.Wolf.AlphaRankThreshold : DefaultAlphaRankThreshold);
 
-        public string CurrentStatusLabel
-        {
-            get
-            {
-                if (_stateMachine == null || _stateMachine.CurrentState == null) return "Покой";
-                IWolfState state = _stateMachine.CurrentState;
-                if (state == _deadState) return "Погиб";
-                if (state == _duelState) return "Стычка!";
-                if (state == _restState)
-                {
-                    if (_restState.IsLyingDown) return "Сытый (лежит)";
-                    return _restState.IsRestingInPlace ? "Сытый (отдыхает)" : "Отходит от еды";
-                }
-                if (state == _attackState) return _attackState.IsWaitingForOpening ? "Пробивается к цели" : "Атака";
-                if (state == _eatState) return _eatState.IsWaitingForOpening ? "Пробивается к еде" : "Ест";
-                if (state is WolfMoveCommandState) return "Движение";
-                if (state == _howlState) return _howlState.IsTrappedHowl ? "Заперт (воет!)" : "Вой";
-                if (state is WolfPatrolState) return "Патруль";
-                if (state is WolfAppearState) return "Появление";
-                return "Покой";
-            }
-        }
-        public bool IsBusyWithCommand => _stateMachine != null
-                                         && _stateMachine.CurrentState != null
-                                         && !(_stateMachine.CurrentState is WolfIdleState)
-                                         && !(_stateMachine.CurrentState is WolfPatrolState);
+        public WolfActivityStatus CurrentActivityStatus => _states.ResolveActivityStatus();
+
+        public bool IsBusyWithCommand => _states.Machine != null
+                                         && _states.Machine.CurrentState != null
+                                         && !(_states.Machine.CurrentState is WolfIdleState)
+                                         && !(_states.Machine.CurrentState is WolfPatrolState);
+
+        public bool HasQueuedOrders => _orderQueue.HasQueuedOrders;
 
         [Inject]
         public void Construct(
             RuntimeBalanceService balanceService,
             ObjectsMover objectsMover,
             WolfSpawnerService spawnerService,
+            PackFeedingCoordinator feedingCoordinator,
             WorldTargetsSpawnerService targetsSpawnerService,
             PackVfxService vfxService,
             Camera sceneCamera)
@@ -126,34 +124,11 @@ namespace WolfPack.Units
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _objectsMover = objectsMover != null ? objectsMover : throw new ArgumentNullException(nameof(objectsMover));
             _spawnerService = spawnerService ?? throw new ArgumentNullException(nameof(spawnerService));
+            _feedingCoordinator = feedingCoordinator ?? throw new ArgumentNullException(nameof(feedingCoordinator));
             _targetsSpawnerService = targetsSpawnerService ?? throw new ArgumentNullException(nameof(targetsSpawnerService));
             _vfxService = vfxService ?? throw new ArgumentNullException(nameof(vfxService));
             _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
             EnsureInitialized();
-        }
-
-        private void OnDestroy()
-        {
-            if (_balanceService != null)
-            {
-                _balanceService.OnBalanceChanged -= HandleRuntimeBalanceChanged;
-            }
-        }
-
-        private void HandleRuntimeBalanceChanged()
-        {
-            if (_isInitialized && _context != null && !IsDead)
-            {
-                ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-                float alphaThreshold = balance.AlphaRankThreshold > 50f ? balance.AlphaRankThreshold : 80f;
-                _context.Traits = _context.Traits.WithDominance(
-                    _context.Traits.Dominance,
-                    balance.MaxReactionDelay,
-                    alphaThreshold);
-                ApplyTraitsToVisualsAndAgent(resetSteering: false);
-                _vitalStats.ClampHealthToMax(in balance);
-                UpdateHealthBarVisual();
-            }
         }
 
         private void Awake()
@@ -166,6 +141,14 @@ namespace WolfPack.Units
             if (_healthBarView == null) _healthBarView = GetComponentInChildren<WorldHealthBarView>(true);
             if (_bodyCollider == null) _bodyCollider = GetComponent<Collider>();
             if (_corpseObstacle == null) _corpseObstacle = GetComponent<NavMeshObstacle>();
+        }
+
+        private void OnDestroy()
+        {
+            if (_balanceService != null)
+            {
+                _balanceService.OnBalanceChanged -= HandleRuntimeBalanceChanged;
+            }
         }
 
         private void EnsureInitialized()
@@ -199,31 +182,23 @@ namespace WolfPack.Units
                 _healthBarView.SetCamera(_sceneCamera);
             }
 
-            _stateMachine = new WolfStateMachine();
-
-            _idleState = new WolfIdleState(_context, _stateMachine);
-            WolfAppearState appearState = new WolfAppearState(_context, _stateMachine);
-            _howlState = new WolfHowlState(_context, _stateMachine, _idleState);
-            WolfPatrolState patrolState = new WolfPatrolState(_context, _stateMachine, _idleState);
-            WolfMoveCommandState moveCommandState = new WolfMoveCommandState(_context, _stateMachine, _idleState, HandleAttackMoveEnemySpotted);
-            _attackState = new WolfAttackState(_context, _stateMachine, _idleState);
-            _eatState = new WolfEatState(_context, _stateMachine, _idleState);
-            _duelState = new WolfDuelState(_context, _stateMachine, _idleState);
-            _restState = new WolfRestState(_context, _stateMachine);
-            _deadState = new WolfDeadState(_context, _stateMachine);
-
-            _stateMachine.RegisterState(_idleState);
-            _stateMachine.RegisterState(appearState);
-            _stateMachine.RegisterState(_howlState);
-            _stateMachine.RegisterState(patrolState);
-            _stateMachine.RegisterState(moveCommandState);
-            _stateMachine.RegisterState(_attackState);
-            _stateMachine.RegisterState(_eatState);
-            _stateMachine.RegisterState(_duelState);
-            _stateMachine.RegisterState(_restState);
-            _stateMachine.RegisterState(_deadState);
-
+            _states = WolfStateMachineFactory.Create(_context, HandleAttackMoveEnemySpotted);
             _isInitialized = true;
+        }
+
+        private void HandleRuntimeBalanceChanged()
+        {
+            if (_isInitialized && _context != null && !IsDead)
+            {
+                ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
+                _context.Traits = _context.Traits.WithDominance(
+                    _context.Traits.Dominance,
+                    balance.MaxReactionDelay,
+                    balance.AlphaRankThreshold);
+                ApplyTraitsToVisualsAndAgent(resetSteering: false);
+                _vitalStats.ClampHealthToMax(in balance);
+                UpdateHealthBarVisual();
+            }
         }
 
         public void OnSpawned()
@@ -234,9 +209,7 @@ namespace WolfPack.Units
             _moveAgent.SetAgentEnabled(true);
             _orderQueue.Clear();
             _vitalStats.ResetForSpawn(in _balanceService.Wolf, _context.Rng);
-            _impactRecoilTimer = 0f;
-            _impactRecoilCooldown = 0f;
-            _impactRecoilVelocity = Vector3.zero;
+            _impactRecoil.Reset();
             if (_bodyCollider != null) _bodyCollider.enabled = true;
             if (_rankIndicatorView != null) _rankIndicatorView.gameObject.SetActive(true);
             if (_healthBarView != null)
@@ -250,7 +223,8 @@ namespace WolfPack.Units
             _animatorView.ResetAnimator();
             SetSelected(false);
 
-            AssignIndividualTraits();
+            _context.Traits = WolfVitalStatsModel.CreateInitialTraits(in _balanceService.Wolf, _context.Rng);
+            ApplyTraitsToVisualsAndAgent(resetSteering: true);
 
             _context.PatrolOrigin = transform.position;
             _context.InteractionTarget = null;
@@ -258,46 +232,53 @@ namespace WolfPack.Units
             _context.ShouldSprint = false;
             _context.IsAttackMoveActive = false;
 
-            _stateMachine.ChangeState<WolfAppearState>();
+            _states.Machine.ChangeState<WolfAppearState>();
         }
 
-        private void AssignIndividualTraits()
+        public void OnDespawned()
         {
-            _context.Traits = WolfVitalStatsModel.CreateInitialTraits(in _balanceService.Wolf, _context.Rng);
-            ApplyTraitsToVisualsAndAgent(resetSteering: true);
+            if (_corpseObstacle != null) _corpseObstacle.enabled = false;
+            _moveAgent?.SetAgentEnabled(true);
+            _orderQueue.Clear();
+            _states.Machine?.Stop();
+            _objectsMover?.CancelAgentMovement(_groupAgent);
+            SetSelected(false);
+
+            if (_context != null)
+            {
+                _context.InteractionTarget = null;
+                _context.IsAttackMoveActive = false;
+            }
         }
 
         public void AddDominance(float delta)
         {
-            if (_context == null || Mathf.Abs(delta) < 0.0001f)
+            if (_context == null || Mathf.Abs(delta) < DominanceDeltaEpsilon)
             {
                 return;
             }
 
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-            float alphaThreshold = balance.AlphaRankThreshold > 50f ? balance.AlphaRankThreshold : 80f;
             _context.Traits = _context.Traits.WithDominance(
                 _context.Traits.Dominance + delta,
                 balance.MaxReactionDelay,
-                alphaThreshold);
+                balance.AlphaRankThreshold);
 
             ApplyTraitsToVisualsAndAgent(resetSteering: false);
         }
 
         public void AddSatiety(float rawAmount)
         {
-            if (_context == null)
+            if (_context != null)
             {
-                return;
+                _vitalStats.AddSatiety(rawAmount, _context.Traits.NormalizedDominance);
             }
-
-            _vitalStats.AddSatiety(rawAmount, _context.Traits.NormalizedDominance);
         }
 
         public void EnterRestAfterFeeding()
         {
             _objectsMover.CancelAgentMovement(_groupAgent);
-            _stateMachine.ChangeState<WolfRestState>();
+            _states.Machine.ChangeState<WolfRestState>();
         }
 
         public void StartDuel(WolfUnitFacade opponent, bool isWinner)
@@ -307,12 +288,353 @@ namespace WolfPack.Units
                 return;
             }
 
-            _vitalStats.SetDuelCooldown(_balanceService.Wolf.DuelCooldown * _context.NextRandomRange(0.75f, 1.35f));
+            float cooldown = _balanceService.Wolf.DuelCooldown * _context.NextRandomRange(MinDuelCooldownMultiplier, MaxDuelCooldownMultiplier);
+            _vitalStats.SetDuelCooldown(cooldown);
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.DuelOpponent = opponent;
             _context.IsDuelWinner = isWinner;
-            _stateMachine.ChangeState<WolfDuelState>();
+            _states.Machine.ChangeState<WolfDuelState>();
         }
+
+        public void ApplyDamage(float amount)
+        {
+            if (!_vitalStats.ApplyDamage(amount, out bool justDied))
+            {
+                return;
+            }
+
+            UpdateHealthBarVisual();
+
+            if (justDied)
+            {
+                SpawnBloodBurst(transform.position + Vector3.up * DeathBloodBurstOffsetY, Vector3.up, DeathBloodBurstIntensity);
+                _vfxService?.SpawnDeathBloodPool(transform.position);
+                _orderQueue.Clear();
+                _objectsMover.CancelAgentMovement(_groupAgent);
+                SetSelected(false);
+                if (_bodyCollider != null) _bodyCollider.enabled = false;
+                if (_rankIndicatorView != null) _rankIndicatorView.gameObject.SetActive(false);
+                if (_healthBarView != null) _healthBarView.gameObject.SetActive(false);
+                _spawnerService.NotifyWolfDied(this);
+                _states.Machine.ChangeState<WolfDeadState>();
+            }
+        }
+
+        public void AwardDuelKillBonus()
+        {
+            if (IsDead || _balanceService == null)
+            {
+                return;
+            }
+
+            AddDominance(_balanceService.Wolf.DominancePerDuelKillBonus);
+            if (_states.Machine != null && !(_states.Machine.CurrentState is WolfDeadState))
+            {
+                _states.Machine.ChangeState<WolfHowlState>();
+            }
+        }
+
+        public void ConvertToCorpseObstacle()
+        {
+            _states.Machine?.Stop();
+            _objectsMover?.CancelAgentMovement(_groupAgent);
+            _moveAgent.SetAgentEnabled(false);
+            _animatorView?.FreezeCorpsePose();
+
+            if (_corpseObstacle != null)
+            {
+                _corpseObstacle.carving = true;
+                _corpseObstacle.carveOnlyStationary = true;
+                _corpseObstacle.carvingTimeToStationary = CorpseCarveTimeToStationary;
+                _corpseObstacle.radius = CorpseCarveRadius;
+                _corpseObstacle.enabled = true;
+            }
+        }
+
+        public void NotifyDeathFinished()
+        {
+            _spawnerService.HandleWolfDeathFinished(this);
+        }
+
+        public void Tick(float deltaTime)
+        {
+            _vitalStats.TickCooldowns(deltaTime);
+            _impactRecoil.Tick(deltaTime, IsDead, _moveAgent, _animatorView);
+
+            if (_balanceService != null && !IsDead)
+            {
+                _vitalStats.TickVitals(
+                    deltaTime,
+                    in _balanceService.Wolf,
+                    IsCurrentlyEating,
+                    IsActivelyAttacking,
+                    out bool healthChanged,
+                    out float dominanceDecayDelta);
+
+                if (healthChanged)
+                {
+                    UpdateHealthBarVisual();
+                }
+
+                if (Mathf.Abs(dominanceDecayDelta) > DominanceDecayEpsilon)
+                {
+                    AddDominance(dominanceDecayDelta);
+                }
+
+                if (_rankIndicatorView != null && _context != null)
+                {
+                    _rankIndicatorView.UpdateVisual(
+                        _context.Traits.NormalizedDominance,
+                        _context.Traits.IsAlpha,
+                        _vitalStats.Satiety / MaxSatietyNormalizedDivisor,
+                        IsDesperatelyHungry,
+                        deltaTime);
+                }
+            }
+
+            if (_moveAgent != null)
+            {
+                _moveAgent.IsDesperatelyHungry = IsDesperatelyHungry;
+                _moveAgent.IsLyingDown = _states.Machine != null
+                                         && _states.Machine.CurrentState == _states.Rest
+                                         && _states.Rest.IsLyingDown;
+            }
+
+            _states.Machine?.Tick(deltaTime);
+            CheckTrappedDistressHowl();
+        }
+
+        public void TickLocomotion(float deltaTime)
+        {
+            if (_moveAgent != null && _balanceService != null && !IsDead && !_impactRecoil.IsRecoiling)
+            {
+                ref readonly WolfBalanceData wolfBalance = ref _balanceService.Wolf;
+                _moveAgent.TickLocomotion(deltaTime, wolfBalance.SprintRunSpeed, wolfBalance.PatrolWalkSpeed);
+            }
+        }
+
+        public void TickMoveAgentLate(float deltaTime, CrowdSteeringSystem crowdSteering = null)
+        {
+            if (!IsDead && _moveAgent != null)
+            {
+                _moveAgent.TickLate(deltaTime, crowdSteering);
+            }
+        }
+
+        public void TickAnimatorLate(float deltaTime)
+        {
+            if (_animatorView == null)
+            {
+                return;
+            }
+
+            if (_moveAgent != null && _balanceService != null && !IsDead)
+            {
+                float forwardGroundSpeed = Mathf.Max(0f, _moveAgent.SignedForwardWorldSpeed);
+                float visualSpeed = _moveAgent.HasActiveDestination
+                    ? Mathf.Lerp(forwardGroundSpeed, Mathf.Max(forwardGroundSpeed, _moveAgent.CurrentSpeed * VisualSpeedTargetScale), VisualSpeedBlendFactor)
+                    : forwardGroundSpeed;
+                _animatorView.UpdateLocomotion(
+                    visualSpeed,
+                    in _balanceService.Wolf,
+                    deltaTime,
+                    _moveAgent.CurrentTurnNormalized,
+                    _moveAgent.CurrentTurnSharpness,
+                    _moveAgent.IsPivotingInPlace,
+                    _moveAgent.ReverseStepIntensity,
+                    _moveAgent.BackwardPushSpeed);
+            }
+
+            _animatorView.ApplyPostAnimatorCorrections(deltaTime);
+        }
+
+        public void SyncHealthBarBillboard(Quaternion cameraRotation)
+        {
+            if (!IsDead && _healthBarView != null)
+            {
+                _healthBarView.SyncBillboard(cameraRotation);
+            }
+        }
+
+        public void SetSelected(bool isSelected)
+        {
+            if (isSelected && IsDead)
+            {
+                return;
+            }
+
+            if (_selectionVisual != null)
+            {
+                _selectionVisual.SetSelected(isSelected);
+            }
+        }
+
+        public void ReactToSnarl(Vector3 aggressorPosition, bool roarBack)
+        {
+            if (!IsDead && IsCurrentlyEating)
+            {
+                _states.Eat.TriggerSnarlReaction(aggressorPosition, roarBack);
+            }
+        }
+
+        public void ClaimVacatedFoodSlot(Vector3 slotPosition)
+        {
+            if (!IsDead && _states.Machine != null && _states.Machine.CurrentState == _states.Eat)
+            {
+                _states.Eat.ClaimVacatedSlot(slotPosition);
+            }
+        }
+
+        public void TriggerImpactRecoil(Vector3 impactNormal, float closingSpeed)
+        {
+            if (IsDead || !gameObject.activeInHierarchy)
+            {
+                return;
+            }
+
+            _impactRecoil.TryTrigger(impactNormal, closingSpeed, transform.forward, _moveAgent, _animatorView);
+        }
+
+        public void ClearOrderQueue() => _orderQueue.Clear();
+
+        public void EnqueueOrder(WolfOrder order)
+        {
+            if (IsDead)
+            {
+                return;
+            }
+
+            if (!IsBusyWithCommand && _orderQueue.Count == 0)
+            {
+                ExecuteSingleOrder(order);
+                return;
+            }
+
+            _orderQueue.Enqueue(order);
+        }
+
+        public void EnterMoveCommandState(Vector3 destination, bool isSprint, bool isAttackMove = false)
+        {
+            if (IsDead)
+            {
+                return;
+            }
+
+            _vitalStats.ClearTrappedHowlCooldown();
+            _context.CommandTargetPosition = destination;
+            _context.InteractionTarget = null;
+            _context.ShouldSprint = isSprint;
+            _context.IsAttackMoveActive = isAttackMove;
+            _states.Machine.ChangeState<WolfMoveCommandState>();
+        }
+
+        public void CommandAttack(AttackTargetView target, Vector3 assignedSlotPosition, bool isSprint)
+        {
+            if (IsDead) return;
+            if (target == null) throw new ArgumentNullException(nameof(target));
+
+            _vitalStats.ClearTrappedHowlCooldown();
+            _objectsMover.CancelAgentMovement(_groupAgent);
+            _context.InteractionTarget = target;
+            _context.AssignedSlotPosition = assignedSlotPosition;
+            _context.ShouldSprint = isSprint;
+            _context.IsAttackMoveActive = false;
+            _states.Machine.ChangeState<WolfAttackState>();
+        }
+
+        public void CommandEat(ResourcePointView resourceTarget, Vector3 assignedSlotPosition, bool isSprint)
+        {
+            if (IsDead) return;
+            if (resourceTarget == null) throw new ArgumentNullException(nameof(resourceTarget));
+
+            _vitalStats.ClearTrappedHowlCooldown();
+            _objectsMover.CancelAgentMovement(_groupAgent);
+            _context.InteractionTarget = resourceTarget;
+            _context.AssignedSlotPosition = assignedSlotPosition;
+            _context.ShouldSprint = isSprint;
+            _context.IsAttackMoveActive = false;
+            _states.Machine.ChangeState<WolfEatState>();
+        }
+
+        public void CommandPatrol()
+        {
+            if (IsDead) return;
+
+            _orderQueue.Clear();
+            _objectsMover.CancelAgentMovement(_groupAgent);
+            _context.PatrolOrigin = transform.position;
+            _context.InteractionTarget = null;
+            _context.IsAttackMoveActive = false;
+            _states.Machine.ChangeState<WolfPatrolState>();
+        }
+
+        public void CommandStop()
+        {
+            if (IsDead) return;
+
+            _orderQueue.Clear();
+            _objectsMover.CancelAgentMovement(_groupAgent);
+            _context.InteractionTarget = null;
+            _context.IsAttackMoveActive = false;
+            _states.Idle.SetAutoReturnToPatrol(false);
+            _states.Machine.ChangeState<WolfIdleState>();
+        }
+
+        public void CopyPlannedPathPoints(List<Vector3> results)
+        {
+            _orderQueue.CopyPlannedPathPoints(
+                transform.position,
+                _context.InteractionTarget,
+                _moveAgent.HasActiveDestination,
+                _context.CommandTargetPosition,
+                results);
+        }
+
+        public void NotifyEnemyKilled()
+        {
+            if (_orderQueue.HasQueuedOrders)
+            {
+                NotifyOrderCompleted();
+                return;
+            }
+
+            if (_context.Rng.NextDouble() < _balanceService.Wolf.VictoryHowlChance)
+            {
+                _states.Machine.ChangeState<WolfHowlState>();
+                return;
+            }
+
+            _states.Idle.SetAutoReturnToPatrol(true);
+            _states.Machine.ChangeState<WolfIdleState>();
+        }
+
+        public void NotifyOrderCompleted()
+        {
+            while (_orderQueue.TryDequeue(out WolfOrder next))
+            {
+                if (ExecuteSingleOrder(next))
+                {
+                    return;
+                }
+            }
+
+            _states.Idle.SetPostCommandReturnToPatrol();
+            _states.Machine.ChangeState<WolfIdleState>();
+        }
+
+        public WolfUnitFacade FindNearbyEatingNeighbor(float maxDistance) => _feedingCoordinator.FindNearbyEatingWolf(this, maxDistance);
+
+        public AttackTargetView FindNearestEnemy(Vector3 fromPosition, float maxRange) => _targetsSpawnerService.FindNearestAttackTarget(fromPosition, maxRange);
+
+        public int CountNearbyActiveWolves(Vector3 worldPosition, float radius) => _feedingCoordinator.CountNearbyActiveWolves(worldPosition, radius, this);
+
+        public bool TryFindLeastCrowdedFoodSlot(InteractableTargetBase foodTarget, out Vector3 bestSlot) => _feedingCoordinator.TryFindLeastCrowdedFoodSlot(foodTarget, this, out bestSlot);
+
+        public void NotifyFeedingSlotVacated(InteractableTargetBase foodTarget, Vector3 vacatedSlotPosition) => _feedingCoordinator.NotifyFeedingSlotVacated(foodTarget, vacatedSlotPosition, this);
+
+        public void SpawnBloodBurst(Vector3 worldPosition, Vector3 sprayDirection, float intensity = 1f) => _vfxService?.SpawnBloodFleshBurst(worldPosition, sprayDirection, intensity);
+
+        public void SpawnFoodBurst(Vector3 worldPosition, Vector3 sprayDirection, Color foodColor, float intensity = 1f) => _vfxService?.SpawnFoodFlakesBurst(worldPosition, sprayDirection, foodColor, intensity);
 
         private void ApplyTraitsToVisualsAndAgent(bool resetSteering)
         {
@@ -344,66 +666,6 @@ namespace WolfPack.Units
             }
         }
 
-        public void ApplyDamage(float amount)
-        {
-            if (!_vitalStats.ApplyDamage(amount, out bool justDied))
-            {
-                return;
-            }
-
-            UpdateHealthBarVisual();
-
-            if (justDied)
-            {
-                SpawnBloodBurst(transform.position + Vector3.up * 0.65f, Vector3.up, 1.85f);
-                _vfxService?.SpawnDeathBloodPool(transform.position);
-                _orderQueue.Clear();
-                _objectsMover.CancelAgentMovement(_groupAgent);
-                SetSelected(false);
-                if (_bodyCollider != null) _bodyCollider.enabled = false;
-                if (_rankIndicatorView != null) _rankIndicatorView.gameObject.SetActive(false);
-                if (_healthBarView != null) _healthBarView.gameObject.SetActive(false);
-                _spawnerService.NotifyWolfDied(this);
-                _stateMachine.ChangeState<WolfDeadState>();
-            }
-        }
-
-        public void AwardDuelKillBonus()
-        {
-            if (IsDead || _balanceService == null)
-            {
-                return;
-            }
-
-            AddDominance(_balanceService.Wolf.DominancePerDuelKillBonus);
-            if (_stateMachine != null && !(_stateMachine.CurrentState is WolfDeadState))
-            {
-                _stateMachine.ChangeState<WolfHowlState>();
-            }
-        }
-
-        public void ConvertToCorpseObstacle()
-        {
-            _stateMachine?.Stop();
-            _objectsMover?.CancelAgentMovement(_groupAgent);
-            _moveAgent.SetAgentEnabled(false);
-            _animatorView?.FreezeCorpsePose();
-
-            if (_corpseObstacle != null)
-            {
-                _corpseObstacle.carving = true;
-                _corpseObstacle.carveOnlyStationary = true;
-                _corpseObstacle.carvingTimeToStationary = 0.25f;
-                _corpseObstacle.radius = 0.62f;
-                _corpseObstacle.enabled = true;
-            }
-        }
-
-        public void NotifyDeathFinished()
-        {
-            _spawnerService.HandleWolfDeathFinished(this);
-        }
-
         private void UpdateHealthBarVisual()
         {
             if (_healthBarView != null)
@@ -412,322 +674,22 @@ namespace WolfPack.Units
             }
         }
 
-        public void OnDespawned()
+        private void CheckTrappedDistressHowl()
         {
-            if (_corpseObstacle != null) _corpseObstacle.enabled = false;
-            _moveAgent?.SetAgentEnabled(true);
-            _orderQueue.Clear();
-            _stateMachine?.Stop();
-            _objectsMover?.CancelAgentMovement(_groupAgent);
-            SetSelected(false);
-
-            if (_context != null)
-            {
-                _context.InteractionTarget = null;
-                _context.IsAttackMoveActive = false;
-            }
-        }
-
-        public void Tick(float deltaTime)
-        {
-            _vitalStats.TickCooldowns(deltaTime);
-
-            if (_impactRecoilCooldown > 0f)
-            {
-                _impactRecoilCooldown -= deltaTime;
-            }
-
-            if (_impactRecoilTimer > 0f)
-            {
-                _impactRecoilTimer -= deltaTime;
-                if (_impactRecoilVelocity.sqrMagnitude > 0.01f)
-                {
-                    _moveAgent.ApplySeparationOffset(_impactRecoilVelocity * deltaTime);
-                    _impactRecoilVelocity = Vector3.Lerp(_impactRecoilVelocity, Vector3.zero, Mathf.Clamp01(6.5f * deltaTime));
-                }
-
-                if (_impactRecoilTimer <= 0f)
-                {
-                    _moveAgent.SetMovementPaused(false);
-                    _animatorView?.SetClampHorizontalMotion(false);
-                    if (!IsDead && _moveAgent.HasActiveDestination)
-                    {
-                        _animatorView?.CrossFade(GameConstants.AnimatorStates.Locomotion, 0.14f);
-                    }
-                }
-            }
-
-            if (_balanceService != null && !IsDead)
-            {
-                _vitalStats.TickVitals(
-                    deltaTime,
-                    in _balanceService.Wolf,
-                    IsCurrentlyEating,
-                    IsActivelyAttacking,
-                    out bool healthChanged,
-                    out float dominanceDecayDelta);
-
-                if (healthChanged)
-                {
-                    UpdateHealthBarVisual();
-                }
-
-                if (Mathf.Abs(dominanceDecayDelta) > 0.00001f)
-                {
-                    AddDominance(dominanceDecayDelta);
-                }
-
-                if (_rankIndicatorView != null && _context != null)
-                {
-                    _rankIndicatorView.UpdateVisual(
-                        _context.Traits.NormalizedDominance,
-                        _context.Traits.IsAlpha,
-                        _vitalStats.Satiety / 100f,
-                        IsDesperatelyHungry,
-                        deltaTime);
-                }
-            }
-
-            if (_moveAgent != null)
-            {
-                _moveAgent.IsDesperatelyHungry = IsDesperatelyHungry;
-                _moveAgent.IsLyingDown = _stateMachine != null && _stateMachine.CurrentState == _restState && _restState.IsLyingDown;
-            }
-
-            _stateMachine?.Tick(deltaTime);
-
-            // If the wolf has tried in vain to reach an unreachable destination for a sustained period
-            // (e.g. sealed inside the maze behind corpses), stop pacing and let out a distress howl!
-            float trappedDelay = _balanceService != null && _balanceService.Wolf.TrappedHowlDelaySeconds > 0.3f
+            float trappedDelay = _balanceService != null && _balanceService.Wolf.TrappedHowlDelaySeconds > MinConfiguredTrappedHowlDelay
                 ? _balanceService.Wolf.TrappedHowlDelaySeconds
-                : 2.0f;
-            if (!IsDead && _moveAgent != null && _moveAgent.IsTrappedUnreachable(trappedDelay) && _vitalStats.IsTrappedHowlReady)
-            {
-                IWolfState current = _stateMachine?.CurrentState;
-                bool isTryingToReachGoal = current is WolfMoveCommandState
-                                           || current is WolfPatrolState
-                                           || (current == _attackState && !IsActivelyAttacking)
-                                           || (current == _eatState && !IsCurrentlyEating);
-                if (isTryingToReachGoal)
-                {
-                    _orderQueue.Clear();
-                    _objectsMover.CancelAgentMovement(_groupAgent);
-                    _context.InteractionTarget = null;
-                    _context.IsAttackMoveActive = false;
-                    _moveAgent.ResetUnreachableTracking();
-                    _vitalStats.SetTrappedHowlCooldown(_context.NextRandomRange(7.0f, 11.5f));
-                    _howlState.SetTrappedHowl(true);
-                    _stateMachine.ChangeState<WolfHowlState>();
-                }
-            }
-        }
-
-        public void TickLocomotion(float deltaTime)
-        {
-            if (_moveAgent != null && _balanceService != null && !IsDead && _impactRecoilTimer <= 0f)
-            {
-                ref readonly WolfBalanceData wolfBalance = ref _balanceService.Wolf;
-                _moveAgent.TickLocomotion(deltaTime, wolfBalance.SprintRunSpeed, wolfBalance.PatrolWalkSpeed);
-            }
-        }
-
-        public void TickMoveAgentLate(float deltaTime, CrowdSteeringSystem crowdSteering = null)
-        {
-            if (!IsDead && _moveAgent != null)
-            {
-                _moveAgent.TickLate(deltaTime, crowdSteering);
-            }
-        }
-
-        public void TickAnimatorLate(float deltaTime)
-        {
-            if (_animatorView != null)
-            {
-                if (_moveAgent != null && _balanceService != null && !IsDead)
-                {
-                    // Drive paw cadence from forward-aligned ground speed so pure lateral crowd pushes & wall stops never churn legs
-                    float forwardGroundSpeed = Mathf.Max(0f, _moveAgent.SignedForwardWorldSpeed);
-                    float visualSpeed = _moveAgent.HasActiveDestination
-                        ? Mathf.Lerp(forwardGroundSpeed, Mathf.Max(forwardGroundSpeed, _moveAgent.CurrentSpeed * 0.85f), 0.14f)
-                        : forwardGroundSpeed;
-                    _animatorView.UpdateLocomotion(
-                        visualSpeed,
-                        in _balanceService.Wolf,
-                        deltaTime,
-                        _moveAgent.CurrentTurnNormalized,
-                        _moveAgent.CurrentTurnSharpness,
-                        _moveAgent.IsPivotingInPlace,
-                        _moveAgent.ReverseStepIntensity,
-                        _moveAgent.BackwardPushSpeed);
-                }
-
-                _animatorView.ApplyPostAnimatorCorrections(deltaTime);
-            }
-        }
-
-        public void SyncHealthBarBillboard(Quaternion cameraRotation)
-        {
-            if (!IsDead && _healthBarView != null)
-            {
-                _healthBarView.SyncBillboard(cameraRotation);
-            }
-        }
-
-        public void SetSelected(bool isSelected)
-        {
-            if (isSelected && IsDead)
+                : FallbackTrappedHowlDelay;
+            if (IsDead || _moveAgent == null || !_moveAgent.IsTrappedUnreachable(trappedDelay) || !_vitalStats.IsTrappedHowlReady)
             {
                 return;
             }
 
-            if (_selectionVisual != null)
-            {
-                _selectionVisual.SetSelected(isSelected);
-            }
-        }
-
-        public void ReactToSnarl(Vector3 aggressorPosition, bool roarBack)
-        {
-            if (!IsDead && IsCurrentlyEating)
-            {
-                _eatState.TriggerSnarlReaction(aggressorPosition, roarBack);
-            }
-        }
-
-        public void ClaimVacatedFoodSlot(Vector3 slotPosition)
-        {
-            if (!IsDead && _stateMachine != null && _stateMachine.CurrentState == _eatState)
-            {
-                _eatState.ClaimVacatedSlot(slotPosition);
-            }
-        }
-
-        public void TriggerImpactRecoil(Vector3 impactNormal, float closingSpeed)
-        {
-            if (IsDead || _impactRecoilCooldown > 0f || !gameObject.activeInHierarchy || _moveAgent == null)
-            {
-                return;
-            }
-
-            impactNormal.y = 0f;
-            if (impactNormal.sqrMagnitude < 0.001f)
-            {
-                impactNormal = -transform.forward;
-            }
-            else
-            {
-                impactNormal.Normalize();
-            }
-
-            _impactRecoilTimer = 0.46f;
-            _impactRecoilCooldown = 1.65f;
-            _impactRecoilVelocity = impactNormal * Mathf.Clamp(closingSpeed * 0.60f, 2.2f, 5.0f);
-
-            _moveAgent.SetMovementPaused(true);
-            if (_animatorView != null)
-            {
-                _animatorView.SetClampHorizontalMotion(true, 0.32f);
-                _animatorView.CrossFade(GameConstants.AnimatorStates.HitBackStep, 0.06f, true);
-            }
-        }
-
-        public void ClearOrderQueue()
-        {
-            _orderQueue.Clear();
-        }
-
-        public void EnqueueOrder(WolfOrder order)
-        {
-            if (IsDead)
-            {
-                return;
-            }
-
-            if (!IsBusyWithCommand && _orderQueue.Count == 0)
-            {
-                ExecuteSingleOrder(order);
-                return;
-            }
-
-            _orderQueue.Enqueue(order);
-        }
-
-        public void EnterMoveCommandState(Vector3 destination, bool isSprint, bool isAttackMove = false)
-        {
-            if (IsDead)
-            {
-                return;
-            }
-
-            _vitalStats.ClearTrappedHowlCooldown();
-            _context.CommandTargetPosition = destination;
-            _context.InteractionTarget = null;
-            _context.ShouldSprint = isSprint;
-            _context.IsAttackMoveActive = isAttackMove;
-
-            _stateMachine.ChangeState<WolfMoveCommandState>();
-        }
-
-        public void CommandAttack(AttackTargetView target, Vector3 assignedSlotPosition, bool isSprint)
-        {
-            if (IsDead)
-            {
-                return;
-            }
-
-            if (target == null)
-            {
-                throw new ArgumentNullException(nameof(target));
-            }
-
-            _vitalStats.ClearTrappedHowlCooldown();
-            _objectsMover.CancelAgentMovement(_groupAgent);
-            _context.InteractionTarget = target;
-            _context.AssignedSlotPosition = assignedSlotPosition;
-            _context.ShouldSprint = isSprint;
-            _context.IsAttackMoveActive = false;
-            _stateMachine.ChangeState<WolfAttackState>();
-        }
-
-        public void CommandEat(ResourcePointView resourceTarget, Vector3 assignedSlotPosition, bool isSprint)
-        {
-            if (IsDead)
-            {
-                return;
-            }
-
-            if (resourceTarget == null)
-            {
-                throw new ArgumentNullException(nameof(resourceTarget));
-            }
-
-            _vitalStats.ClearTrappedHowlCooldown();
-            _objectsMover.CancelAgentMovement(_groupAgent);
-            _context.InteractionTarget = resourceTarget;
-            _context.AssignedSlotPosition = assignedSlotPosition;
-            _context.ShouldSprint = isSprint;
-            _context.IsAttackMoveActive = false;
-            _stateMachine.ChangeState<WolfEatState>();
-        }
-
-        public void CommandPatrol()
-        {
-            if (IsDead)
-            {
-                return;
-            }
-
-            _orderQueue.Clear();
-            _objectsMover.CancelAgentMovement(_groupAgent);
-            _context.PatrolOrigin = transform.position;
-            _context.InteractionTarget = null;
-            _context.IsAttackMoveActive = false;
-            _stateMachine.ChangeState<WolfPatrolState>();
-        }
-
-        public void CommandStop()
-        {
-            if (IsDead)
+            IWolfState current = _states.Machine?.CurrentState;
+            bool isTryingToReachGoal = current is WolfMoveCommandState
+                                       || current is WolfPatrolState
+                                       || (current == _states.Attack && !IsActivelyAttacking)
+                                       || (current == _states.Eat && !IsCurrentlyEating);
+            if (!isTryingToReachGoal)
             {
                 return;
             }
@@ -736,52 +698,10 @@ namespace WolfPack.Units
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = null;
             _context.IsAttackMoveActive = false;
-            _idleState.SetAutoReturnToPatrol(false);
-            _stateMachine.ChangeState<WolfIdleState>();
-        }
-
-        public bool HasQueuedOrders => _orderQueue.HasQueuedOrders;
-
-        public void CopyPlannedPathPoints(List<Vector3> results)
-        {
-            _orderQueue.CopyPlannedPathPoints(
-                transform.position,
-                _context.InteractionTarget,
-                _moveAgent.HasActiveDestination,
-                _context.CommandTargetPosition,
-                results);
-        }
-
-        public void NotifyEnemyKilled()
-        {
-            if (_orderQueue.HasQueuedOrders)
-            {
-                NotifyOrderCompleted();
-                return;
-            }
-
-            if (_context.Rng.NextDouble() < _balanceService.Wolf.VictoryHowlChance)
-            {
-                _stateMachine.ChangeState<WolfHowlState>();
-                return;
-            }
-
-            _idleState.SetAutoReturnToPatrol(true);
-            _stateMachine.ChangeState<WolfIdleState>();
-        }
-
-        public void NotifyOrderCompleted()
-        {
-            while (_orderQueue.TryDequeue(out WolfOrder next))
-            {
-                if (ExecuteSingleOrder(next))
-                {
-                    return;
-                }
-            }
-
-            _idleState.SetPostCommandReturnToPatrol();
-            _stateMachine.ChangeState<WolfIdleState>();
+            _moveAgent.ResetUnreachableTracking();
+            _vitalStats.SetTrappedHowlCooldown(_context.NextRandomRange(MinTrappedHowlCooldown, MaxTrappedHowlCooldown));
+            _states.Howl.SetTrappedHowl(true);
+            _states.Machine.ChangeState<WolfHowlState>();
         }
 
         private bool ExecuteSingleOrder(WolfOrder order)
@@ -820,53 +740,18 @@ namespace WolfPack.Units
         {
             _orderQueue.Prepend(WolfOrder.AttackMove(resumeDestination, isSprint));
 
-            Vector3 dirFromEnemy = (transform.position - enemy.Position);
+            Vector3 dirFromEnemy = transform.position - enemy.Position;
             dirFromEnemy.y = 0f;
-            if (dirFromEnemy.sqrMagnitude < 0.01f)
+            if (dirFromEnemy.sqrMagnitude < AttackMoveDirEpsilonSqr)
             {
                 dirFromEnemy = Vector3.forward;
             }
 
-            Vector3 slotPos = Algorithms.SampleNavMeshOrFallback(
+            Vector3 slotPos = NavMeshQueryHelper.SampleNavMeshOrFallback(
                 enemy.Position + dirFromEnemy.normalized * enemy.InteractionRadius,
                 enemy.Position);
 
             CommandAttack(enemy, slotPos, true);
-        }
-
-        public WolfUnitFacade FindNearbyEatingNeighbor(float maxDistance)
-        {
-            return _spawnerService.FindNearbyEatingWolf(this, maxDistance);
-        }
-
-        public AttackTargetView FindNearestEnemy(Vector3 fromPosition, float maxRange)
-        {
-            return _targetsSpawnerService.FindNearestAttackTarget(fromPosition, maxRange);
-        }
-
-        public int CountNearbyActiveWolves(Vector3 worldPosition, float radius)
-        {
-            return _spawnerService.CountNearbyActiveWolves(worldPosition, radius, this);
-        }
-
-        public bool TryFindLeastCrowdedFoodSlot(InteractableTargetBase foodTarget, out Vector3 bestSlot)
-        {
-            return _spawnerService.TryFindLeastCrowdedFoodSlot(foodTarget, this, out bestSlot);
-        }
-
-        public void NotifyFeedingSlotVacated(InteractableTargetBase foodTarget, Vector3 vacatedSlotPosition)
-        {
-            _spawnerService.NotifyFeedingSlotVacated(foodTarget, vacatedSlotPosition, this);
-        }
-
-        public void SpawnBloodBurst(Vector3 worldPosition, Vector3 sprayDirection, float intensity = 1f)
-        {
-            _vfxService?.SpawnBloodFleshBurst(worldPosition, sprayDirection, intensity);
-        }
-
-        public void SpawnFoodBurst(Vector3 worldPosition, Vector3 sprayDirection, Color foodColor, float intensity = 1f)
-        {
-            _vfxService?.SpawnFoodFlakesBurst(worldPosition, sprayDirection, foodColor, intensity);
         }
     }
 }

@@ -91,7 +91,7 @@ namespace WolfPack.Units.States
                 int leftCrowd = Context.Actions.CountNearbyActiveWolves(probeCenter - right * flankArc, 2.8f);
                 int rightCrowd = Context.Actions.CountNearbyActiveWolves(probeCenter + right * flankArc, 2.8f);
 
-                if (Algorithms.TryCalculateFlankApproachWaypoint(
+                if (NavMeshQueryHelper.TryCalculateFlankApproachWaypoint(
                         selfPos,
                         targetPos,
                         Context.AssignedSlotPosition,
@@ -128,7 +128,7 @@ namespace WolfPack.Units.States
             }
 
             WolfBalanceData balance = Context.Balance;
-            Context.AssignedSlotPosition = Algorithms.SampleNavMeshOrFallback(slotPosition, Context.InteractionTarget.Position);
+            Context.AssignedSlotPosition = NavMeshQueryHelper.SampleNavMeshOrFallback(slotPosition, Context.InteractionTarget.Position);
             _phase = EatPhase.Approaching;
             _repathTimer = RepathInterval * Context.NextRandomRange(0.65f, 1.25f);
             Context.MoveAgent.SetUpdateRotation(true);
@@ -223,7 +223,7 @@ namespace WolfPack.Units.States
                     {
                         float angleJitter = Context.NextRandomRange(-40f, 40f);
                         Vector3 dirToSelf = Quaternion.Euler(0f, angleJitter, 0f) * (-toTarget.normalized);
-                        desiredContactPoint = Algorithms.SampleNavMeshOrFallback(
+                        desiredContactPoint = NavMeshQueryHelper.SampleNavMeshOrFallback(
                             targetPos + dirToSelf * Context.InteractionTarget.InteractionRadius,
                             targetPos);
                     }

@@ -63,12 +63,48 @@ namespace WolfPack.Infrastructure.Balance
         {
             _wolfBalance = _wolfBlueprint.Balance;
             ApplyMissingWolfDefaults(ref _wolfBalance);
+            ValidateWolfBalance(in _wolfBalance);
+
             _steeringBalance = _steeringBlueprint.Balance;
             ApplyMissingSteeringDefaults(ref _steeringBalance);
+            ValidateSteeringBalance(in _steeringBalance);
+
             _groupBalance = _groupBlueprint.Balance;
+            ValidateGroupBalance(in _groupBalance);
+
             _environmentBalance = _environmentBlueprint.Balance;
             _vfxBalance = _vfxBlueprint.Balance;
+            ValidateVfxBalance(in _vfxBalance);
+
             OnBalanceChanged?.Invoke();
+        }
+
+        private static void ValidateWolfBalance(in WolfBalanceData data)
+        {
+            if (data.MaxHealth <= 0f)
+                throw new InvalidOperationException($"{nameof(WolfUnitConfig)} has invalid MaxHealth ({data.MaxHealth}).");
+            if (data.SprintRunSpeed <= 0f || data.PatrolWalkSpeed <= 0f)
+                throw new InvalidOperationException($"{nameof(WolfUnitConfig)} requires positive SprintRunSpeed and PatrolWalkSpeed.");
+            if (data.AlphaRankThreshold <= 0f || data.SatietyFullThreshold <= 0f)
+                throw new InvalidOperationException($"{nameof(WolfUnitConfig)} requires positive AlphaRankThreshold and SatietyFullThreshold.");
+        }
+
+        private static void ValidateSteeringBalance(in CrowdSteeringBalanceData data)
+        {
+            if (data.MinSeparationDistance <= 0f || data.SpatialCellSize <= 0f)
+                throw new InvalidOperationException($"{nameof(CrowdSteeringSettings)} requires positive MinSeparationDistance and SpatialCellSize.");
+        }
+
+        private static void ValidateGroupBalance(in GroupMovementBalanceData data)
+        {
+            if (data.ArrivalThreshold <= 0f)
+                throw new InvalidOperationException($"{nameof(GroupMovementConfig)} requires positive ArrivalThreshold.");
+        }
+
+        private static void ValidateVfxBalance(in PackVfxBalanceData data)
+        {
+            if (data.MaxActiveGroundDecals <= 0)
+                throw new InvalidOperationException($"{nameof(PackVfxSettings)} requires positive MaxActiveGroundDecals.");
         }
 
         private static void ApplyMissingWolfDefaults(ref WolfBalanceData data)
@@ -114,18 +150,21 @@ namespace WolfPack.Infrastructure.Balance
 
         public void UpdateWolfBalance(in WolfBalanceData updated)
         {
+            ValidateWolfBalance(in updated);
             _wolfBalance = updated;
             OnBalanceChanged?.Invoke();
         }
 
         public void UpdateSteeringBalance(in CrowdSteeringBalanceData updated)
         {
+            ValidateSteeringBalance(in updated);
             _steeringBalance = updated;
             OnBalanceChanged?.Invoke();
         }
 
         public void UpdateGroupBalance(in GroupMovementBalanceData updated)
         {
+            ValidateGroupBalance(in updated);
             _groupBalance = updated;
             OnBalanceChanged?.Invoke();
         }
@@ -138,6 +177,7 @@ namespace WolfPack.Infrastructure.Balance
 
         public void UpdateVfxBalance(in PackVfxBalanceData updated)
         {
+            ValidateVfxBalance(in updated);
             _vfxBalance = updated;
             OnBalanceChanged?.Invoke();
         }
