@@ -74,13 +74,13 @@ Shader "WolfPack/StylizedWinterSnow"
             return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
         }
 
-        // Rotated multi-octave fBM (eliminates axial repetition completely)
+        // Rotated 3-octave fBM (eliminates axial repetition while keeping fragment cost low on large arenas)
         float fbmSnow(float2 p)
         {
             static const float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
             float sum = 0.0;
-            float amp = 0.52;
-            for (int i = 0; i < 4; i++)
+            float amp = 0.54;
+            for (int i = 0; i < 3; i++)
             {
                 sum += amp * valueNoise(p);
                 p = mul(rot, p) * 2.03 + float2(17.1, 31.7);
@@ -126,16 +126,10 @@ Shader "WolfPack/StylizedWinterSnow"
             return float3(d1, d2 - d1, cellId);
         }
 
-        // Smooth snow heightfield for subtle organic drifts & hollows
-        float sampleSnowHeight(float2 wp)
+        // Smooth snow heightfield using a shared domain warp (avoids 3x redundant warp evaluation for finite-difference normals)
+        float sampleSnowHeightWithWarp(float2 wp, float2 warp)
         {
             float2 p = wp * _DriftScale;
-            // Gentle domain warp for natural wind-swept snowbanks
-            float2 warp = float2(
-                fbmSnow(p * 0.65 + float2(4.2, 9.1)),
-                fbmSnow(p * 0.65 + float2(13.7, 2.8))
-            ) - 0.5;
-
             float broadDrift = fbmSnow(p + warp * 1.15);
             float fineDetail = valueNoise(wp * (_DriftScale * 4.8) + warp * 1.8) * 0.14;
             return broadDrift * 0.86 + fineDetail;
@@ -146,10 +140,16 @@ Shader "WolfPack/StylizedWinterSnow"
             float2 wp = IN.worldPos.xz;
 
             // 1. Continuous world-space snow heightfield (no tiling anywhere!)
-            float h0 = sampleSnowHeight(wp);
+            float2 pBase = wp * _DriftScale;
+            float2 snowWarp = float2(
+                fbmSnow(pBase * 0.65 + float2(4.2, 9.1)),
+                fbmSnow(pBase * 0.65 + float2(13.7, 2.8))
+            ) - 0.5;
+
+            float h0 = sampleSnowHeightWithWarp(wp, snowWarp);
             const float eps = 0.28;
-            float hx = sampleSnowHeight(wp + float2(eps, 0.0));
-            float hz = sampleSnowHeight(wp + float2(0.0, eps));
+            float hx = sampleSnowHeightWithWarp(wp + float2(eps, 0.0), snowWarp);
+            float hz = sampleSnowHeightWithWarp(wp + float2(0.0, eps), snowWarp);
 
             // 2. Domain-warped Voronoi + fBM mask for subtle, occasional glazed ice patches
             float2 iceWarp = float2(

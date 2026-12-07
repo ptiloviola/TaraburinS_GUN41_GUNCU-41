@@ -14,6 +14,8 @@ namespace WolfPack.Units.Vfx
         private MaterialPropertyBlock _mpb;
         private Action<GroundDecalView> _onExpired;
         private Color _baseColor;
+        private Color _lastAppliedColor;
+        private bool _hasAppliedColor;
         private Vector2 _startScale;
         private Vector2 _targetScale;
         private float _startDelay;
@@ -33,6 +35,12 @@ namespace WolfPack.Units.Vfx
             if (_meshRenderer == null)
             {
                 _meshRenderer = GetComponentInChildren<MeshRenderer>();
+            }
+
+            if (_meshRenderer != null)
+            {
+                _meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _meshRenderer.receiveShadows = false;
             }
 
             _mpb = new MaterialPropertyBlock();
@@ -86,6 +94,7 @@ namespace WolfPack.Units.Vfx
         public void OnSpawned()
         {
             _isActive = false;
+            _hasAppliedColor = false;
             _elapsed = 0f;
             _startDelay = 0f;
             _onExpired = null;
@@ -94,6 +103,7 @@ namespace WolfPack.Units.Vfx
         public void OnDespawned()
         {
             _isActive = false;
+            _hasAppliedColor = false;
             _elapsed = 0f;
             _startDelay = 0f;
             _onExpired = null;
@@ -172,7 +182,17 @@ namespace WolfPack.Units.Vfx
                 return;
             }
 
-            _meshRenderer.GetPropertyBlock(_mpb);
+            if (_hasAppliedColor
+                && Mathf.Abs(color.r - _lastAppliedColor.r) < 0.002f
+                && Mathf.Abs(color.g - _lastAppliedColor.g) < 0.002f
+                && Mathf.Abs(color.b - _lastAppliedColor.b) < 0.002f
+                && Mathf.Abs(color.a - _lastAppliedColor.a) < 0.002f)
+            {
+                return;
+            }
+
+            _hasAppliedColor = true;
+            _lastAppliedColor = color;
             _mpb.SetColor(ColorPropId, color);
             _meshRenderer.SetPropertyBlock(_mpb);
         }

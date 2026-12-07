@@ -15,6 +15,8 @@ namespace WolfPack.Units
 
         private MaterialPropertyBlock _mpb;
         private Vector3 _baseLocalPosition;
+        private Color _lastAppliedColor;
+        private bool _hasAppliedColor;
         private float _spinAngle;
 
         private void Awake()
@@ -78,8 +80,16 @@ namespace WolfPack.Units
             transform.localRotation = Quaternion.Euler(45f, _spinAngle, 45f);
             transform.localScale = Vector3.one * (baseScale * pulse);
 
-            _mpb.SetColor(ColorPropId, targetColor);
-            _cubeRenderer.SetPropertyBlock(_mpb);
+            if (!_hasAppliedColor
+                || Mathf.Abs(targetColor.r - _lastAppliedColor.r) > 0.004f
+                || Mathf.Abs(targetColor.g - _lastAppliedColor.g) > 0.004f
+                || Mathf.Abs(targetColor.b - _lastAppliedColor.b) > 0.004f)
+            {
+                _hasAppliedColor = true;
+                _lastAppliedColor = targetColor;
+                _mpb.SetColor(ColorPropId, targetColor);
+                _cubeRenderer.SetPropertyBlock(_mpb);
+            }
         }
     }
 }

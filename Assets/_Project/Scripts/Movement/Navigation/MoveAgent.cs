@@ -596,21 +596,6 @@ namespace WolfPack.Movement
             Vector3 pos = transform.position;
             float requestedDist = Mathf.Sqrt(magSqr);
 
-            if (NavMesh.SamplePosition(pos, out NavMeshHit currentNavHit, CarvedHoleSampleRadius, NavMesh.AllAreas))
-            {
-                Vector3 toValid = currentNavHit.position - pos;
-                toValid.y = 0f;
-                if (toValid.sqrMagnitude > CarvedHoleThresholdSqr)
-                {
-                    float escapeSpeed = deltaTime > 0.0001f ? Mathf.Max(requestedDist, OffNavMeshRecoverySpeed * deltaTime) : Mathf.Max(requestedDist, 0.12f);
-                    Vector3 stepped = Vector3.MoveTowards(pos, currentNavHit.position, escapeSpeed);
-                    stepped.y = currentNavHit.position.y;
-                    transform.position = stepped;
-                    _navMeshAgent.nextPosition = stepped;
-                    return;
-                }
-            }
-
             _navMeshAgent.nextPosition = pos;
             Vector3 safeOffset = worldOffset;
             if (NavMesh.Raycast(pos, pos + safeOffset, out NavMeshHit hit, NavMesh.AllAreas))
@@ -648,6 +633,25 @@ namespace WolfPack.Movement
             {
                 Vector3 actualDelta = transform.position - pos;
                 actualDelta.y = 0f;
+
+                // Only run carved-hole NavMesh escape probe when normal movement actually stalled
+                // (avoids ~270 unnecessary NavMesh.SamplePosition(3.2m) calls per frame for moving wolves!)
+                if (actualDelta.sqrMagnitude < requestedDist * requestedDist * 0.04f
+                    && NavMesh.SamplePosition(pos, out NavMeshHit currentNavHit, CarvedHoleSampleRadius, NavMesh.AllAreas))
+                {
+                    Vector3 toValid = currentNavHit.position - pos;
+                    toValid.y = 0f;
+                    if (toValid.sqrMagnitude > CarvedHoleThresholdSqr)
+                    {
+                        float escapeSpeed = Mathf.Max(requestedDist, OffNavMeshRecoverySpeed * deltaTime);
+                        Vector3 stepped = Vector3.MoveTowards(pos, currentNavHit.position, escapeSpeed);
+                        stepped.y = currentNavHit.position.y;
+                        transform.position = stepped;
+                        _navMeshAgent.nextPosition = stepped;
+                        return;
+                    }
+                }
+
                 float achievedFwdSpeed = Mathf.Max(0f, Vector3.Dot(actualDelta, transform.forward) / deltaTime);
                 _locomotionMotor.BleedSpeedOnBlock(achievedFwdSpeed, deltaTime);
             }

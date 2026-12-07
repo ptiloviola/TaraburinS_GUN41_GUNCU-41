@@ -6,9 +6,15 @@ namespace WolfPack.Movement
     {
         public Vector3 Position { get; }
         public Vector3 Velocity { get; }
-        public Vector3 Forward { get; }
+        public Vector3 FlatForward { get; }
+        public Vector3 MoveDir { get; }
+        public Vector3 CapsuleTail { get; }
+        public Vector3 CapsuleSnout { get; }
+        public float CapsuleFrontLen { get; }
+        public float CapsuleBackLen { get; }
+        public float CapsuleRadius { get; }
+        public float CapsuleReach { get; }
         public float DesiredSpeed { get; }
-        public float VisualScale { get; }
         public float Dominance { get; }
         public float PerlinSeed { get; }
         public float DistanceToGoal { get; }
@@ -20,9 +26,15 @@ namespace WolfPack.Movement
         public WolfSteeringSnapshot(
             Vector3 position,
             Vector3 velocity,
-            Vector3 forward,
+            Vector3 flatForward,
+            Vector3 moveDir,
+            Vector3 capsuleTail,
+            Vector3 capsuleSnout,
+            float capsuleFrontLen,
+            float capsuleBackLen,
+            float capsuleRadius,
+            float capsuleReach,
             float desiredSpeed,
-            float visualScale,
             float dominance,
             float perlinSeed,
             float distanceToGoal,
@@ -33,9 +45,15 @@ namespace WolfPack.Movement
         {
             Position = position;
             Velocity = velocity;
-            Forward = forward;
+            FlatForward = flatForward;
+            MoveDir = moveDir;
+            CapsuleTail = capsuleTail;
+            CapsuleSnout = capsuleSnout;
+            CapsuleFrontLen = capsuleFrontLen;
+            CapsuleBackLen = capsuleBackLen;
+            CapsuleRadius = capsuleRadius;
+            CapsuleReach = capsuleReach;
             DesiredSpeed = desiredSpeed;
-            VisualScale = visualScale;
             Dominance = dominance;
             PerlinSeed = perlinSeed;
             DistanceToGoal = distanceToGoal;

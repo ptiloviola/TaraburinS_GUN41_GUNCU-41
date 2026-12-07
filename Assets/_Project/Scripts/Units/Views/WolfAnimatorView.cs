@@ -43,6 +43,7 @@ namespace WolfPack.Units
             }
 
             _animator.applyRootMotion = false;
+            _animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             _modelTransform = _animator.transform;
             _rootTransform = transform.parent != null ? transform.parent : transform;
             _trackedBodyBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Waist)

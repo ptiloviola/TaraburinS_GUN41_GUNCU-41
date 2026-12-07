@@ -117,7 +117,6 @@ namespace WolfPack.Movement
             public readonly float CapsuleRadius;
             public readonly float HardResolve;
             public readonly float WallClearanceMargin;
-            public readonly float CapsuleQueryRadiusSqr;
             public readonly float DensityRadius;
             public readonly float OvertakeLookahead;
             public readonly float MaxQueryRadius;
@@ -137,7 +136,6 @@ namespace WolfPack.Movement
                 WallClearanceMargin = Mathf.Max(0f, balance.WallClearanceMargin);
 
                 float capsuleQueryRadius = (BodyFront + BodyBack + CapsuleRadius * 2f) * MaxVisualScaleForQuery;
-                CapsuleQueryRadiusSqr = capsuleQueryRadius * capsuleQueryRadius;
                 DensityRadius = balance.CrowdDensityRadius > 1.0f ? balance.CrowdDensityRadius : FallbackCrowdDensityRadius;
                 OvertakeLookahead = balance.OvertakeLookaheadDistance > 1.0f ? balance.OvertakeLookaheadDistance : FallbackOvertakeLookahead;
 
@@ -223,7 +221,7 @@ namespace WolfPack.Movement
             SteeringFrameConfig frameCfg = new SteeringFrameConfig(in balance);
 
             ClearFrameBuffers(balance.SpatialCellSize);
-            CaptureSnapshots(agents, count);
+            CaptureSnapshots(agents, count, in frameCfg);
 
             for (int i = 0; i < count; i++)
             {
@@ -251,7 +249,7 @@ namespace WolfPack.Movement
             _computedOvertakeTimers.Clear();
         }
 
-        private void CaptureSnapshots(IReadOnlyList<MoveAgent> agents, int count)
+        private void CaptureSnapshots(IReadOnlyList<MoveAgent> agents, int count, in SteeringFrameConfig cfg)
         {
             for (int i = 0; i < count; i++)
             {
@@ -260,13 +258,31 @@ namespace WolfPack.Movement
                 Vector3 vel = agent.Velocity;
                 vel.y = 0f;
 
-                bool isMoving = agent.HasActiveDestination && !agent.IsPivotingInPlace && vel.sqrMagnitude > MovingSpeedSqrThreshold;
+                float velSqr = vel.sqrMagnitude;
+                bool isMoving = agent.HasActiveDestination && !agent.IsPivotingInPlace && velSqr > MovingSpeedSqrThreshold;
+                Vector3 flatFwd = NormalizeHorizontalOrForward(agent.Forward);
+                Vector3 moveDir = isMoving ? vel / Mathf.Sqrt(velSqr) : flatFwd;
+
+                float clampedScale = Mathf.Clamp(agent.VisualScale, MinVisualScaleClamp, MaxVisualScaleClamp);
+                float frontLen = cfg.BodyFront * clampedScale;
+                float backLen = cfg.BodyBack * clampedScale;
+                float capRadius = cfg.CapsuleRadius * clampedScale;
+                float capReach = Mathf.Max(frontLen, backLen) + capRadius;
+                Vector3 capTail = pos - flatFwd * backLen;
+                Vector3 capSnout = pos + flatFwd * frontLen;
+
                 WolfSteeringSnapshot snapshot = new WolfSteeringSnapshot(
                     pos,
                     vel,
-                    agent.Forward,
+                    flatFwd,
+                    moveDir,
+                    capTail,
+                    capSnout,
+                    frontLen,
+                    backLen,
+                    capRadius,
+                    capReach,
                     agent.DesiredSpeed,
-                    agent.VisualScale,
                     agent.Dominance,
                     agent.PerlinSeed,
                     agent.DistanceToGoal,
@@ -289,24 +305,17 @@ namespace WolfPack.Movement
             WolfSteeringSnapshot self = _snapshots[selfIdx];
             _grid.QueryNeighbors(self.Position, cfg.MaxQueryRadius, _neighborIndicesBuffer);
 
-            Vector3 selfFwd = NormalizeHorizontalOrForward(self.Forward);
-            Vector3 selfMoveDir = self.IsMoving ? self.Velocity.normalized : selfFwd;
+            Vector3 selfFwd = self.FlatForward;
+            Vector3 selfMoveDir = self.MoveDir;
             Vector3 selfRightDir = Vector3.Cross(Vector3.up, selfMoveDir);
-
-            float selfScale = Mathf.Clamp(self.VisualScale, MinVisualScaleClamp, MaxVisualScaleClamp);
-            float selfFrontLen = cfg.BodyFront * selfScale;
-            float selfBackLen = cfg.BodyBack * selfScale;
-            float selfCapRadius = cfg.CapsuleRadius * selfScale;
-            Vector3 selfTail = self.Position - selfFwd * selfBackLen;
-            Vector3 selfSnout = self.Position + selfFwd * selfFrontLen;
 
             Vector3 hardOverlapCorrection = Vector3.zero;
             Vector3 wallClearanceForce = ComputeWallClearance(
                 self.Position,
                 selfFwd,
-                selfFrontLen,
-                selfBackLen,
-                selfCapRadius,
+                self.CapsuleFrontLen,
+                self.CapsuleBackLen,
+                self.CapsuleRadius,
                 in cfg,
                 deltaTime,
                 ref hardOverlapCorrection,
@@ -340,7 +349,8 @@ namespace WolfPack.Movement
                 float sqrDist = toSelf.sqrMagnitude;
                 float yieldFactor = ComputeDominanceYieldFactor(self.Dominance, other.Dominance, cfg.Balance.DominanceYieldBias);
 
-                if (sqrDist < cfg.CapsuleQueryRadiusSqr)
+                float combinedReach = self.CapsuleReach + other.CapsuleReach;
+                if (sqrDist < combinedReach * combinedReach)
                 {
                     AccumulateCapsuleSeparation(
                         selfIdx,
@@ -349,9 +359,6 @@ namespace WolfPack.Movement
                         in other,
                         selfFwd,
                         selfMoveDir,
-                        selfTail,
-                        selfSnout,
-                        selfCapRadius,
                         toSelf,
                         sqrDist,
                         yieldFactor,
@@ -420,7 +427,7 @@ namespace WolfPack.Movement
 
                 if (other.IsMoving && sqrDist < cfg.AlignRadSqr)
                 {
-                    alignmentSum += other.Velocity.normalized;
+                    alignmentSum += other.MoveDir;
                     alignmentCount++;
                 }
             }
@@ -612,9 +619,6 @@ namespace WolfPack.Movement
             in WolfSteeringSnapshot other,
             Vector3 selfFwd,
             Vector3 selfMoveDir,
-            Vector3 selfTail,
-            Vector3 selfSnout,
-            float selfCapRadius,
             Vector3 toSelf,
             float sqrDist,
             float yieldFactor,
@@ -625,23 +629,18 @@ namespace WolfPack.Movement
             ref bool hasForwardContact,
             ref float forwardContactSpeedCap)
         {
-            Vector3 otherFwd = NormalizeHorizontalOrForward(other.Forward);
-            float otherScale = Mathf.Clamp(other.VisualScale, MinVisualScaleClamp, MaxVisualScaleClamp);
-            Vector3 otherTail = other.Position - otherFwd * (cfg.BodyBack * otherScale);
-            Vector3 otherSnout = other.Position + otherFwd * (cfg.BodyFront * otherScale);
-
             Geometry2D.ClosestPointsBetweenSegmentsXZ(
-                selfTail,
-                selfSnout,
-                otherTail,
-                otherSnout,
+                self.CapsuleTail,
+                self.CapsuleSnout,
+                other.CapsuleTail,
+                other.CapsuleSnout,
                 out Vector3 closestSelf,
                 out Vector3 closestOther);
 
             Vector3 sepDelta = closestSelf - closestOther;
             sepDelta.y = 0f;
             float sepSqr = sepDelta.sqrMagnitude;
-            float minCapsuleDist = selfCapRadius + cfg.CapsuleRadius * otherScale;
+            float minCapsuleDist = self.CapsuleRadius + other.CapsuleRadius;
             if (sepSqr >= minCapsuleDist * minCapsuleDist)
             {
                 return;
@@ -767,10 +766,9 @@ namespace WolfPack.Movement
             Vector3 evadeDir = futureSqr > DistanceEpsilonSqr ? futureDelta / futureDist : selfRightDir;
             float urgency = 1f - Mathf.Clamp01(futureDist / (cfg.Balance.MinSeparationDistance * PredictiveUrgencyDistScale));
 
-            if (other.IsMoving && other.Velocity.sqrMagnitude > MovingSpeedSqrThreshold)
+            if (other.IsMoving)
             {
-                Vector3 otherMoveDir = other.Velocity.normalized;
-                if (Vector3.Dot(selfMoveDir, otherMoveDir) < HeadOnDotThreshold)
+                if (Vector3.Dot(selfMoveDir, other.MoveDir) < HeadOnDotThreshold)
                 {
                     evadeDir = (evadeDir + selfRightDir * HeadOnRightPassBias).normalized;
                 }

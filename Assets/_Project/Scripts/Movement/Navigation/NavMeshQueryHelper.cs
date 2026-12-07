@@ -30,6 +30,7 @@ namespace WolfPack.Movement
         private const float FlankSampleRadiusPadding = 1.5f;
 
         private static readonly NavMeshPath ReusablePath = new NavMeshPath();
+        private static readonly Vector3[] ReusableCornerBuffer = new Vector3[8];
 
         public static bool TryCalculateCornerRoundedWaypoint(
             Vector3 agentPosition,
@@ -45,16 +46,16 @@ namespace WolfPack.Movement
                 return false;
             }
 
-            Vector3[] corners = ReusablePath.corners;
+            int cornerCount = ReusablePath.GetCornersNonAlloc(ReusableCornerBuffer);
             // Only round simple open-field single-corner paths; never push waypoints outside multi-turn maze corridors
-            if (corners == null || corners.Length != SimpleSingleCornerPathLength)
+            if (cornerCount != SimpleSingleCornerPathLength)
             {
                 return false;
             }
 
-            Vector3 corner = corners[1];
-            Vector3 incomingDir = corner - corners[0];
-            Vector3 outgoingDir = corners[2] - corner;
+            Vector3 corner = ReusableCornerBuffer[1];
+            Vector3 incomingDir = corner - ReusableCornerBuffer[0];
+            Vector3 outgoingDir = ReusableCornerBuffer[2] - corner;
             incomingDir.y = 0f;
             outgoingDir.y = 0f;
 

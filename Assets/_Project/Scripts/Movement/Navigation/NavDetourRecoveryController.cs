@@ -6,6 +6,7 @@ namespace WolfPack.Movement
     public sealed class NavDetourRecoveryController
     {
         private const int CornerBufferCapacity = 32;
+        private const int MaxDetourSearchesPerFrame = 2;
         private const float DefaultRepathTimerSeconds = 0.25f;
         private const float ProgressCheckIntervalSeconds = 0.75f;
         private const float NearGoalDistanceMeters = 1.85f;
@@ -62,8 +63,11 @@ namespace WolfPack.Movement
 
         private static readonly float[] DetourAnglesDeg = { 85f, -85f, 115f, -115f, 145f, -145f, 55f, -55f, 175f };
         private static readonly float[] DetourDistances = { 5.5f, 9.5f, 13.5f };
-        private static readonly float[] BypassAnglesDeg = { 65f, -65f, 95f, -95f, 125f, -125f, 45f, -45f, 155f, -155f };
-        private static readonly float[] BypassDistances = { 7.5f, 13.5f, 20.5f };
+        private static readonly float[] BypassAnglesDeg = { 70f, -70f, 105f, -105f, 140f, -140f, 45f, -45f };
+        private static readonly float[] BypassDistances = { 9.0f, 17.5f };
+
+        private static int _lastBudgetFrame = -1;
+        private static int _detourSearchesThisFrame;
 
         private NavMeshPath _detourProbePath;
         private NavMeshPath _detourLeg2Path;
@@ -181,12 +185,31 @@ namespace WolfPack.Movement
             }
 
             bool agentLacksCompletePath = !navMeshAgent.hasPath || navMeshAgent.pathStatus != NavMeshPathStatus.PathComplete;
+            bool wantsCongestionBypass = !agentLacksCompletePath
+                                         && !_isDetourWaypoint
+                                         && crowdSteering != null
+                                         && _crowdQueueDuration >= CongestionBypassTriggerSeconds
+                                         && _congestionBypassCooldown <= 0f
+                                         && _detourCooldown <= 0f
+                                         && distanceToGoal > CongestionBypassMinGoalDistance;
+
+            // Fast path: healthy moving wolf with a valid complete path doesn't need a synchronous NavMesh.CalculatePath probe every 0.24s
+            bool needsDirectPathProbe = distanceToGoal > NearGoalDistanceMeters
+                                        && (agentLacksCompletePath
+                                            || _stuckDuration > 0.10f
+                                            || _unreachableDuration > 0f
+                                            || _isDetourWaypoint
+                                            || wantsCongestionBypass
+                                            || realWorldSpeed < ActiveRunningSpeedFloor);
+
             bool directComplete = true;
-            if (distanceToGoal > NearGoalDistanceMeters)
+            bool hasFreshDirectProbe = false;
+            if (needsDirectPathProbe)
             {
                 if (_detourProbePath == null) _detourProbePath = new NavMeshPath();
                 directComplete = NavMesh.CalculatePath(selfPos, finalDestination, NavMesh.AllAreas, _detourProbePath)
                                  && _detourProbePath.status == NavMeshPathStatus.PathComplete;
+                hasFreshDirectProbe = true;
                 if (directComplete || (!agentLacksCompletePath && realWorldSpeed >= ActiveRunningSpeedFloor))
                 {
                     _unreachableDuration = 0f;
@@ -210,7 +233,8 @@ namespace WolfPack.Movement
             if (pathBlockedOrMissing
                 && _stuckDuration >= BlockedDetourTriggerStuckSeconds
                 && _detourCooldown <= 0f
-                && distanceToGoal > BlockedDetourMinGoalDistance)
+                && distanceToGoal > BlockedDetourMinGoalDistance
+                && TryConsumeDetourSearchBudget())
             {
                 if (TryFindSmartDetourWaypoint(navMeshAgent, selfPos, selfForward, finalDestination, out Vector3 bestDetour))
                 {
@@ -232,14 +256,12 @@ namespace WolfPack.Movement
             }
 
             if (!pathBlockedOrMissing
-                && !_isDetourWaypoint
-                && crowdSteering != null
-                && _crowdQueueDuration >= CongestionBypassTriggerSeconds
-                && _congestionBypassCooldown <= 0f
-                && _detourCooldown <= 0f
-                && distanceToGoal > CongestionBypassMinGoalDistance)
+                && wantsCongestionBypass
+                && TryConsumeDetourSearchBudget())
             {
-                int directCorners = _detourProbePath != null ? _detourProbePath.GetCornersNonAlloc(_detourCornerBuffer) : 0;
+                int directCorners = hasFreshDirectProbe && _detourProbePath != null
+                    ? _detourProbePath.GetCornersNonAlloc(_detourCornerBuffer)
+                    : 0;
                 float directLen = directCorners >= 2
                     ? NavPathCornerAnalyzer.ComputePathLength(_detourCornerBuffer, directCorners)
                     : distanceToGoal;
@@ -498,6 +520,13 @@ namespace WolfPack.Movement
                         continue;
                     }
 
+                    // Cheap SpatialHashGrid pre-filter BEFORE expensive NavMesh.CalculatePath calls
+                    int crowdAtCand = crowdSteering.CountAgentsNear(candidate, CongestionDensityRadius);
+                    if (crowdAtCand >= jammedAgents)
+                    {
+                        continue;
+                    }
+
                     float edgeClearance = NavMesh.FindClosestEdge(candidate, out NavMeshHit edgeHit, NavMesh.AllAreas)
                         ? Mathf.Min(edgeHit.distance, 3.0f)
                         : 0f;
@@ -554,12 +583,6 @@ namespace WolfPack.Movement
                         continue;
                     }
 
-                    int crowdAtCand = crowdSteering.CountAgentsNear(candidate, CongestionDensityRadius);
-                    if (crowdAtCand >= jammedAgents)
-                    {
-                        continue;
-                    }
-
                     Vector3 leg2MidPoint = _detourCornerBuffer[leg2Corners / 2];
                     int crowdAtMid = crowdSteering.CountAgentsNear(leg2MidPoint, CongestionDensityRadius);
                     float crowdAdvantage = (jammedAgents - crowdAtCand) * 14f - (crowdAtCand + crowdAtMid) * 4.0f;
@@ -576,6 +599,24 @@ namespace WolfPack.Movement
             }
 
             return found;
+        }
+
+        private static bool TryConsumeDetourSearchBudget()
+        {
+            int frame = Time.frameCount;
+            if (frame != _lastBudgetFrame)
+            {
+                _lastBudgetFrame = frame;
+                _detourSearchesThisFrame = 0;
+            }
+
+            if (_detourSearchesThisFrame >= MaxDetourSearchesPerFrame)
+            {
+                return false;
+            }
+
+            _detourSearchesThisFrame++;
+            return true;
         }
 
         private static Vector3 ResolveBlockedDirection(
