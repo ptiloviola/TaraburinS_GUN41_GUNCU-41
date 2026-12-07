@@ -25,7 +25,7 @@ namespace WolfPack.Installers
             Container.Bind<CrowdSteeringSettings>().FromInstance(_steeringSettings).AsSingle();
             Container.Bind<EnvironmentSettings>().FromInstance(_environmentSettings).AsSingle();
             Container.BindInterfacesAndSelfTo<RuntimeBalanceService>().AsSingle();
-            Container.Bind<MovingGroupManager>().FromInstance(_movingGroupManager).AsSingle();
+            Container.BindInterfacesAndSelfTo<MovingGroupManager>().FromInstance(_movingGroupManager).AsSingle();
             Container.Bind<CrowdSteeringSystem>().AsSingle();
 
             IReadOnlyList<IGroupMovementStrategy> strategies = new IGroupMovementStrategy[]

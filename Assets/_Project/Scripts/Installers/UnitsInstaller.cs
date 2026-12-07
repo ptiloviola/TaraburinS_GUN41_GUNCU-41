@@ -96,6 +96,7 @@ namespace WolfPack.Installers
             Container.BindInterfacesAndSelfTo<UnitCommandService>().AsSingle();
             Container.BindInterfacesTo<ControlGroupsService>().AsSingle();
             Container.BindInterfacesAndSelfTo<WolfMotionDiagnosticsRecorder>().AsSingle();
+            Container.BindInterfacesAndSelfTo<PackBenchmarkRunnerService>().AsSingle();
         }
     }
 }

@@ -27,8 +27,8 @@ namespace WolfPack.Units
 
         private static int _nextRngSeed = 1000;
 
-        private readonly Queue<WolfOrder> _orderQueue = new Queue<WolfOrder>();
-        private readonly List<WolfOrder> _orderTempBuffer = new List<WolfOrder>(8);
+        private readonly WolfOrderQueue _orderQueue = new WolfOrderQueue();
+        private readonly WolfVitalStatsModel _vitalStats = new WolfVitalStatsModel();
         private readonly List<MovingGroupAgent> _singleAgentBuffer = new List<MovingGroupAgent>(1);
 
         private RuntimeBalanceService _balanceService;
@@ -46,10 +46,6 @@ namespace WolfPack.Units
         private WolfRestState _restState;
         private WolfHowlState _howlState;
         private WolfDeadState _deadState;
-        private float _currentHealth = 100f;
-        private float _satiety = 40f;
-        private float _duelCooldownTimer;
-        private float _trappedHowlCooldown;
         private float _impactRecoilTimer;
         private float _impactRecoilCooldown;
         private Vector3 _impactRecoilVelocity;
@@ -58,34 +54,23 @@ namespace WolfPack.Units
         public MovingGroupAgent GroupAgent => _groupAgent;
         public Vector3 Position => transform.position;
         public float Dominance => _context != null ? _context.Traits.Dominance : 50f;
-        public float Satiety => _satiety;
-        public float CurrentHealth => _currentHealth;
-        public float MaxHealth => _balanceService != null && _balanceService.Wolf.MaxHealth > 1f ? _balanceService.Wolf.MaxHealth : 100f;
-        public bool IsDead => _currentHealth <= 0f;
+        public float Satiety => _vitalStats.Satiety;
+        public float CurrentHealth => _vitalStats.CurrentHealth;
+        public float MaxHealth => _balanceService != null ? WolfVitalStatsModel.GetMaxHealth(in _balanceService.Wolf) : 100f;
+        public bool IsDead => _vitalStats.IsDead;
 
         public float CombatPowerMultiplier
         {
             get
             {
                 if (_balanceService == null || _context == null) return 1f;
-                ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-                float rankBonus = _context.Traits.NormalizedDominance * Mathf.Max(0f, balance.RankDamageBonusMax);
-                float satietyBonus = Mathf.Clamp01(_satiety / 100f) * Mathf.Max(0f, balance.SatietyDamageBonusMax);
-                return 0.75f + rankBonus + satietyBonus;
+                WolfTraits traits = _context.Traits;
+                return _vitalStats.ComputeCombatPowerMultiplier(in traits, in _balanceService.Wolf);
             }
         }
         public bool IsAlpha => _context != null && _context.Traits.IsAlpha;
-        public bool IsDesperatelyHungry => _balanceService != null && _satiety <= _balanceService.Wolf.DesperateHungerThreshold;
-        public bool IsFullSatiety
-        {
-            get
-            {
-                float threshold = _balanceService != null && _balanceService.Wolf.SatietyFullThreshold > 10f
-                    ? _balanceService.Wolf.SatietyFullThreshold
-                    : 95f;
-                return _satiety >= threshold;
-            }
-        }
+        public bool IsDesperatelyHungry => _balanceService != null && _vitalStats.IsDesperatelyHungry(in _balanceService.Wolf);
+        public bool IsFullSatiety => _balanceService != null && _vitalStats.IsFullSatiety(in _balanceService.Wolf);
         public bool IsCurrentlyEating => _stateMachine != null && _stateMachine.CurrentState == _eatState && _eatState.IsEatingInPlace;
         public bool CanClaimVacatedFoodSlot(InteractableTargetBase foodTarget) => _stateMachine != null
                                                                                   && _stateMachine.CurrentState == _eatState
@@ -95,21 +80,12 @@ namespace WolfPack.Units
         public bool CanParticipateInDuel => _isInitialized
                                             && gameObject.activeInHierarchy
                                             && !IsDead
-                                            && _duelCooldownTimer <= 0f
+                                            && _vitalStats.IsDuelCooldownReady
                                             && !IsDueling
                                             && (_stateMachine.CurrentState is WolfIdleState
                                                 || _stateMachine.CurrentState is WolfPatrolState);
 
-        public string RankTitle
-        {
-            get
-            {
-                float d = Dominance;
-                if (IsAlpha || d >= 80f) return "Альфа";
-                if (d >= 45f) return "Бета";
-                return "Омега";
-            }
-        }
+        public string RankTitle => WolfVitalStatsModel.GetRankTitle(Dominance, IsAlpha);
 
         public string CurrentStatusLabel
         {
@@ -175,7 +151,7 @@ namespace WolfPack.Units
                     balance.MaxReactionDelay,
                     alphaThreshold);
                 ApplyTraitsToVisualsAndAgent(resetSteering: false);
-                _currentHealth = Mathf.Min(_currentHealth, MaxHealth);
+                _vitalStats.ClampHealthToMax(in balance);
                 UpdateHealthBarVisual();
             }
         }
@@ -257,13 +233,10 @@ namespace WolfPack.Units
             if (_corpseObstacle != null) _corpseObstacle.enabled = false;
             _moveAgent.SetAgentEnabled(true);
             _orderQueue.Clear();
-            _duelCooldownTimer = _context.NextRandomRange(4.5f, 9.0f);
-            _trappedHowlCooldown = 0f;
+            _vitalStats.ResetForSpawn(in _balanceService.Wolf, _context.Rng);
             _impactRecoilTimer = 0f;
             _impactRecoilCooldown = 0f;
             _impactRecoilVelocity = Vector3.zero;
-            _currentHealth = MaxHealth;
-            _satiety = _context.NextRandomRange(45f, 80f);
             if (_bodyCollider != null) _bodyCollider.enabled = true;
             if (_rankIndicatorView != null) _rankIndicatorView.gameObject.SetActive(true);
             if (_healthBarView != null)
@@ -290,25 +263,7 @@ namespace WolfPack.Units
 
         private void AssignIndividualTraits()
         {
-            ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-            float alphaThreshold = balance.AlphaRankThreshold > 50f ? balance.AlphaRankThreshold : 80f;
-            bool isAlpha = _context.Rng.NextDouble() < balance.AlphaChance;
-            float dominance = isAlpha
-                ? _context.NextRandomRange(alphaThreshold + 2f, 96f)
-                : _context.NextRandomRange(20f, alphaThreshold - 6f);
-
-            float perlinSeed = _context.NextRandomRange(0f, 500f);
-            float spread = balance.IndividualSpeedSpread;
-            float speedMultiplier = 1f + _context.NextRandomRange(-spread, spread);
-            if (isAlpha)
-            {
-                speedMultiplier = Mathf.Max(speedMultiplier, 1.03f);
-            }
-
-            float normDom = dominance / 100f;
-            float reactionDelay = (1f - normDom) * balance.MaxReactionDelay;
-
-            _context.Traits = new WolfTraits(dominance, perlinSeed, speedMultiplier, reactionDelay, isAlpha);
+            _context.Traits = WolfVitalStatsModel.CreateInitialTraits(in _balanceService.Wolf, _context.Rng);
             ApplyTraitsToVisualsAndAgent(resetSteering: true);
         }
 
@@ -331,14 +286,12 @@ namespace WolfPack.Units
 
         public void AddSatiety(float rawAmount)
         {
-            if (_context == null || rawAmount <= 0f)
+            if (_context == null)
             {
                 return;
             }
 
-            // Slightly slower fill for higher ranks, while still letting all wolves fill up and yield their spot
-            float rankFillScale = Mathf.Lerp(1.15f, 0.80f, _context.Traits.NormalizedDominance);
-            _satiety = Mathf.Clamp(_satiety + rawAmount * rankFillScale, 0f, 100f);
+            _vitalStats.AddSatiety(rawAmount, _context.Traits.NormalizedDominance);
         }
 
         public void EnterRestAfterFeeding()
@@ -354,7 +307,7 @@ namespace WolfPack.Units
                 return;
             }
 
-            _duelCooldownTimer = _balanceService.Wolf.DuelCooldown * _context.NextRandomRange(0.75f, 1.35f);
+            _vitalStats.SetDuelCooldown(_balanceService.Wolf.DuelCooldown * _context.NextRandomRange(0.75f, 1.35f));
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.DuelOpponent = opponent;
             _context.IsDuelWinner = isWinner;
@@ -365,10 +318,7 @@ namespace WolfPack.Units
         {
             WolfTraits traits = _context.Traits;
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-            // High rank grants a strong, visible speed advantage over lower-rank wolves
-            float rankSpeedRange = Mathf.Clamp(balance.RankSpeedBonusMax, 0f, 0.8f);
-            float rankSpeedFactor = Mathf.Lerp(1f - rankSpeedRange * 0.35f, 1f + rankSpeedRange * 0.65f, traits.NormalizedDominance);
-            float effectiveSpeedMultiplier = traits.BaseSpeedMultiplier * rankSpeedFactor;
+            float effectiveSpeedMultiplier = WolfVitalStatsModel.ComputeEffectiveSpeedMultiplier(in traits, in balance);
 
             if (resetSteering)
             {
@@ -386,7 +336,7 @@ namespace WolfPack.Units
                     in balance);
             }
 
-            float visualScale = traits.IsAlpha ? 1f + balance.AlphaVisualScaleBonus : 1f;
+            float visualScale = WolfVitalStatsModel.ComputeVisualScale(in traits, in balance);
             _moveAgent.VisualScale = visualScale;
             if (_animatorView != null)
             {
@@ -396,15 +346,14 @@ namespace WolfPack.Units
 
         public void ApplyDamage(float amount)
         {
-            if (IsDead || amount <= 0f)
+            if (!_vitalStats.ApplyDamage(amount, out bool justDied))
             {
                 return;
             }
 
-            _currentHealth = Mathf.Max(0f, _currentHealth - amount);
             UpdateHealthBarVisual();
 
-            if (_currentHealth <= 0f)
+            if (justDied)
             {
                 SpawnBloodBurst(transform.position + Vector3.up * 0.65f, Vector3.up, 1.85f);
                 _vfxService?.SpawnDeathBloodPool(transform.position);
@@ -459,7 +408,7 @@ namespace WolfPack.Units
         {
             if (_healthBarView != null)
             {
-                _healthBarView.SetNormalizedValue(_currentHealth / MaxHealth);
+                _healthBarView.SetNormalizedValue(_vitalStats.CurrentHealth / MaxHealth);
             }
         }
 
@@ -481,15 +430,7 @@ namespace WolfPack.Units
 
         public void Tick(float deltaTime)
         {
-            if (_duelCooldownTimer > 0f)
-            {
-                _duelCooldownTimer -= deltaTime;
-            }
-
-            if (_trappedHowlCooldown > 0f)
-            {
-                _trappedHowlCooldown -= deltaTime;
-            }
+            _vitalStats.TickCooldowns(deltaTime);
 
             if (_impactRecoilCooldown > 0f)
             {
@@ -518,31 +459,22 @@ namespace WolfPack.Units
 
             if (_balanceService != null && !IsDead)
             {
-                ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
-                if (!IsCurrentlyEating)
-                {
-                    _satiety = Mathf.Max(0f, _satiety - balance.HungerDecayPerSecond * deltaTime);
-                }
+                _vitalStats.TickVitals(
+                    deltaTime,
+                    in _balanceService.Wolf,
+                    IsCurrentlyEating,
+                    IsActivelyAttacking,
+                    out bool healthChanged,
+                    out float dominanceDecayDelta);
 
-                // Satiated wolves gradually recover health
-                if (_satiety >= 65f && _currentHealth < MaxHealth && balance.HealthRegenWhenSatiatedPerSec > 0f)
+                if (healthChanged)
                 {
-                    _currentHealth = Mathf.Min(MaxHealth, _currentHealth + balance.HealthRegenWhenSatiatedPerSec * deltaTime);
                     UpdateHealthBarVisual();
                 }
 
-                // Rank constantly decays over time (faster when hungry) unless reinforced by attacks/eating
-                if (!IsCurrentlyEating && !IsActivelyAttacking && balance.DominanceDecayPerSecond > 0f)
+                if (Mathf.Abs(dominanceDecayDelta) > 0.00001f)
                 {
-                    float hungerMultiplier = 1f;
-                    float hungryThreshold = Mathf.Max(1f, balance.HungryDecaySatietyThreshold);
-                    if (_satiety < hungryThreshold)
-                    {
-                        float hungerSeverity = 1f - (_satiety / hungryThreshold);
-                        hungerMultiplier = Mathf.Lerp(1f, Mathf.Max(1f, balance.HungryDominanceDecayMultiplier), hungerSeverity);
-                    }
-
-                    AddDominance(-balance.DominanceDecayPerSecond * hungerMultiplier * deltaTime);
+                    AddDominance(dominanceDecayDelta);
                 }
 
                 if (_rankIndicatorView != null && _context != null)
@@ -550,7 +482,7 @@ namespace WolfPack.Units
                     _rankIndicatorView.UpdateVisual(
                         _context.Traits.NormalizedDominance,
                         _context.Traits.IsAlpha,
-                        _satiety / 100f,
+                        _vitalStats.Satiety / 100f,
                         IsDesperatelyHungry,
                         deltaTime);
                 }
@@ -569,7 +501,7 @@ namespace WolfPack.Units
             float trappedDelay = _balanceService != null && _balanceService.Wolf.TrappedHowlDelaySeconds > 0.3f
                 ? _balanceService.Wolf.TrappedHowlDelaySeconds
                 : 2.0f;
-            if (!IsDead && _moveAgent != null && _moveAgent.IsTrappedUnreachable(trappedDelay) && _trappedHowlCooldown <= 0f)
+            if (!IsDead && _moveAgent != null && _moveAgent.IsTrappedUnreachable(trappedDelay) && _vitalStats.IsTrappedHowlReady)
             {
                 IWolfState current = _stateMachine?.CurrentState;
                 bool isTryingToReachGoal = current is WolfMoveCommandState
@@ -583,7 +515,7 @@ namespace WolfPack.Units
                     _context.InteractionTarget = null;
                     _context.IsAttackMoveActive = false;
                     _moveAgent.ResetUnreachableTracking();
-                    _trappedHowlCooldown = _context.NextRandomRange(7.0f, 11.5f);
+                    _vitalStats.SetTrappedHowlCooldown(_context.NextRandomRange(7.0f, 11.5f));
                     _howlState.SetTrappedHowl(true);
                     _stateMachine.ChangeState<WolfHowlState>();
                 }
@@ -727,7 +659,7 @@ namespace WolfPack.Units
                 return;
             }
 
-            _trappedHowlCooldown = 0f;
+            _vitalStats.ClearTrappedHowlCooldown();
             _context.CommandTargetPosition = destination;
             _context.InteractionTarget = null;
             _context.ShouldSprint = isSprint;
@@ -748,7 +680,7 @@ namespace WolfPack.Units
                 throw new ArgumentNullException(nameof(target));
             }
 
-            _trappedHowlCooldown = 0f;
+            _vitalStats.ClearTrappedHowlCooldown();
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = target;
             _context.AssignedSlotPosition = assignedSlotPosition;
@@ -769,7 +701,7 @@ namespace WolfPack.Units
                 throw new ArgumentNullException(nameof(resourceTarget));
             }
 
-            _trappedHowlCooldown = 0f;
+            _vitalStats.ClearTrappedHowlCooldown();
             _objectsMover.CancelAgentMovement(_groupAgent);
             _context.InteractionTarget = resourceTarget;
             _context.AssignedSlotPosition = assignedSlotPosition;
@@ -808,47 +740,21 @@ namespace WolfPack.Units
             _stateMachine.ChangeState<WolfIdleState>();
         }
 
-        public bool HasQueuedOrders => _orderQueue.Count > 0;
+        public bool HasQueuedOrders => _orderQueue.HasQueuedOrders;
 
         public void CopyPlannedPathPoints(List<Vector3> results)
         {
-            results.Clear();
-            if (_orderQueue.Count == 0)
-            {
-                return;
-            }
-
-            results.Add(transform.position);
-
-            if (_context.InteractionTarget != null && !_context.InteractionTarget.IsDepleted)
-            {
-                results.Add(_context.InteractionTarget.Position);
-            }
-            else if (_moveAgent.HasActiveDestination)
-            {
-                results.Add(_context.CommandTargetPosition);
-            }
-
-            foreach (WolfOrder order in _orderQueue)
-            {
-                if (order.Kind == WolfOrderKind.AttackTarget && order.AttackTarget != null)
-                {
-                    results.Add(order.AttackTarget.Position);
-                }
-                else if (order.Kind == WolfOrderKind.EatResource && order.ResourceTarget != null)
-                {
-                    results.Add(order.ResourceTarget.Position);
-                }
-                else
-                {
-                    results.Add(order.Position);
-                }
-            }
+            _orderQueue.CopyPlannedPathPoints(
+                transform.position,
+                _context.InteractionTarget,
+                _moveAgent.HasActiveDestination,
+                _context.CommandTargetPosition,
+                results);
         }
 
         public void NotifyEnemyKilled()
         {
-            if (_orderQueue.Count > 0)
+            if (_orderQueue.HasQueuedOrders)
             {
                 NotifyOrderCompleted();
                 return;
@@ -866,9 +772,8 @@ namespace WolfPack.Units
 
         public void NotifyOrderCompleted()
         {
-            while (_orderQueue.Count > 0)
+            while (_orderQueue.TryDequeue(out WolfOrder next))
             {
-                WolfOrder next = _orderQueue.Dequeue();
                 if (ExecuteSingleOrder(next))
                 {
                     return;
@@ -913,20 +818,7 @@ namespace WolfPack.Units
 
         private void HandleAttackMoveEnemySpotted(AttackTargetView enemy, Vector3 resumeDestination, bool isSprint)
         {
-            // Push resume AttackMove order to the front of the queue without heap allocation
-            _orderTempBuffer.Clear();
-            while (_orderQueue.Count > 0)
-            {
-                _orderTempBuffer.Add(_orderQueue.Dequeue());
-            }
-
-            _orderQueue.Enqueue(WolfOrder.AttackMove(resumeDestination, isSprint));
-            for (int i = 0; i < _orderTempBuffer.Count; i++)
-            {
-                _orderQueue.Enqueue(_orderTempBuffer[i]);
-            }
-
-            _orderTempBuffer.Clear();
+            _orderQueue.Prepend(WolfOrder.AttackMove(resumeDestination, isSprint));
 
             Vector3 dirFromEnemy = (transform.position - enemy.Position);
             dirFromEnemy.y = 0f;

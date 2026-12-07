@@ -8,15 +8,12 @@ namespace WolfPack.Movement
     [RequireComponent(typeof(NavMeshAgent))]
     public sealed class MoveAgent : MonoBehaviour
     {
-        private static readonly float[] DetourAnglesDeg = { 85f, -85f, 115f, -115f, 145f, -145f, 55f, -55f, 175f };
-        private static readonly float[] DetourDistances = { 5.5f, 9.5f, 13.5f };
-
         [SerializeField] private NavMeshAgent _navMeshAgent;
 
-        private NavMeshPath _detourProbePath;
-        private NavMeshPath _detourLeg2Path;
-        private readonly Vector3[] _detourCornerBuffer = new Vector3[32];
-        private readonly Vector3[] _pathCornerBuffer = new Vector3[32];
+        private readonly NavPathCornerAnalyzer _cornerAnalyzer = new NavPathCornerAnalyzer();
+        private readonly WolfGaitController _gaitController = new WolfGaitController();
+        private readonly NavDetourRecoveryController _detourController = new NavDetourRecoveryController();
+
         private Vector3 _finalDestination;
         private Vector3 _intermediateWaypoint;
         private Vector3 _previousFramePosition;
@@ -28,7 +25,6 @@ namespace WolfPack.Movement
         private float _sustainedBackwardPushTime;
         private float _reverseStepIntensity;
         private bool _hasIntermediateWaypoint;
-        private bool _isDetourWaypoint;
         private bool _hasActiveDestination;
         private float _cornerReachDistance = 1.5f;
         private float _baseSpeed = 4.5f;
@@ -36,9 +32,6 @@ namespace WolfPack.Movement
         private float _dynamicSpeedMultiplier = 1f;
         private float _targetDynamicSpeedMultiplier = 1f;
         private float _turnSpeedMultiplier = 1f;
-        private bool _isSprintGaitActive;
-        private float _gaitHoldTimer;
-        private float _gaitSpeedCap;
         private float _angularTurnSpeed = 110f;
         private float _runTurnRateMultiplier = 0.65f;
         private float _turnSlowdownMax = 0.44f;
@@ -47,11 +40,6 @@ namespace WolfPack.Movement
         private float _pivotExitAngle = 32f;
         private float _pivotInPlaceTurnSpeed = 185f;
         private float _turnAnimSensitivity = 1.0f;
-        private float _sprintClearSpaceDistance = 7.5f;
-        private float _sprintSafeTurnAngle = 32f;
-        private float _maneuverWalkSpeedMultiplier = 1.18f;
-        private float _sprintCrowdCongestionLimit = 1.15f;
-        private float _gaitHoldDuration = 0.72f;
         private float _cornerWallOffset = 0.56f;
         private float _currentAngularVelocity;
         private float _currentTurnNormalized;
@@ -63,14 +51,6 @@ namespace WolfPack.Movement
         private float _lockedPivotSign;
         private float _cumulativeTurnDegrees;
         private float _spinFuseTimer;
-        private float _dynamicRepathTimer = 0.25f;
-        private float _progressCheckTimer = 0.75f;
-        private Vector3 _lastProgressPosition;
-        private float _stuckDuration;
-        private float _nearGoalStallTimer;
-        private float _unreachableDuration;
-        private float _detourCooldown;
-        private float _activeDetourTimer;
         private int _dominanceAvoidancePriority = 50;
 
         public Vector3 Position => transform.position;
@@ -98,8 +78,8 @@ namespace WolfPack.Movement
         public bool HasNavMeshPath => _navMeshAgent != null && _navMeshAgent.hasPath;
         public bool IsAgentStopped => _isMovementPaused || !_hasActiveDestination || _isPivotingInPlace;
         public Vector3 SteeringTarget => _navMeshAgent != null && _navMeshAgent.hasPath ? _navMeshAgent.steeringTarget : _finalDestination;
-        public float UnreachableDuration => _unreachableDuration;
-        public bool IsTrappedUnreachable(float delaySeconds) => _unreachableDuration >= Mathf.Max(0.4f, delaySeconds);
+        public float UnreachableDuration => _detourController.UnreachableDuration;
+        public bool IsTrappedUnreachable(float delaySeconds) => _detourController.UnreachableDuration >= Mathf.Max(0.4f, delaySeconds);
         public float Dominance { get; private set; } = 50f;
         public float PerlinSeed { get; private set; }
         public bool IsDesperatelyHungry { get; set; }
@@ -110,7 +90,7 @@ namespace WolfPack.Movement
         public bool IsOvertakingClearFlank { get; set; }
         public bool HasForwardContact { get; set; }
         public float ForwardContactSpeedCap { get; set; } = 999f;
-        public bool IsSprintGaitActive => _isSprintGaitActive;
+        public bool IsSprintGaitActive => _gaitController.IsSprintGaitActive;
         public int PreferredOvertakeSign { get; set; }
         public float OvertakeCommitTimer { get; set; }
 
@@ -166,9 +146,7 @@ namespace WolfPack.Movement
             _navMeshAgent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
             _navMeshAgent.speed = 0.01f;
             _previousFramePosition = transform.position;
-            _lastProgressPosition = transform.position;
-            _detourProbePath = new NavMeshPath();
-            _detourLeg2Path = new NavMeshPath();
+            _detourController.ResetAll(transform.position);
         }
 
         public void SetMovementPaused(bool paused)
@@ -205,9 +183,7 @@ namespace WolfPack.Movement
                 _isPivotingInPlace = false;
                 _continuousPivotTimer = 0f;
                 _lockedPivotSign = 0f;
-                _isSprintGaitActive = false;
-                _gaitHoldTimer = 0f;
-                _gaitSpeedCap = 0f;
+                _gaitController.Reset();
                 _motorForwardSpeed = Mathf.MoveTowards(_motorForwardSpeed, 0f, 18f * deltaTime);
                 _cumulativeTurnDegrees = Mathf.Max(0f, _cumulativeTurnDegrees - 160f * deltaTime);
                 float decayT = Mathf.Clamp01(8f * deltaTime);
@@ -244,7 +220,13 @@ namespace WolfPack.Movement
             _cumulativeTurnDegrees = Mathf.Max(0f, _cumulativeTurnDegrees - 140f * deltaTime);
 
             // 1) Extract NavMesh path heading (with wall-offset corners) + kinematic corner braking
-            Vector3 pathDir = ComputePathHeadingAndCornerSpeed(
+            Vector3 fallbackTarget = _hasIntermediateWaypoint ? _intermediateWaypoint : _finalDestination;
+            Vector3 pathDir = _cornerAnalyzer.ComputePathHeadingAndCornerSpeed(
+                _navMeshAgent,
+                transform.position,
+                fallbackTarget,
+                _cornerWallOffset,
+                _gaitController.SprintSafeTurnAngle,
                 out float cornerMaxSpeed,
                 out float upcomingSharpBendDist,
                 out float upcomingMaxBendDeg);
@@ -335,8 +317,7 @@ namespace WolfPack.Movement
 
             if (_isPivotingInPlace)
             {
-                _isSprintGaitActive = false;
-                _gaitHoldTimer = 0.65f;
+                _gaitController.ForceManeuverWalk(0.65f);
                 // Smoothly brake residual forward momentum along current heading (grounded deceleration, no instant freeze!)
                 _motorForwardSpeed = Mathf.MoveTowards(_motorForwardSpeed, 0f, 28f * deltaTime);
 
@@ -404,8 +385,9 @@ namespace WolfPack.Movement
                     combined.y = 0f;
                     if (combined.sqrMagnitude > 0.04f)
                     {
-                        float overtakeMaxDeg = Mathf.Clamp(_sprintSafeTurnAngle, 22f, 40f);
-                        float sprintOffPathDeg = IsOvertakingClearFlank ? overtakeMaxDeg : Mathf.Clamp(_sprintSafeTurnAngle * 0.78f, 18f, 32f);
+                        float safeTurnDegSteer = _gaitController.SprintSafeTurnAngle;
+                        float overtakeMaxDeg = Mathf.Clamp(safeTurnDegSteer, 22f, 40f);
+                        float sprintOffPathDeg = IsOvertakingClearFlank ? overtakeMaxDeg : Mathf.Clamp(safeTurnDegSteer * 0.78f, 18f, 32f);
                         float baseMaxOffPath = HasDynamicObstacleThreat
                             ? 86f
                             : Mathf.Lerp(36f, sprintOffPathDeg, speedRatio) * Mathf.Clamp(CorridorSteerScale, 0.45f, 1.0f);
@@ -485,116 +467,29 @@ namespace WolfPack.Movement
                 }
             }
 
-            // 4) Clear-Space Hysteresis Gait Controller (Sprint <-> Tactical Walk/Trot):
-            // Wolves only break into a full gallop when the path ahead is genuinely clear (no walls, sharp bends,
-            // moving blocks, or dense crowd bottlenecks). In tight mazes, corners, or dense pack maneuvers they
-            // smoothly step down to crisp maneuver walk/trot where turning radius is tight and animation stays grounded.
+            // 4) Clear-Space Hysteresis Gait Controller (Sprint <-> Tactical Walk/Trot)
             float maxAllowedSpeed = Mathf.Max(0.45f, _baseSpeed * _individualSpeedMultiplier * _dynamicSpeedMultiplier);
-            float maneuverWalkCap = Mathf.Min(maxAllowedSpeed, Mathf.Max(2.6f, patrolWalkSpeed * _maneuverWalkSpeedMultiplier));
-            bool isSprintOrder = maxAllowedSpeed > maneuverWalkCap + 0.55f;
+            float gaitBoundedMax = _gaitController.EvaluateGaitBoundedMaxSpeed(
+                deltaTime,
+                posNow,
+                currentFwd,
+                pathDir,
+                rawPathAbsAngle,
+                upcomingMaxBendDeg,
+                upcomingSharpBendDist,
+                HasDynamicObstacleThreat,
+                HasForwardContact,
+                ForwardCongestion,
+                _hasIntermediateWaypoint,
+                distToGoal,
+                maxAllowedSpeed,
+                patrolWalkSpeed,
+                _motorForwardSpeed);
 
-            if (!isSprintOrder)
-            {
-                _isSprintGaitActive = false;
-                _gaitHoldTimer = 0f;
-                _gaitSpeedCap = maxAllowedSpeed;
-            }
-            else
-            {
-                if (_gaitHoldTimer > 0f)
-                {
-                    _gaitHoldTimer = Mathf.Max(0f, _gaitHoldTimer - deltaTime);
-                }
-
-                float resumeClearDist = Mathf.Clamp(_sprintClearSpaceDistance, 4.0f, 15.0f);
-                float dropClearDist = Mathf.Max(3.0f, resumeClearDist * 0.70f);
-                float safeTurnDeg = Mathf.Clamp(_sprintSafeTurnAngle, 12f, 65f);
-                float dropHeadingDeg = safeTurnDeg + 6f;
-                float resumeHeadingDeg = Mathf.Clamp(safeTurnDeg * 0.72f, 12f, 45f);
-                float dropBendDeg = safeTurnDeg;
-                float resumeBendDeg = Mathf.Clamp(safeTurnDeg * 0.80f, 12f, 50f);
-                float emergencyHeadingDeg = Mathf.Max(46f, dropHeadingDeg + 10f);
-                float congestionDropLimit = Mathf.Clamp(_sprintCrowdCongestionLimit, 0.30f, 2.80f);
-                float congestionResumeLimit = congestionDropLimit * 0.48f;
-                float holdWalkDuration = Mathf.Clamp(_gaitHoldDuration, 0.20f, 2.0f);
-                float holdSprintDuration = Mathf.Max(0.20f, holdWalkDuration * 0.76f);
-
-                Vector3 probeDir = rawPathAbsAngle < safeTurnDeg ? pathDir : currentFwd;
-                float fwdProbeDist = _isSprintGaitActive ? dropClearDist : resumeClearDist;
-                bool fwdBlocked = NavMesh.Raycast(posNow, posNow + probeDir * fwdProbeDist, out NavMeshHit gaitFwdHit, NavMesh.AllAreas);
-
-                bool noseBlocked = false;
-                float noseHitDist = 999f;
-                if (rawPathAbsAngle >= 10f)
-                {
-                    float noseProbeDist = _isSprintGaitActive ? dropClearDist * 0.84f : resumeClearDist * 0.75f;
-                    noseBlocked = NavMesh.Raycast(posNow, posNow + currentFwd * noseProbeDist, out NavMeshHit noseHit, NavMesh.AllAreas);
-                    if (noseBlocked)
-                    {
-                        noseHitDist = noseHit.distance;
-                    }
-                }
-
-                float sideProbeDist = _isSprintGaitActive ? Mathf.Max(2.8f, dropClearDist * 0.65f) : Mathf.Max(3.6f, resumeClearDist * 0.62f);
-                Vector3 leftWhisker = (Quaternion.Euler(0f, -15f, 0f) * probeDir).normalized;
-                Vector3 rightWhisker = (Quaternion.Euler(0f, 15f, 0f) * probeDir).normalized;
-                bool leftWhiskerHit = NavMesh.Raycast(posNow, posNow + leftWhisker * sideProbeDist, out _, NavMesh.AllAreas);
-                bool rightWhiskerHit = NavMesh.Raycast(posNow, posNow + rightWhisker * sideProbeDist, out _, NavMesh.AllAreas);
-                bool narrowCorridor = leftWhiskerHit && rightWhiskerHit;
-
-                bool imminentWall = (fwdBlocked && gaitFwdHit.distance < 3.0f) || (noseBlocked && noseHitDist < 2.6f);
-                bool emergencyManeuver = imminentWall
-                                         || rawPathAbsAngle > emergencyHeadingDeg
-                                         || HasDynamicObstacleThreat
-                                         || HasForwardContact
-                                         || (upcomingMaxBendDeg > Mathf.Max(36f, dropBendDeg + 8f) && upcomingSharpBendDist < Mathf.Min(5.0f, dropClearDist * 0.92f));
-
-                bool mustManeuver = emergencyManeuver
-                                    || fwdBlocked
-                                    || noseBlocked
-                                    || narrowCorridor
-                                    || (upcomingMaxBendDeg > dropBendDeg && upcomingSharpBendDist < dropClearDist * 1.18f)
-                                    || rawPathAbsAngle > dropHeadingDeg
-                                    || ForwardCongestion > congestionDropLimit
-                                    || (!_hasIntermediateWaypoint && distToGoal < 4.0f);
-
-                bool canResumeSprint = !fwdBlocked
-                                       && !noseBlocked
-                                       && !narrowCorridor
-                                       && !HasForwardContact
-                                       && (upcomingMaxBendDeg <= resumeBendDeg || upcomingSharpBendDist > resumeClearDist)
-                                       && rawPathAbsAngle < resumeHeadingDeg
-                                       && !HasDynamicObstacleThreat
-                                       && ForwardCongestion < congestionResumeLimit
-                                       && (_hasIntermediateWaypoint || distToGoal > 5.8f);
-
-                if (_isSprintGaitActive)
-                {
-                    if (emergencyManeuver || (mustManeuver && _gaitHoldTimer <= 0f))
-                    {
-                        _isSprintGaitActive = false;
-                        _gaitHoldTimer = holdWalkDuration;
-                    }
-                }
-                else if (canResumeSprint && _gaitHoldTimer <= 0f)
-                {
-                    _isSprintGaitActive = true;
-                    _gaitHoldTimer = holdSprintDuration;
-                }
-
-                float desiredGaitCap = _isSprintGaitActive ? maxAllowedSpeed : maneuverWalkCap;
-                if (_gaitSpeedCap <= 0.1f)
-                {
-                    _gaitSpeedCap = Mathf.Clamp(Mathf.Max(_motorForwardSpeed, maneuverWalkCap), maneuverWalkCap, maxAllowedSpeed);
-                }
-
-                float gaitRampRate = desiredGaitCap < _gaitSpeedCap ? 11.5f : 6.2f;
-                _gaitSpeedCap = Mathf.MoveTowards(_gaitSpeedCap, desiredGaitCap, gaitRampRate * deltaTime);
-            }
-
-            // Allow safe small-angle turns up to _sprintSafeTurnAngle while sprinting WITHOUT braking or breaking gallop animation!
-            float angleDeadzone = _isSprintGaitActive ? Mathf.Clamp(_sprintSafeTurnAngle, 12f, 65f) : 18f;
-            float rateDeadzone = _isSprintGaitActive ? Mathf.Max(42f, angleDeadzone * 1.65f) : 32f;
+            // Allow safe small-angle turns up to SprintSafeTurnAngle while sprinting WITHOUT braking or breaking gallop animation!
+            bool sprintActive = _gaitController.IsSprintGaitActive;
+            float angleDeadzone = sprintActive ? Mathf.Clamp(_gaitController.SprintSafeTurnAngle, 12f, 65f) : 18f;
+            float rateDeadzone = sprintActive ? Mathf.Max(42f, angleDeadzone * 1.65f) : 32f;
             float headingGate = _spinFuseTimer > 0f
                 ? 0.85f
                 : Mathf.SmoothStep(0.18f, 1f, Mathf.InverseLerp(movingEnterAngle, angleDeadzone, absAngle));
@@ -602,16 +497,15 @@ namespace WolfPack.Movement
             float rateFactor = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Mathf.Abs(_currentAngularVelocity) - rateDeadzone) / Mathf.Max(24f, effectiveMaxTurnRate - rateDeadzone)));
             float turnSeverity = Mathf.Max(angleFactor * 0.75f, rateFactor * 0.80f);
 
-            float minFloorMultiplier = _isSprintGaitActive
+            float minFloorMultiplier = sprintActive
                 ? 0.76f
                 : Mathf.Lerp(0.48f, 0.36f, speedRatio);
-            float effectiveTurnSlowdown = _isSprintGaitActive ? _turnSlowdownMax * 0.38f : _turnSlowdownMax;
+            float effectiveTurnSlowdown = sprintActive ? _turnSlowdownMax * 0.38f : _turnSlowdownMax;
             float cornerSlowdown = Mathf.Max(minFloorMultiplier, 1f - effectiveTurnSlowdown * turnSeverity);
             float targetTurnSpeedMult = Mathf.Clamp(Mathf.Min(headingGate, cornerSlowdown), 0.18f, 1f);
             float multLerpRate = targetTurnSpeedMult < _turnSpeedMultiplier ? 9.5f : 5.0f;
             _turnSpeedMultiplier = Mathf.Lerp(_turnSpeedMultiplier, targetTurnSpeedMult, Mathf.Clamp01(multLerpRate * deltaTime));
 
-            float gaitBoundedMax = isSprintOrder ? Mathf.Min(maxAllowedSpeed, _gaitSpeedCap) : maxAllowedSpeed;
             float targetForwardSpeed = gaitBoundedMax * _turnSpeedMultiplier;
 
             // Physical contact yield guard: when physically bumping a packmate ahead, bleed speed to match/yield
@@ -669,200 +563,6 @@ namespace WolfPack.Movement
                 float targetTurnNorm = Mathf.Sign(rawTurn) * smoothMag;
                 _currentTurnNormalized = Mathf.Lerp(_currentTurnNormalized, targetTurnNorm, Mathf.Clamp01(8.0f * deltaTime));
             }
-        }
-
-        private Vector3 ComputePathHeadingAndCornerSpeed(
-            out float cornerMaxSpeed,
-            out float upcomingSharpBendDist,
-            out float upcomingMaxBendDeg)
-        {
-            cornerMaxSpeed = 999f;
-            upcomingSharpBendDist = 999f;
-            upcomingMaxBendDeg = 0f;
-            Vector3 pos = transform.position;
-            Vector3 pathDir = Vector3.zero;
-
-            if (_navMeshAgent.hasPath)
-            {
-                // Anchor to Unity's live corridor steeringTarget (which advances automatically with nextPosition),
-                // and NEVER select path.corners[0] (which stays pinned at the stale start point behind the wolf!).
-                Vector3 liveSteerTarget = _navMeshAgent.steeringTarget;
-                int cornerCount = _navMeshAgent.path.GetCornersNonAlloc(_pathCornerBuffer);
-                int nextIdx = -1;
-                float bestSteerMatchSqr = 0.65f * 0.65f;
-                for (int i = 1; i < cornerCount; i++)
-                {
-                    Vector3 dSteer = _pathCornerBuffer[i] - liveSteerTarget;
-                    dSteer.y = 0f;
-                    float sqr = dSteer.sqrMagnitude;
-                    if (sqr < bestSteerMatchSqr)
-                    {
-                        bestSteerMatchSqr = sqr;
-                        nextIdx = i;
-                    }
-                }
-
-                // If steeringTarget matched a valid forward corner, verify it isn't already under our feet
-                if (nextIdx >= 1)
-                {
-                    Vector3 toMatched = _pathCornerBuffer[nextIdx] - pos;
-                    toMatched.y = 0f;
-                    if (toMatched.sqrMagnitude < 0.04f && nextIdx + 1 < cornerCount)
-                    {
-                        nextIdx++;
-                    }
-                }
-
-                if (nextIdx >= 1)
-                {
-                    // Skip corners we already passed wide (e.g. nudged by a packmate) whenever line-of-sight
-                    // to the following corner is completely clear on NavMesh — prevents 180-deg loop-backs!
-                    while (nextIdx < cornerCount - 1)
-                    {
-                        Vector3 currC = _pathCornerBuffer[nextIdx];
-                        Vector3 afterC = _pathCornerBuffer[nextIdx + 1];
-                        Vector3 toCurr = currC - pos;
-                        toCurr.y = 0f;
-                        Vector3 seg = afterC - currC;
-                        seg.y = 0f;
-                        float currDistSqr = toCurr.sqrMagnitude;
-                        bool passedCornerPlane = seg.sqrMagnitude > 0.01f
-                                                 && Vector3.Dot(pos - currC, seg) > -0.25f * seg.magnitude;
-                        if ((currDistSqr < 2.25f || passedCornerPlane)
-                            && !NavMesh.Raycast(pos, afterC, out _, NavMesh.AllAreas))
-                        {
-                            nextIdx++;
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-
-                    Vector3 rawC1 = _pathCornerBuffer[nextIdx];
-                    Vector3 c1 = rawC1;
-
-                    // NavMesh corner wall-offset: pull intermediate path corners slightly away from razor obstacle edges
-                    // toward corridor center so wolves carve clean wide arcs instead of clipping box corners!
-                    float desiredCornerOffset = Mathf.Clamp(_cornerWallOffset, 0f, 1.0f);
-                    float edgeProbeThreshold = desiredCornerOffset + 0.16f;
-                    if (desiredCornerOffset > 0.01f
-                        && nextIdx < cornerCount - 1
-                        && NavMesh.FindClosestEdge(rawC1, out NavMeshHit cornerEdge, NavMesh.AllAreas)
-                        && cornerEdge.distance < edgeProbeThreshold)
-                    {
-                        Vector3 edgeNorm = cornerEdge.normal;
-                        edgeNorm.y = 0f;
-                        if (edgeNorm.sqrMagnitude > 0.001f)
-                        {
-                            edgeNorm.Normalize();
-                            float pushDist = Mathf.Min(desiredCornerOffset, edgeProbeThreshold - cornerEdge.distance);
-                            Vector3 candidateC1 = rawC1 + edgeNorm * pushDist;
-                            Vector3 toCand = candidateC1 - pos;
-                            toCand.y = 0f;
-                            Vector3 toRaw = rawC1 - pos;
-                            toRaw.y = 0f;
-                            if (toCand.sqrMagnitude >= 0.09f
-                                && Vector3.Dot(toCand, toRaw) > 0.05f
-                                && !NavMesh.Raycast(rawC1, candidateC1, out _, NavMesh.AllAreas))
-                            {
-                                c1 = candidateC1;
-                            }
-                        }
-                    }
-
-                    Vector3 toC1 = c1 - pos;
-                    toC1.y = 0f;
-                    float distToC1 = toC1.magnitude;
-                    if (distToC1 > 0.01f)
-                    {
-                        pathDir = toC1 / distToC1;
-
-                        // Kinematic lookahead braking + upcoming bend scan (up to 3 bends within 8.5m)
-                        float safeCornerDeg = Mathf.Clamp(_sprintSafeTurnAngle, 12f, 65f);
-                        float accumDist = distToC1;
-                        Vector3 prevCorner = rawC1;
-                        Vector3 prevLegDir = pathDir;
-                        int maxScanIdx = Mathf.Min(cornerCount - 1, nextIdx + 3);
-                        for (int idx = nextIdx + 1; idx <= maxScanIdx && accumDist < 8.5f; idx++)
-                        {
-                            Vector3 nextCorner = _pathCornerBuffer[idx];
-                            Vector3 leg = nextCorner - prevCorner;
-                            leg.y = 0f;
-                            float legLen = leg.magnitude;
-                            if (legLen > 0.15f)
-                            {
-                                Vector3 legDir = leg / legLen;
-                                float bendDeg = Vector3.Angle(prevLegDir, legDir);
-                                if (bendDeg > upcomingMaxBendDeg)
-                                {
-                                    upcomingMaxBendDeg = bendDeg;
-                                }
-
-                                if (bendDeg > safeCornerDeg)
-                                {
-                                    if (accumDist < upcomingSharpBendDist)
-                                    {
-                                        upcomingSharpBendDist = accumDist;
-                                    }
-
-                                    float bendSeverity = Mathf.Clamp01((bendDeg - safeCornerDeg) / Mathf.Max(20f, 96f - safeCornerDeg));
-                                    float apexSpeed = Mathf.Lerp(4.8f, 2.75f, bendSeverity);
-                                    float brakeDist = Mathf.Max(0f, accumDist - 0.75f);
-                                    float safeCornerSpeed = Mathf.Sqrt(apexSpeed * apexSpeed + 2f * 9.0f * brakeDist);
-                                    if (safeCornerSpeed < cornerMaxSpeed)
-                                    {
-                                        cornerMaxSpeed = safeCornerSpeed;
-                                    }
-                                }
-
-                                // Smoothly bend heading toward the next corridor leg when line-of-sight on NavMesh is clear
-                                if (idx == nextIdx + 1 && bendDeg > 22f && distToC1 < 2.25f)
-                                {
-                                    Vector3 carrot = c1 + legDir * Mathf.Min(1.30f, legLen * 0.45f);
-                                    if (!NavMesh.Raycast(pos, carrot, out _, NavMesh.AllAreas))
-                                    {
-                                        Vector3 toCarrot = carrot - pos;
-                                        toCarrot.y = 0f;
-                                        if (toCarrot.sqrMagnitude > 0.04f)
-                                        {
-                                            float lookBlend = 1f - Mathf.Clamp01((distToC1 - 0.40f) / 1.85f);
-                                            pathDir = Vector3.Lerp(pathDir, toCarrot.normalized, lookBlend * 0.72f).normalized;
-                                        }
-                                    }
-                                }
-
-                                prevLegDir = legDir;
-                            }
-
-                            accumDist += legLen;
-                            prevCorner = nextCorner;
-                        }
-                    }
-                }
-                else
-                {
-                    Vector3 toSteer = _navMeshAgent.steeringTarget - pos;
-                    toSteer.y = 0f;
-                    if (toSteer.sqrMagnitude >= 0.04f)
-                    {
-                        pathDir = toSteer.normalized;
-                    }
-                }
-            }
-
-            if (pathDir.sqrMagnitude < 0.04f)
-            {
-                Vector3 fallbackTarget = _hasIntermediateWaypoint ? _intermediateWaypoint : _finalDestination;
-                Vector3 toFallback = fallbackTarget - pos;
-                toFallback.y = 0f;
-                if (toFallback.sqrMagnitude >= 0.04f)
-                {
-                    pathDir = toFallback.normalized;
-                }
-            }
-
-            return pathDir;
         }
 
         private void MoveTransformOnNavMesh(Vector3 worldOffset, float deltaTime, bool alignBodyToWall = true)
@@ -1044,293 +744,23 @@ namespace WolfPack.Movement
                 return;
             }
 
-            if (_detourCooldown > 0f)
-            {
-                _detourCooldown -= dt;
-            }
-
-            // Expire active detour waypoint if it takes too long so the wolf re-evaluates direct/alternate exits
-            if (_isDetourWaypoint)
-            {
-                _activeDetourTimer -= dt;
-                if (_activeDetourTimer <= 0f)
-                {
-                    _hasIntermediateWaypoint = false;
-                    _isDetourWaypoint = false;
-                    _navMeshAgent.isStopped = false;
-                    _navMeshAgent.SetDestination(_finalDestination);
-                    ResetProgressTracking();
-                }
-            }
-
-            // Track stall very close to destination (e.g. player clicked right against a wall or map border
-            // where wall-clearance keeps the wolf ~0.85m off the edge)
-            if (!_hasIntermediateWaypoint && DistanceToGoal <= 1.85f && _realWorldSpeed < 0.35f)
-            {
-                _nearGoalStallTimer += dt;
-            }
-            else
-            {
-                _nearGoalStallTimer = 0f;
-            }
-
-            // Monitor TRUE world displacement from anchor (never Euclidean distance to goal,
-            // which temporarily grows in winding maze switchbacks and caused false 180-deg detour reversals!)
-            if (DistanceToGoal > 1.85f)
-            {
-                _progressCheckTimer -= dt;
-                if (_progressCheckTimer <= 0f)
-                {
-                    _progressCheckTimer = 0.75f;
-                    float movedFromAnchor = GetHorizontalDistanceBetween(transform.position, _lastProgressPosition);
-                    bool pathComplete = _navMeshAgent.hasPath && _navMeshAgent.pathStatus == NavMeshPathStatus.PathComplete;
-
-                    if (pathComplete && (movedFromAnchor >= 0.55f || _realWorldSpeed >= 0.85f))
-                    {
-                        _stuckDuration = 0f;
-                    }
-                    else if (movedFromAnchor < 0.45f && _realWorldSpeed < 0.70f)
-                    {
-                        _stuckDuration += 0.75f;
-                    }
-                    else
-                    {
-                        _stuckDuration = Mathf.Max(0f, _stuckDuration - 0.50f);
-                    }
-
-                    _lastProgressPosition = transform.position;
-                }
-            }
-            else
-            {
-                _stuckDuration = 0f;
-                _lastProgressPosition = transform.position;
-            }
-
-            _dynamicRepathTimer -= dt;
-            if (_dynamicRepathTimer > 0f)
-            {
-                return;
-            }
-
-            // Per-wolf staggered repath cadence (0.24..0.40s) so packs re-evaluate carving obstacles (e.g. turnstiles & corpses)
-            // without synchronized CPU spikes
-            float stagger = Mathf.Repeat(PerlinSeed * 0.37f, 1f);
-            float repathStep = 0.24f + stagger * 0.16f;
-            _dynamicRepathTimer = repathStep;
-
-            if (_navMeshAgent.pathPending)
-            {
-                return;
-            }
-
-            // Track continuous unreachability to final destination (e.g. trapped behind corpse wall in maze),
-            // but never falsely trigger trapped-howl while the agent itself holds a valid PathComplete and is actively running!
-            bool agentLacksCompletePath = !_navMeshAgent.hasPath || _navMeshAgent.pathStatus != NavMeshPathStatus.PathComplete;
-            bool directComplete = true;
-            if (DistanceToGoal > 1.85f)
-            {
-                if (_detourProbePath == null) _detourProbePath = new NavMeshPath();
-                directComplete = NavMesh.CalculatePath(transform.position, _finalDestination, NavMesh.AllAreas, _detourProbePath)
-                                 && _detourProbePath.status == NavMeshPathStatus.PathComplete;
-                if (directComplete || (!agentLacksCompletePath && _realWorldSpeed >= 1.25f))
-                {
-                    _unreachableDuration = 0f;
-                }
-                else if (agentLacksCompletePath || _realWorldSpeed < 0.85f)
-                {
-                    _unreachableDuration += repathStep;
-                }
-            }
-            else
-            {
-                _unreachableDuration = 0f;
-            }
-
-            bool pathBlockedOrMissing = !directComplete || agentLacksCompletePath;
-
-            if (pathBlockedOrMissing && DistanceToGoal > 1.8f)
-            {
-                _stuckDuration += 0.45f;
-            }
-
-            // Smart Alternate-Passage Detour: ONLY trigger when the NavMesh path is ACTUALLY blocked/incomplete
-            // (never reverse wolves walking along a valid PathComplete inside a winding maze corridor!)
-            if (pathBlockedOrMissing && _stuckDuration >= 1.05f && _detourCooldown <= 0f && DistanceToGoal > 2.2f)
-            {
-                if (TryFindSmartDetourWaypoint(out Vector3 bestDetour))
-                {
-                    _intermediateWaypoint = bestDetour;
-                    _hasIntermediateWaypoint = true;
-                    _isDetourWaypoint = true;
-                    _cornerReachDistance = 2.2f;
-                    _activeDetourTimer = 6.5f;
-                    _stuckDuration = 0f;
-                    _detourCooldown = 2.2f + Mathf.Repeat(PerlinSeed * 0.53f, 1f) * 0.9f;
-                    _lastProgressPosition = transform.position;
-                    _progressCheckTimer = 0.75f;
-                    _navMeshAgent.isStopped = false;
-                    _navMeshAgent.SetDestination(bestDetour);
-                    return;
-                }
-
-                // Back off briefly if no alternate passage is open at this exact instant (e.g. rotating blade crossing)
-                _detourCooldown = 1.0f;
-            }
-
-            // ONLY re-issue SetDestination when the agent actually lacks a valid complete path
-            if (agentLacksCompletePath)
-            {
-                if (_hasIntermediateWaypoint)
-                {
-                    _hasIntermediateWaypoint = false;
-                    _isDetourWaypoint = false;
-                }
-
-                _navMeshAgent.isStopped = false;
-                _navMeshAgent.SetDestination(_finalDestination);
-            }
-        }
-
-        private bool TryFindSmartDetourWaypoint(out Vector3 bestWaypoint)
-        {
-            bestWaypoint = Vector3.zero;
-            if (_detourProbePath == null) _detourProbePath = new NavMeshPath();
-            if (_detourLeg2Path == null) _detourLeg2Path = new NavMeshPath();
-
-            Vector3 selfPos = transform.position;
-            Vector3 blockedDir;
-            if (_navMeshAgent.hasPath && !_navMeshAgent.pathPending)
-            {
-                blockedDir = _navMeshAgent.steeringTarget - selfPos;
-            }
-            else
-            {
-                blockedDir = _finalDestination - selfPos;
-            }
-
-            blockedDir.y = 0f;
-            if (blockedDir.sqrMagnitude < 0.04f)
-            {
-                blockedDir = _finalDestination - selfPos;
-                blockedDir.y = 0f;
-            }
-
-            if (blockedDir.sqrMagnitude < 0.04f)
-            {
-                blockedDir = transform.forward;
-                blockedDir.y = 0f;
-            }
-
-            blockedDir.Normalize();
-            float bestScore = float.NegativeInfinity;
-            bool found = false;
-
-            for (int d = 0; d < DetourDistances.Length; d++)
-            {
-                float dist = DetourDistances[d];
-                for (int a = 0; a < DetourAnglesDeg.Length; a++)
-                {
-                    Vector3 dir = Quaternion.Euler(0f, DetourAnglesDeg[a], 0f) * blockedDir;
-                    Vector3 rawCandidate = selfPos + dir * dist;
-
-                    if (!NavMesh.SamplePosition(rawCandidate, out NavMeshHit navHit, 2.2f, NavMesh.AllAreas))
-                    {
-                        continue;
-                    }
-
-                    Vector3 candidate = navHit.position;
-                    Vector3 toCand = candidate - selfPos;
-                    toCand.y = 0f;
-                    if (toCand.sqrMagnitude < 9.0f) // At least 3.0m away from the jammed pocket
-                    {
-                        continue;
-                    }
-
-                    if (!NavMesh.CalculatePath(selfPos, candidate, NavMesh.AllAreas, _detourProbePath)
-                        || _detourProbePath.status != NavMeshPathStatus.PathComplete)
-                    {
-                        continue;
-                    }
-
-                    // Leg 1 must move AWAY from the jammed heading rather than pushing deeper into the same jam
-                    int leg1Corners = _detourProbePath.GetCornersNonAlloc(_detourCornerBuffer);
-                    if (leg1Corners >= 2)
-                    {
-                        Vector3 firstStep = _detourCornerBuffer[1] - selfPos;
-                        firstStep.y = 0f;
-                        if (firstStep.sqrMagnitude > 0.04f && Vector3.Dot(firstStep.normalized, blockedDir) > 0.50f)
-                        {
-                            continue;
-                        }
-                    }
-
-                    float len1 = ComputePathLength(_detourCornerBuffer, leg1Corners);
-                    if (len1 > dist * 2.15f)
-                    {
-                        continue;
-                    }
-
-                    // Check whether an open path exists from this flank/opposite side all the way to the goal
-                    bool hasLeg2 = NavMesh.CalculatePath(candidate, _finalDestination, NavMesh.AllAreas, _detourLeg2Path);
-                    bool leg2Complete = hasLeg2 && _detourLeg2Path.status == NavMeshPathStatus.PathComplete;
-                    int leg2Corners = hasLeg2 ? _detourLeg2Path.GetCornersNonAlloc(_detourCornerBuffer) : 0;
-                    float len2 = leg2Corners >= 2
-                        ? ComputePathLength(_detourCornerBuffer, leg2Corners)
-                        : GetHorizontalDistanceBetween(candidate, _finalDestination);
-
-                    // Prefer open areas away from walls/corpse clusters and never pick a map-border lip as a detour
-                    float edgeClearance = NavMesh.FindClosestEdge(candidate, out NavMeshHit edgeHit, NavMesh.AllAreas)
-                        ? Mathf.Min(edgeHit.distance, 3.0f)
-                        : 0f;
-                    if (edgeClearance < 0.95f)
-                    {
-                        continue;
-                    }
-
-                    float score;
-                    if (leg2Complete)
-                    {
-                        score = 120f - (len1 + len2) * 0.65f + edgeClearance * 3.5f;
-
-                        // Heavily penalize detours whose second leg simply loops straight back through our jammed spot
-                        if (PathPassesNearPoint(_detourCornerBuffer, leg2Corners, selfPos, 2.35f))
-                        {
-                            score -= 35f;
-                        }
-                    }
-                    else
-                    {
-                        // Even if a rotating blade momentarily seals the alternate exit too, shift to the open
-                        // opposite side of the arena so the wolf immediately streams out when the blade clears
-                        float lateralSeparation = Vector3.Cross(blockedDir, toCand).magnitude;
-                        score = lateralSeparation * 1.4f + edgeClearance * 4.0f - len1 * 0.35f - len2 * 0.25f;
-                    }
-
-                    if (score > bestScore)
-                    {
-                        bestScore = score;
-                        bestWaypoint = candidate;
-                        found = true;
-                    }
-                }
-            }
-
-            return found;
+            _detourController.Tick(
+                dt,
+                _navMeshAgent,
+                transform.position,
+                transform.forward,
+                _finalDestination,
+                DistanceToGoal,
+                _realWorldSpeed,
+                PerlinSeed,
+                ref _hasIntermediateWaypoint,
+                ref _intermediateWaypoint,
+                ref _cornerReachDistance);
         }
 
         public void ResetUnreachableTracking()
         {
-            _unreachableDuration = 0f;
-        }
-
-        private void ResetProgressTracking()
-        {
-            _stuckDuration = 0f;
-            _nearGoalStallTimer = 0f;
-            _unreachableDuration = 0f;
-            _progressCheckTimer = 0.75f;
-            _lastProgressPosition = transform.position;
+            _detourController.ResetUnreachableTracking();
         }
 
         private float GetHorizontalDistanceTo(Vector3 target)
@@ -1338,57 +768,6 @@ namespace WolfPack.Movement
             Vector3 d = target - transform.position;
             d.y = 0f;
             return d.magnitude;
-        }
-
-        private static float GetHorizontalDistanceBetween(Vector3 a, Vector3 b)
-        {
-            Vector3 d = b - a;
-            d.y = 0f;
-            return d.magnitude;
-        }
-
-        private static float ComputePathLength(Vector3[] corners, int count)
-        {
-            if (corners == null || count < 2)
-            {
-                return 0f;
-            }
-
-            float total = 0f;
-            for (int i = 1; i < count; i++)
-            {
-                total += Vector3.Distance(corners[i - 1], corners[i]);
-            }
-
-            return total;
-        }
-
-        private static bool PathPassesNearPoint(Vector3[] corners, int count, Vector3 point, float radius)
-        {
-            if (corners == null || count < 2)
-            {
-                return false;
-            }
-
-            float radSqr = radius * radius;
-            for (int i = 1; i < count; i++)
-            {
-                Vector3 a = corners[i - 1];
-                Vector3 b = corners[i];
-                a.y = 0f;
-                b.y = 0f;
-                Vector3 p = new Vector3(point.x, 0f, point.z);
-                Vector3 ab = b - a;
-                float lenSqr = ab.sqrMagnitude;
-                float t = lenSqr > 0.0001f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / lenSqr) : 0f;
-                Vector3 closest = a + ab * t;
-                if ((p - closest).sqrMagnitude <= radSqr)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         public void ConfigureSteeringProfile(
@@ -1403,9 +782,7 @@ namespace WolfPack.Movement
             _dynamicSpeedMultiplier = 1f;
             _targetDynamicSpeedMultiplier = 1f;
             _turnSpeedMultiplier = 1f;
-            _isSprintGaitActive = false;
-            _gaitHoldTimer = 0f;
-            _gaitSpeedCap = 0f;
+            _gaitController.Reset();
             _currentAngularVelocity = 0f;
             _currentTurnNormalized = 0f;
             _currentTurnSharpness = 0f;
@@ -1463,21 +840,12 @@ namespace WolfPack.Movement
             _pivotInPlaceTurnSpeed = Mathf.Clamp(pivotInPlaceTurnSpeed, 90f, 320f);
             _turnAnimSensitivity = Mathf.Clamp(turnAnimSensitivity, 0.4f, 2.0f);
             _moveAcceleration = Mathf.Clamp(acceleration, 3f, 25f);
-            _sprintClearSpaceDistance = balance.SprintClearSpaceDistance > 0.5f
-                ? Mathf.Clamp(balance.SprintClearSpaceDistance, 4.0f, 15.0f)
-                : 7.5f;
-            _sprintSafeTurnAngle = balance.SprintSafeTurnAngle > 1.0f
-                ? Mathf.Clamp(balance.SprintSafeTurnAngle, 12.0f, 65.0f)
-                : 32.0f;
-            _maneuverWalkSpeedMultiplier = balance.ManeuverWalkSpeedMultiplier > 0.1f
-                ? Mathf.Clamp(balance.ManeuverWalkSpeedMultiplier, 0.85f, 1.75f)
-                : 1.18f;
-            _sprintCrowdCongestionLimit = balance.SprintCrowdCongestionLimit > 0.05f
-                ? Mathf.Clamp(balance.SprintCrowdCongestionLimit, 0.30f, 2.80f)
-                : 1.15f;
-            _gaitHoldDuration = balance.GaitHoldDuration > 0.05f
-                ? Mathf.Clamp(balance.GaitHoldDuration, 0.20f, 2.0f)
-                : 0.72f;
+            _gaitController.Configure(
+                balance.SprintClearSpaceDistance,
+                balance.SprintSafeTurnAngle,
+                balance.ManeuverWalkSpeedMultiplier,
+                balance.SprintCrowdCongestionLimit,
+                balance.GaitHoldDuration);
             _cornerWallOffset = balance.SprintClearSpaceDistance > 0.5f
                 ? Mathf.Clamp(balance.CornerWallOffset, 0f, 1.0f)
                 : 0.56f;
@@ -1523,7 +891,9 @@ namespace WolfPack.Movement
             }
 
             // Keep an active smart detour alive if caller re-issues essentially the same goal
-            if (_hasActiveDestination && _isDetourWaypoint && GetHorizontalDistanceBetween(_finalDestination, destination) < 0.65f)
+            if (_hasActiveDestination
+                && _detourController.IsDetourWaypoint
+                && NavPathCornerAnalyzer.GetHorizontalDistanceBetween(_finalDestination, destination) < 0.65f)
             {
                 _finalDestination = destination;
                 _navMeshAgent.stoppingDistance = stoppingDistance;
@@ -1532,16 +902,15 @@ namespace WolfPack.Movement
 
             _finalDestination = destination;
             _hasIntermediateWaypoint = false;
-            _isDetourWaypoint = false;
-            _activeDetourTimer = 0f;
+            _detourController.ClearDetourState();
             _hasActiveDestination = true;
             _isPivotingInPlace = false;
             _lockedPivotSign = 0f;
-            _gaitHoldTimer = 0f;
+            _gaitController.ClearHoldTimer();
             _navMeshAgent.stoppingDistance = stoppingDistance;
             _navMeshAgent.SetDestination(destination);
             _navMeshAgent.isStopped = _isMovementPaused;
-            ResetProgressTracking();
+            _detourController.ResetProgressTracking(transform.position);
         }
 
         public void SetDestinationWithCornerWaypoint(
@@ -1559,17 +928,16 @@ namespace WolfPack.Movement
             _intermediateWaypoint = intermediateWaypoint;
             _cornerReachDistance = Mathf.Max(0.5f, cornerReachDistance);
             _hasIntermediateWaypoint = true;
-            _isDetourWaypoint = false;
-            _activeDetourTimer = 0f;
+            _detourController.ClearDetourState();
             _hasActiveDestination = true;
             _isPivotingInPlace = false;
             _lockedPivotSign = 0f;
-            _gaitHoldTimer = 0f;
+            _gaitController.ClearHoldTimer();
 
             _navMeshAgent.stoppingDistance = stoppingDistance;
             _navMeshAgent.SetDestination(intermediateWaypoint);
             _navMeshAgent.isStopped = _isMovementPaused;
-            ResetProgressTracking();
+            _detourController.ResetProgressTracking(transform.position);
         }
 
         public void TickWaypoints()
@@ -1585,10 +953,10 @@ namespace WolfPack.Movement
             bool reachedWaypoint = delta.sqrMagnitude <= _cornerReachDistance * _cornerReachDistance;
 
             // Safeguard against a missed/bypassed corner waypoint dragging a wolf backwards through the pack
-            if (!reachedWaypoint && !_isDetourWaypoint)
+            if (!reachedWaypoint && !_detourController.IsDetourWaypoint)
             {
                 float distWolfToGoal = GetHorizontalDistanceTo(_finalDestination);
-                float distWpToGoal = GetHorizontalDistanceBetween(_intermediateWaypoint, _finalDestination);
+                float distWpToGoal = NavPathCornerAnalyzer.GetHorizontalDistanceBetween(_intermediateWaypoint, _finalDestination);
                 if (distWolfToGoal + 0.5f < distWpToGoal)
                 {
                     reachedWaypoint = true;
@@ -1598,10 +966,9 @@ namespace WolfPack.Movement
             if (reachedWaypoint)
             {
                 _hasIntermediateWaypoint = false;
-                _isDetourWaypoint = false;
-                _activeDetourTimer = 0f;
+                _detourController.ClearDetourState();
                 _navMeshAgent.SetDestination(_finalDestination);
-                ResetProgressTracking();
+                _detourController.ResetProgressTracking(transform.position);
             }
         }
 
@@ -1628,7 +995,7 @@ namespace WolfPack.Movement
             float distToGoal = toGoal.magnitude;
 
             // If wall-clearance holds the wolf right next to a map border/wall destination, complete cleanly
-            if (_nearGoalStallTimer >= 0.75f && distToGoal <= effectiveThreshold + 1.15f)
+            if (_detourController.NearGoalStallTimer >= 0.75f && distToGoal <= effectiveThreshold + 1.15f)
             {
                 return true;
             }
@@ -1720,8 +1087,7 @@ namespace WolfPack.Movement
 
             pushDir.Normalize();
             HasDynamicObstacleThreat = true;
-            _isSprintGaitActive = false;
-            _gaitHoldTimer = Mathf.Max(_gaitHoldTimer, 0.45f);
+            _gaitController.ForceManeuverWalk(0.45f);
 
             Vector3 wolfFwd = transform.forward;
             wolfFwd.y = 0f;
@@ -1770,39 +1136,7 @@ namespace WolfPack.Movement
 
         public void Stop()
         {
-            _hasActiveDestination = false;
-            _hasIntermediateWaypoint = false;
-            _isDetourWaypoint = false;
-            _activeDetourTimer = 0f;
-            _stuckDuration = 0f;
-            _nearGoalStallTimer = 0f;
-            _unreachableDuration = 0f;
-            _detourCooldown = 0f;
-            _isMovementPaused = false;
-            _isPivotingInPlace = false;
-            _continuousPivotTimer = 0f;
-            _lockedPivotSign = 0f;
-            _cumulativeTurnDegrees = 0f;
-            _spinFuseTimer = 0f;
-            _motorForwardSpeed = 0f;
-            _dynamicSpeedMultiplier = 1f;
-            _targetDynamicSpeedMultiplier = 1f;
-            _turnSpeedMultiplier = 1f;
-            _isSprintGaitActive = false;
-            _gaitHoldTimer = 0f;
-            _gaitSpeedCap = 0f;
-            _currentAngularVelocity = 0f;
-            _currentTurnNormalized = 0f;
-            _currentTurnSharpness = 0f;
-            SmoothedSteering = Vector3.zero;
-            CorridorSteerScale = 1f;
-            ForwardCongestion = 0f;
-            HasDynamicObstacleThreat = false;
-            IsOvertakingClearFlank = false;
-            HasForwardContact = false;
-            ForwardContactSpeedCap = 999f;
-            PreferredOvertakeSign = 0;
-            OvertakeCommitTimer = 0f;
+            ResetMotorAndSteeringState();
 
             if (_navMeshAgent != null && _navMeshAgent.enabled && _navMeshAgent.isOnNavMesh)
             {
@@ -1815,39 +1149,7 @@ namespace WolfPack.Movement
 
         public void WarpTo(Vector3 worldPosition)
         {
-            _hasActiveDestination = false;
-            _hasIntermediateWaypoint = false;
-            _isDetourWaypoint = false;
-            _activeDetourTimer = 0f;
-            _stuckDuration = 0f;
-            _nearGoalStallTimer = 0f;
-            _unreachableDuration = 0f;
-            _detourCooldown = 0f;
-            _isMovementPaused = false;
-            _isPivotingInPlace = false;
-            _continuousPivotTimer = 0f;
-            _lockedPivotSign = 0f;
-            _cumulativeTurnDegrees = 0f;
-            _spinFuseTimer = 0f;
-            _motorForwardSpeed = 0f;
-            _dynamicSpeedMultiplier = 1f;
-            _targetDynamicSpeedMultiplier = 1f;
-            _turnSpeedMultiplier = 1f;
-            _isSprintGaitActive = false;
-            _gaitHoldTimer = 0f;
-            _gaitSpeedCap = 0f;
-            _currentAngularVelocity = 0f;
-            _currentTurnNormalized = 0f;
-            _currentTurnSharpness = 0f;
-            SmoothedSteering = Vector3.zero;
-            CorridorSteerScale = 1f;
-            ForwardCongestion = 0f;
-            HasDynamicObstacleThreat = false;
-            IsOvertakingClearFlank = false;
-            HasForwardContact = false;
-            ForwardContactSpeedCap = 999f;
-            PreferredOvertakeSign = 0;
-            OvertakeCommitTimer = 0f;
+            ResetMotorAndSteeringState();
 
             if (NavMesh.SamplePosition(worldPosition, out NavMeshHit hit, GameConstants.Physics.NavMeshSampleDistance, NavMesh.AllAreas))
             {
@@ -1860,6 +1162,7 @@ namespace WolfPack.Movement
                 transform.position = worldPosition;
             }
 
+            _detourController.ResetAll(transform.position);
             _navMeshAgent.nextPosition = transform.position;
             _navMeshAgent.isStopped = true;
             _navMeshAgent.ResetPath();
@@ -1869,6 +1172,36 @@ namespace WolfPack.Movement
             _lateralWorldSpeed = 0f;
             _sustainedBackwardPushTime = 0f;
             _reverseStepIntensity = 0f;
+        }
+
+        private void ResetMotorAndSteeringState()
+        {
+            _hasActiveDestination = false;
+            _hasIntermediateWaypoint = false;
+            _detourController.ResetAll(transform.position);
+            _isMovementPaused = false;
+            _isPivotingInPlace = false;
+            _continuousPivotTimer = 0f;
+            _lockedPivotSign = 0f;
+            _cumulativeTurnDegrees = 0f;
+            _spinFuseTimer = 0f;
+            _motorForwardSpeed = 0f;
+            _dynamicSpeedMultiplier = 1f;
+            _targetDynamicSpeedMultiplier = 1f;
+            _turnSpeedMultiplier = 1f;
+            _gaitController.Reset();
+            _currentAngularVelocity = 0f;
+            _currentTurnNormalized = 0f;
+            _currentTurnSharpness = 0f;
+            SmoothedSteering = Vector3.zero;
+            CorridorSteerScale = 1f;
+            ForwardCongestion = 0f;
+            HasDynamicObstacleThreat = false;
+            IsOvertakingClearFlank = false;
+            HasForwardContact = false;
+            ForwardContactSpeedCap = 999f;
+            PreferredOvertakeSign = 0;
+            OvertakeCommitTimer = 0f;
         }
 
         private void ApplyEffectiveSpeed()

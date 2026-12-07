@@ -6,7 +6,7 @@ using Zenject;
 
 namespace WolfPack.Movement
 {
-    public sealed class MovingGroupManager : MonoBehaviour
+    public sealed class MovingGroupManager : MonoBehaviour, IFixedTickable
     {
         private readonly List<MovingGroup> _activeGroups = new List<MovingGroup>();
         private RuntimeBalanceService _balanceService;
@@ -68,7 +68,7 @@ namespace WolfPack.Movement
             agent.ResetGroupState();
         }
 
-        private void FixedUpdate()
+        public void FixedTick()
         {
             for (int i = _activeGroups.Count - 1; i >= 0; i--)
             {

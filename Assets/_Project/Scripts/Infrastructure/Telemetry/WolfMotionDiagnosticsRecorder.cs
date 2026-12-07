@@ -190,7 +190,7 @@ namespace WolfPack.Infrastructure.Telemetry
             _statsList.Clear();
             _selectedTimelines.Clear();
 
-            Debug.Log($"[MotionTelemetry] F3 clip #{_clipSequenceNumber + 1} started ({CaptureDurationSeconds:F0}s, 20 Hz, buffering ALL wolves -> auto Top-5 offenders). Press F3 again to stop early.");
+            GameLogger.Log($"[MotionTelemetry] F3 clip #{_clipSequenceNumber + 1} started ({CaptureDurationSeconds:F0}s, 20 Hz, buffering ALL wolves -> auto Top-5 offenders). Press F3 again to stop early.");
         }
 
         private void CaptureSample()
@@ -606,13 +606,13 @@ namespace WolfPack.Infrastructure.Telemetry
                     packAvgSlipPct,
                     totalOrderDrops);
                 _savedBannerTimer = SavedBannerDurationSeconds;
-                Debug.Log($"[MotionTelemetry] Saved clip #{_clipSequenceNumber:D2} -> {numberedPath} (and latest -> {latestPath})");
+                GameLogger.Log($"[MotionTelemetry] Saved clip #{_clipSequenceNumber:D2} -> {numberedPath} (and latest -> {latestPath})");
             }
             catch (Exception ex)
             {
                 _lastShortSummary = $"F3 ОШИБКА записи: {ex.Message}";
                 _savedBannerTimer = SavedBannerDurationSeconds;
-                Debug.LogError($"[MotionTelemetry] Failed to write telemetry report: {ex.Message}");
+                Debug.LogException(ex);
             }
         }
     }
