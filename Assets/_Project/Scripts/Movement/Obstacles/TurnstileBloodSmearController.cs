@@ -40,6 +40,7 @@ namespace WolfPack.Movement
             public float FlingAccum;
             public float NextFlingSpacing;
             public Color Color;
+            public bool FromCorpse;
         }
 
         private readonly ArmSmearState[] _armSmears = new ArmSmearState[ArmCount];
@@ -76,6 +77,7 @@ namespace WolfPack.Movement
             arm.Color = arm.Charge > 0.1f ? Color.Lerp(arm.Color, paintColor, 0.55f) : paintColor;
             arm.Radius = arm.Charge > 0.25f ? Mathf.Lerp(arm.Radius, dist, 0.50f) : dist;
             arm.Charge = Mathf.Max(arm.Charge, targetCharge);
+            arm.FromCorpse = true;
         }
 
         public void Tick(
@@ -134,6 +136,7 @@ namespace WolfPack.Movement
             for (int a = 0; a < ArmCount; a++)
             {
                 _armSmears[a].Charge = 0f;
+                _armSmears[a].FromCorpse = false;
             }
         }
 
@@ -182,6 +185,7 @@ namespace WolfPack.Movement
                 ref ArmSmearState arm = ref _armSmears[a];
                 if (arm.Charge <= MinActiveCharge)
                 {
+                    arm.FromCorpse = false;
                     continue;
                 }
 
@@ -279,7 +283,7 @@ namespace WolfPack.Movement
             Vector3 sprayDir = (Quaternion.Euler(0f, NextRange(-12f, 12f), 0f) * baseFlingDir).normalized;
 
             float burstIntensity = Mathf.Clamp(centrifugal01 * arm.Charge * NextRange(0.55f, 0.95f), 0.18f, 1.0f);
-            vfxService.SpawnCentrifugalBloodSpray(launchPos, sprayDir, arm.Color, burstIntensity, centrifugal01);
+            vfxService.SpawnCentrifugalBloodSpray(launchPos, sprayDir, arm.Color, burstIntensity, centrifugal01, arm.FromCorpse);
 
             int dropCount = centrifugal01 > HighCentrifugalDropThreshold ? 3 : 2;
             float maxReach = Mathf.Lerp(MinFlingReachMeters, MaxFlingReachMeters, centrifugal01);

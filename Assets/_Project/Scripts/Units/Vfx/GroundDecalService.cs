@@ -20,6 +20,8 @@ namespace WolfPack.Units.Vfx
         private const int MinActiveRegularDecals = 60;
         private const int MaxActiveRegularDecals = 600;
         private const int HeightLayerModulo = 48;
+        private const int RegularPuddleSmearPickups = 5;
+        private const int DeathPoolSmearPickups = 12;
 
         private const float MinPickupRadius = 0.05f;
         private const float PointPickupDecalRadiusFactor = 0.78f;
@@ -103,7 +105,7 @@ namespace WolfPack.Units.Vfx
             for (int i = _smearSourceDecals.Count - 1; i >= 0; i--)
             {
                 GroundDecalView decal = _smearSourceDecals[i];
-                if (decal == null || !decal.IsActive)
+                if (decal == null || !decal.IsActive || !decal.IsSmearSource)
                 {
                     RemoveSmearSourceAt(i);
                     continue;
@@ -135,7 +137,7 @@ namespace WolfPack.Units.Vfx
             for (int i = _smearSourceDecals.Count - 1; i >= 0; i--)
             {
                 GroundDecalView decal = _smearSourceDecals[i];
-                if (decal == null || !decal.IsActive)
+                if (decal == null || !decal.IsActive || !decal.IsSmearSource)
                 {
                     RemoveSmearSourceAt(i);
                     continue;
@@ -147,6 +149,12 @@ namespace WolfPack.Units.Vfx
                 if (delta.sqrMagnitude <= combined * combined)
                 {
                     pickedColor = decal.BaseColor;
+                    decal.ConsumeSmearPickup();
+                    if (!decal.IsSmearSource)
+                    {
+                        RemoveSmearSourceAt(i);
+                    }
+
                     return true;
                 }
             }
@@ -180,7 +188,7 @@ namespace WolfPack.Units.Vfx
             for (int i = _smearSourceDecals.Count - 1; i >= 0; i--)
             {
                 GroundDecalView decal = _smearSourceDecals[i];
-                if (decal == null || !decal.IsActive)
+                if (decal == null || !decal.IsActive || !decal.IsSmearSource)
                 {
                     RemoveSmearSourceAt(i);
                     continue;
@@ -204,6 +212,12 @@ namespace WolfPack.Units.Vfx
                 {
                     pickedColor = decal.BaseColor;
                     pickedWorldPos = decalPos;
+                    decal.ConsumeSmearPickup();
+                    if (!decal.IsSmearSource)
+                    {
+                        RemoveSmearSourceAt(i);
+                    }
+
                     return true;
                 }
             }
@@ -268,6 +282,9 @@ namespace WolfPack.Units.Vfx
             Quaternion alignToNormal = Quaternion.FromToRotation(Vector3.up, surfaceNormal);
             Quaternion rot = alignToNormal * Quaternion.Euler(FlatQuadPitchDeg, yaw, 0f);
 
+            int maxSmearPickups = isSmearSource
+                ? (isProtectedDeathPool ? DeathPoolSmearPickups : RegularPuddleSmearPickups)
+                : 0;
             GroundDecalView decal = _decalPool.Spawn(spawnPos, rot);
             decal.Activate(
                 color,
@@ -278,7 +295,8 @@ namespace WolfPack.Units.Vfx
                 lifetimeSeconds,
                 _returnDecalHandler,
                 startDelay,
-                isSmearSource);
+                isSmearSource,
+                maxSmearPickups);
 
             if (isProtectedDeathPool)
             {

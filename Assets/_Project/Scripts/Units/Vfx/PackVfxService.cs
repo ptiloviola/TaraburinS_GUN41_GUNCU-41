@@ -366,7 +366,8 @@ namespace WolfPack.Units.Vfx
             Vector3 sprayDirection,
             Color paintColor,
             float intensity,
-            float centrifugal01)
+            float centrifugal01,
+            bool includeChunks = false)
         {
             ref readonly PackVfxBalanceData vfxCfg = ref _balanceService.Vfx;
             float strength = Mathf.Clamp(vfxCfg.ObstacleSmearStrength, 0f, MaxSmearStrength);
@@ -378,10 +379,14 @@ namespace WolfPack.Units.Vfx
             float burstMult = Mathf.Clamp(vfxCfg.BurstIntensityMultiplier, MinBurstMultiplier, MaxBurstMultiplier);
             float forceMult = Mathf.Clamp(vfxCfg.SprayForceMultiplier, MinSprayForceMultiplier, MaxSprayForceMultiplier);
             float chunkSize = Mathf.Clamp(vfxCfg.ChunkSizeMultiplier, MinChunkSizeMultiplier, MaxChunkSizeMultiplier);
-            float chunkLife = Mathf.Clamp(vfxCfg.ChunkGroundLifetimeSeconds, MinChunkLifetimeSeconds, MaxChunkLifetimeSeconds) * 0.65f;
+            float rawChunkLife = Mathf.Clamp(vfxCfg.ChunkGroundLifetimeSeconds, MinChunkLifetimeSeconds, MaxChunkLifetimeSeconds) * 0.65f;
+            float dropletOnlyLife = Mathf.Min(rawChunkLife, 1.6f);
 
-            int chunks = Mathf.Clamp(Mathf.RoundToInt(4f * intensity * burstMult * strength), 1, 14);
-            int droplets = Mathf.Clamp(Mathf.RoundToInt(9f * intensity * burstMult * strength), 2, 24);
+            // Only emit solid 3D chunks when grinding a corpse; settled puddle smears fling fine short-lived droplets only
+            int chunks = includeChunks
+                ? Mathf.Clamp(Mathf.RoundToInt(4f * intensity * burstMult * strength), 1, 14)
+                : 0;
+            int droplets = Mathf.Clamp(Mathf.RoundToInt((includeChunks ? 9f : 6f) * intensity * burstMult * strength), 2, 24);
 
             Color primary = paintColor;
             primary.a = 1f;
@@ -397,8 +402,8 @@ namespace WolfPack.Units.Vfx
                 droplets,
                 forceMult * Mathf.Lerp(0.75f, 1.95f, centrifugal01),
                 Mathf.Lerp(26f, 16f, centrifugal01),
-                chunkSize * 0.72f,
-                chunkLife);
+                chunkSize * (includeChunks ? 0.72f : 0.52f),
+                includeChunks ? rawChunkLife : dropletOnlyLife);
         }
 
         public void ClearAllDecals()

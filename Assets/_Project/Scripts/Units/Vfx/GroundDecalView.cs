@@ -24,6 +24,7 @@ namespace WolfPack.Units.Vfx
         private float _elapsed;
         private bool _isActive;
         private bool _isSmearSource;
+        private int _remainingSmearPickups;
         private Vector3 _cachedWorldPosition;
         private float _cachedRadius;
 
@@ -59,7 +60,8 @@ namespace WolfPack.Units.Vfx
             float lifetimeSeconds,
             Action<GroundDecalView> onExpired,
             float startDelay = 0f,
-            bool isSmearSource = true)
+            bool isSmearSource = true,
+            int maxSmearPickups = 6)
         {
             if (_mpb == null)
             {
@@ -78,7 +80,8 @@ namespace WolfPack.Units.Vfx
             _totalLifetime = Mathf.Max(_startDelay + _growDuration + FadeOutDuration, lifetimeSeconds);
             _elapsed = 0f;
             _onExpired = onExpired;
-            _isSmearSource = isSmearSource;
+            _isSmearSource = isSmearSource && maxSmearPickups > 0;
+            _remainingSmearPickups = _isSmearSource ? maxSmearPickups : 0;
             _isActive = true;
             _cachedWorldPosition = transform.position;
 
@@ -101,6 +104,8 @@ namespace WolfPack.Units.Vfx
         public void OnSpawned()
         {
             _isActive = false;
+            _isSmearSource = false;
+            _remainingSmearPickups = 0;
             _hasAppliedColor = false;
             _elapsed = 0f;
             _startDelay = 0f;
@@ -110,10 +115,27 @@ namespace WolfPack.Units.Vfx
         public void OnDespawned()
         {
             _isActive = false;
+            _isSmearSource = false;
+            _remainingSmearPickups = 0;
             _hasAppliedColor = false;
             _elapsed = 0f;
             _startDelay = 0f;
             _onExpired = null;
+        }
+
+        public void ConsumeSmearPickup()
+        {
+            if (!_isSmearSource)
+            {
+                return;
+            }
+
+            _remainingSmearPickups--;
+            if (_remainingSmearPickups <= 0)
+            {
+                _remainingSmearPickups = 0;
+                _isSmearSource = false;
+            }
         }
 
         // Centralized tick invoked by PackVfxService.Tick() (zero per-decal Update overhead)
