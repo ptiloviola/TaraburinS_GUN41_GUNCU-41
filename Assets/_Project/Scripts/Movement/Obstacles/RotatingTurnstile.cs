@@ -19,6 +19,7 @@ namespace WolfPack.Movement
         private const float MinBladeRadius = 2.5f;
         private const float CullRadiusMargin = 2.2f;
         private const float CarvingActivationMargin = 9.5f;
+        private const float CarvingProbeIntervalSeconds = 0.15f;
         private const float LiveWolfTangentGuideFactor = 0.35f;
         private const float HeadOnAlignmentDotThreshold = -0.30f;
         private const float MinBladeSpeedSqrForRecoil = 0.25f;
@@ -42,6 +43,7 @@ namespace WolfPack.Movement
         private float _maxBladeRadius = DefaultBladeRadius;
         private float _bladeCullRadiusSqr;
         private float _carvingActivationRadiusSqr;
+        private float _carvingProbeTimer;
 
         public int TurnstileSlotIndex => _turnstileSlotIndex;
 
@@ -96,6 +98,7 @@ namespace WolfPack.Movement
             _bladeCullRadiusSqr = cullRadius * cullRadius;
             _carvingActivationRadiusSqr = carveRadius * carveRadius;
             _bladesCarvingActive = false;
+            _carvingProbeTimer = (_turnstileSlotIndex & 3) * 0.035f;
             _bloodSmearController = new TurnstileBloodSmearController(
                 TurnstileRngSeedBase + _turnstileSlotIndex * TurnstileRngSlotStride + GetInstanceID());
         }
@@ -112,7 +115,12 @@ namespace WolfPack.Movement
                 _rotorTransform.Rotate(0f, speedDegPerSec * dt, 0f, Space.Self);
             }
 
-            UpdateProximityBladeCarving();
+            _carvingProbeTimer -= dt;
+            if (_carvingProbeTimer <= 0f)
+            {
+                _carvingProbeTimer = CarvingProbeIntervalSeconds;
+                UpdateProximityBladeCarving();
+            }
 
             float spinDir = Mathf.Abs(speedDegPerSec) > 0.001f ? Mathf.Sign(speedDegPerSec) : 1f;
             SweepOverlappingLiveWolves(speedDegPerSec, spinDir, dt);
@@ -146,14 +154,15 @@ namespace WolfPack.Movement
                 for (int i = 0; i < wolves.Count; i++)
                 {
                     WolfUnitFacade wolf = wolves[i];
-                    if (wolf == null || wolf.IsDead || !wolf.gameObject.activeInHierarchy)
+                    if (wolf == null || wolf.IsDead)
                     {
                         continue;
                     }
 
-                    Vector3 toWolf = wolf.Position - hubPos;
-                    toWolf.y = 0f;
-                    if (toWolf.sqrMagnitude <= _carvingActivationRadiusSqr)
+                    Vector3 wolfPos = wolf.Position;
+                    float dx = wolfPos.x - hubPos.x;
+                    float dz = wolfPos.z - hubPos.z;
+                    if (dx * dx + dz * dz <= _carvingActivationRadiusSqr)
                     {
                         shouldCarve = true;
                         break;
@@ -162,9 +171,10 @@ namespace WolfPack.Movement
                     MoveAgent agent = wolf.GroupAgent != null ? wolf.GroupAgent.MoveAgent : null;
                     if (agent != null && agent.HasActiveDestination)
                     {
-                        Vector3 toGoal = agent.FinalDestination - hubPos;
-                        toGoal.y = 0f;
-                        if (toGoal.sqrMagnitude <= _carvingActivationRadiusSqr)
+                        Vector3 goal = agent.FinalDestination;
+                        float gx = goal.x - hubPos.x;
+                        float gz = goal.z - hubPos.z;
+                        if (gx * gx + gz * gz <= _carvingActivationRadiusSqr)
                         {
                             shouldCarve = true;
                             break;
@@ -201,31 +211,35 @@ namespace WolfPack.Movement
 
             Vector3 hubPos = _rotorTransform.position;
             float angularRadPerSec = speedDegPerSec * Mathf.Deg2Rad;
+            int bladeCount = _bladeTransforms.Length;
 
-            for (int b = 0; b < _bladeTransforms.Length; b++)
+            // Single outer pass over wolves: 95%+ of distant wolves are rejected in 2 multiplies before touching any blade
+            for (int i = 0; i < wolves.Count; i++)
             {
-                Transform blade = _bladeTransforms[b];
-                if (blade == null) continue;
-
-                for (int i = 0; i < wolves.Count; i++)
+                WolfUnitFacade wolf = wolves[i];
+                if (wolf == null || wolf.IsDead)
                 {
-                    WolfUnitFacade wolf = wolves[i];
-                    if (wolf == null || wolf.IsDead || !wolf.gameObject.activeInHierarchy)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    Vector3 wolfPos = wolf.Position;
-                    Vector3 radiusVec = wolfPos - hubPos;
-                    radiusVec.y = 0f;
-                    if (radiusVec.sqrMagnitude > _bladeCullRadiusSqr)
-                    {
-                        continue;
-                    }
+                Vector3 wolfPos = wolf.Position;
+                float rx = wolfPos.x - hubPos.x;
+                float rz = wolfPos.z - hubPos.z;
+                float radSqr = rx * rx + rz * rz;
+                if (radSqr > _bladeCullRadiusSqr)
+                {
+                    continue;
+                }
 
-                    Vector3 tangentHint = radiusVec.sqrMagnitude > 0.001f
-                        ? Vector3.Cross(Vector3.up * spinDir, radiusVec).normalized
-                        : Vector3.zero;
+                Vector3 radiusVec = new Vector3(rx, 0f, rz);
+                Vector3 tangentHint = radSqr > 0.001f
+                    ? Vector3.Cross(Vector3.up * spinDir, radiusVec).normalized
+                    : Vector3.zero;
+
+                for (int b = 0; b < bladeCount; b++)
+                {
+                    Transform blade = _bladeTransforms[b];
+                    if (blade == null) continue;
 
                     if (Geometry2D.PushPointOutOfOrientedBoxXZ(
                             blade,
@@ -258,6 +272,8 @@ namespace WolfPack.Movement
                                 wolf.TriggerImpactRecoil(pushDir, closingSpeed);
                             }
                         }
+
+                        wolfPos = wolf.Position;
                     }
                 }
             }
@@ -277,47 +293,52 @@ namespace WolfPack.Movement
             }
 
             Vector3 hubPos = _rotorTransform.position;
+            int bladeCount = _bladeTransforms.Length;
 
-            for (int b = 0; b < _bladeTransforms.Length; b++)
+            for (int i = 0; i < corpses.Count; i++)
             {
-                Transform blade = _bladeTransforms[b];
-                if (blade == null) continue;
-
-                for (int i = 0; i < corpses.Count; i++)
+                WolfUnitFacade corpse = corpses[i];
+                if (corpse == null)
                 {
-                    WolfUnitFacade corpse = corpses[i];
-                    if (corpse == null || !corpse.gameObject.activeInHierarchy)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    Transform corpseTransform = corpse.transform;
-                    Vector3 radiusVec = corpseTransform.position - hubPos;
-                    radiusVec.y = 0f;
-                    if (radiusVec.sqrMagnitude > _bladeCullRadiusSqr)
-                    {
-                        continue;
-                    }
+                Transform corpseTransform = corpse.transform;
+                Vector3 corpsePos = corpseTransform.position;
+                float rx = corpsePos.x - hubPos.x;
+                float rz = corpsePos.z - hubPos.z;
+                float radSqr = rx * rx + rz * rz;
+                if (radSqr > _bladeCullRadiusSqr)
+                {
+                    continue;
+                }
 
-                    Vector3 tangentHint = radiusVec.sqrMagnitude > 0.001f
-                        ? Vector3.Cross(Vector3.up * spinDir, radiusVec).normalized
-                        : Vector3.zero;
+                Vector3 radiusVec = new Vector3(rx, 0f, rz);
+                Vector3 tangentHint = radSqr > 0.001f
+                    ? Vector3.Cross(Vector3.up * spinDir, radiusVec).normalized
+                    : Vector3.zero;
+
+                for (int b = 0; b < bladeCount; b++)
+                {
+                    Transform blade = _bladeTransforms[b];
+                    if (blade == null) continue;
 
                     if (Geometry2D.PushPointOutOfOrientedBoxXZ(
                             blade,
                             UnitCubeHalfExtents,
-                            corpseTransform.position,
+                            corpsePos,
                             CorpseBodyRadius,
                             tangentHint,
                             out Vector3 push))
                     {
-                        Vector3 pushedPos = corpseTransform.position + push;
+                        Vector3 pushedPos = corpsePos + push;
                         if (NavMesh.SamplePosition(pushedPos, out NavMeshHit hit, CorpseSampleMaxDistance, NavMesh.AllAreas))
                         {
                             pushedPos.y = hit.position.y;
                         }
 
                         corpseTransform.position = pushedPos;
+                        corpsePos = pushedPos;
                         corpseTransform.Rotate(0f, spinDir * push.magnitude * CorpseSpinDegreesPerMeter, 0f, Space.World);
 
                         if (_vfxService != null)

@@ -254,6 +254,11 @@ namespace WolfPack.Units.Vfx
             return _groundDecalService.TryPickUpSmearPaintWithPosition(boxTransform, boxHalfExtents, out pickedColor, out _);
         }
 
+        public bool HasAnySmearSourceInRange(Vector3 center, float radius)
+        {
+            return _groundDecalService.HasAnySmearSourceInRange(center, radius);
+        }
+
         public bool TryPickUpSmearPaintAtPoint(
             Vector3 worldPoint,
             float pickupRadius,

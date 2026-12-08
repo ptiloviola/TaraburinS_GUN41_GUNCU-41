@@ -24,11 +24,15 @@ namespace WolfPack.Units.Vfx
         private float _elapsed;
         private bool _isActive;
         private bool _isSmearSource;
+        private Vector3 _cachedWorldPosition;
+        private float _cachedRadius;
 
         public bool IsActive => _isActive;
         public bool IsSmearSource => _isSmearSource;
         public Color BaseColor => _baseColor;
-        public float CurrentRadius => Mathf.Max(transform.localScale.x, transform.localScale.y) * 0.42f;
+        public Vector3 CachedWorldPosition => _cachedWorldPosition;
+        public float CachedRadius => _cachedRadius;
+        public float CurrentRadius => _cachedRadius;
 
         private void Awake()
         {
@@ -76,10 +80,12 @@ namespace WolfPack.Units.Vfx
             _onExpired = onExpired;
             _isSmearSource = isSmearSource;
             _isActive = true;
+            _cachedWorldPosition = transform.position;
 
             if (_startDelay > 0.01f)
             {
                 transform.localScale = Vector3.zero;
+                _cachedRadius = 0f;
                 Color hidden = _baseColor;
                 hidden.a = 0f;
                 ApplyColor(hidden);
@@ -87,6 +93,7 @@ namespace WolfPack.Units.Vfx
             else
             {
                 transform.localScale = new Vector3(_startScale.x, _startScale.y, 1f);
+                _cachedRadius = Mathf.Max(_startScale.x, _startScale.y) * 0.42f;
                 ApplyColor(_baseColor);
             }
         }
@@ -134,6 +141,7 @@ namespace WolfPack.Units.Vfx
                 eased = Mathf.Lerp(t, eased, 0.55f);
                 Vector2 current = Vector2.Lerp(_startScale, _targetScale, eased);
                 transform.localScale = new Vector3(current.x, current.y, 1f);
+                _cachedRadius = Mathf.Max(current.x, current.y) * 0.42f;
 
                 // Softly fade in over the first 0.35s after delay so death pools emerge organically under the body
                 if (_startDelay > 0.01f && activeTime < 0.35f)
@@ -150,6 +158,7 @@ namespace WolfPack.Units.Vfx
             else if (Mathf.Abs(transform.localScale.x - _targetScale.x) > 0.002f)
             {
                 transform.localScale = new Vector3(_targetScale.x, _targetScale.y, 1f);
+                _cachedRadius = Mathf.Max(_targetScale.x, _targetScale.y) * 0.42f;
                 ApplyColor(_baseColor);
             }
 

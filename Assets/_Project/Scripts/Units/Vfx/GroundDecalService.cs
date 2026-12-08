@@ -57,6 +57,7 @@ namespace WolfPack.Units.Vfx
         private readonly Queue<GroundDecalView> _activeDeathPoolDecals = new Queue<GroundDecalView>(MaxActiveDeathPoolDecals);
         private readonly HashSet<GroundDecalView> _activeDeathPoolSet = new HashSet<GroundDecalView>();
         private readonly List<GroundDecalView> _tickingDecals = new List<GroundDecalView>(TickingDecalsInitialCapacity);
+        private readonly List<GroundDecalView> _smearSourceDecals = new List<GroundDecalView>(128);
         private readonly RaycastHit[] _groundRayBuffer = new RaycastHit[GroundRayBufferSize];
         private readonly System.Random _rng = new System.Random(2741);
 
@@ -92,28 +93,57 @@ namespace WolfPack.Units.Vfx
             }
         }
 
+        public bool HasAnySmearSourceInRange(Vector3 center, float radius)
+        {
+            if (_smearSourceDecals.Count == 0 || radius <= MinPickupRadius)
+            {
+                return false;
+            }
+
+            for (int i = _smearSourceDecals.Count - 1; i >= 0; i--)
+            {
+                GroundDecalView decal = _smearSourceDecals[i];
+                if (decal == null || !decal.IsActive)
+                {
+                    RemoveSmearSourceAt(i);
+                    continue;
+                }
+
+                Vector3 delta = decal.CachedWorldPosition - center;
+                delta.y = 0f;
+                float combined = radius + decal.CachedRadius * PointPickupDecalRadiusFactor;
+                if (delta.sqrMagnitude <= combined * combined)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public bool TryPickUpSmearPaintAtPoint(
             Vector3 worldPoint,
             float pickupRadius,
             out Color pickedColor)
         {
             pickedColor = default;
-            if (_tickingDecals.Count == 0 || pickupRadius <= MinPickupRadius)
+            if (_smearSourceDecals.Count == 0 || pickupRadius <= MinPickupRadius)
             {
                 return false;
             }
 
-            for (int i = _tickingDecals.Count - 1; i >= 0; i--)
+            for (int i = _smearSourceDecals.Count - 1; i >= 0; i--)
             {
-                GroundDecalView decal = _tickingDecals[i];
-                if (decal == null || !decal.IsActive || !decal.IsSmearSource)
+                GroundDecalView decal = _smearSourceDecals[i];
+                if (decal == null || !decal.IsActive)
                 {
+                    RemoveSmearSourceAt(i);
                     continue;
                 }
 
-                Vector3 delta = decal.transform.position - worldPoint;
+                Vector3 delta = decal.CachedWorldPosition - worldPoint;
                 delta.y = 0f;
-                float combined = pickupRadius + decal.CurrentRadius * PointPickupDecalRadiusFactor;
+                float combined = pickupRadius + decal.CachedRadius * PointPickupDecalRadiusFactor;
                 if (delta.sqrMagnitude <= combined * combined)
                 {
                     pickedColor = decal.BaseColor;
@@ -132,26 +162,43 @@ namespace WolfPack.Units.Vfx
         {
             pickedColor = default;
             pickedWorldPos = Vector3.zero;
-            if (boxTransform == null || _tickingDecals.Count == 0)
+            if (boxTransform == null || _smearSourceDecals.Count == 0)
             {
                 return false;
             }
 
+            Vector3 boxPos = boxTransform.position;
             Vector3 lossy = boxTransform.lossyScale;
-            float invScaleX = 1f / Mathf.Max(MinBoxScale, Mathf.Abs(lossy.x));
-            float invScaleZ = 1f / Mathf.Max(MinBoxScale, Mathf.Abs(lossy.z));
+            float scaleX = Mathf.Max(MinBoxScale, Mathf.Abs(lossy.x));
+            float scaleZ = Mathf.Max(MinBoxScale, Mathf.Abs(lossy.z));
+            float invScaleX = 1f / scaleX;
+            float invScaleZ = 1f / scaleZ;
+            float worldHalfX = boxHalfExtents.x * scaleX;
+            float worldHalfZ = boxHalfExtents.z * scaleZ;
+            float boxBoundingRadius = Mathf.Sqrt(worldHalfX * worldHalfX + worldHalfZ * worldHalfZ);
 
-            for (int i = _tickingDecals.Count - 1; i >= 0; i--)
+            for (int i = _smearSourceDecals.Count - 1; i >= 0; i--)
             {
-                GroundDecalView decal = _tickingDecals[i];
-                if (decal == null || !decal.IsActive || !decal.IsSmearSource)
+                GroundDecalView decal = _smearSourceDecals[i];
+                if (decal == null || !decal.IsActive)
+                {
+                    RemoveSmearSourceAt(i);
+                    continue;
+                }
+
+                Vector3 decalPos = decal.CachedWorldPosition;
+                float decalRadius = decal.CachedRadius * BoxPickupDecalRadiusFactor;
+
+                // Cheap XZ broad-phase rejection BEFORE calling Transform.InverseTransformPoint
+                float dx = decalPos.x - boxPos.x;
+                float dz = decalPos.z - boxPos.z;
+                float maxReach = boxBoundingRadius + decalRadius;
+                if (dx * dx + dz * dz > maxReach * maxReach)
                 {
                     continue;
                 }
 
-                Vector3 decalPos = decal.transform.position;
                 Vector3 localPos = boxTransform.InverseTransformPoint(decalPos);
-                float decalRadius = decal.CurrentRadius * BoxPickupDecalRadiusFactor;
                 if (Mathf.Abs(localPos.x) <= boxHalfExtents.x + decalRadius * invScaleX
                     && Mathf.Abs(localPos.z) <= boxHalfExtents.z + decalRadius * invScaleZ)
                 {
@@ -245,6 +292,10 @@ namespace WolfPack.Units.Vfx
             }
 
             _tickingDecals.Add(decal);
+            if (isSmearSource)
+            {
+                _smearSourceDecals.Add(decal);
+            }
         }
 
         public void ClearAllDecals()
@@ -271,6 +322,7 @@ namespace WolfPack.Units.Vfx
 
             _activeDeathPoolSet.Clear();
             _tickingDecals.Clear();
+            _smearSourceDecals.Clear();
         }
 
         private void EvictOldestIfNeeded(bool isProtectedDeathPool)
@@ -378,6 +430,13 @@ namespace WolfPack.Units.Vfx
         private float NextRange(float min, float max)
         {
             return min + (float)_rng.NextDouble() * (max - min);
+        }
+
+        private void RemoveSmearSourceAt(int index)
+        {
+            int last = _smearSourceDecals.Count - 1;
+            _smearSourceDecals[index] = _smearSourceDecals[last];
+            _smearSourceDecals.RemoveAt(last);
         }
 
         private void ReturnDecalToPool(GroundDecalView instance)

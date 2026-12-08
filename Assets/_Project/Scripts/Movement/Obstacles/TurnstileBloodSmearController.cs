@@ -7,6 +7,7 @@ namespace WolfPack.Movement
     {
         private const int ArmCount = 4;
         private const int PickupSampleSegments = 3;
+        private const float PickupSampleIntervalSeconds = 0.08f;
         private const float MinSmearRadius = 1.15f;
         private const float PickupSampleRadius = 0.72f;
         private const float MinActiveRotationDegPerSec = 0.5f;
@@ -43,6 +44,7 @@ namespace WolfPack.Movement
 
         private readonly ArmSmearState[] _armSmears = new ArmSmearState[ArmCount];
         private readonly System.Random _rng;
+        private float _pickupSampleTimer;
 
         public TurnstileBloodSmearController(int randomSeed)
         {
@@ -105,7 +107,16 @@ namespace WolfPack.Movement
             Vector3 hubPos = rotorTransform.position;
             hubPos.y = 0f;
 
-            SampleBloodPoolsAlongArms(rotorTransform, hubPos, maxBladeRadius, vfxService);
+            _pickupSampleTimer -= dt;
+            if (_pickupSampleTimer <= 0f)
+            {
+                _pickupSampleTimer = PickupSampleIntervalSeconds;
+                if (vfxService.HasAnySmearSourceInRange(hubPos, maxBladeRadius + PickupSampleRadius))
+                {
+                    SampleBloodPoolsAlongArms(rotorTransform, hubPos, maxBladeRadius, vfxService);
+                }
+            }
+
             AdvanceArmSmearsAndCentrifugalFling(
                 rotorTransform,
                 hubPos,
