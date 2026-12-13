@@ -24,3 +24,6 @@ Recordings/
 
 .DS_Store
 Thumbs.db
+
+# Local agent docs & migration notes (not committed)
+Docs/
