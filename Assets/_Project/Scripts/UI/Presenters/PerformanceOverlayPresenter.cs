@@ -132,18 +132,18 @@ namespace WolfPack.UI.Presenters
                 : (s.FrameTimeMs <= 33.3f ? WarnColor : BadColor);
 
             _view.SetHeadline(
-                $"FPS: {s.CurrentFps:0} (Avg {s.AverageFps:0} | 1%L {s.OnePercentLowFps:0}) | {s.FrameTimeMs:0.1} мс",
+                $"FPS: {s.CurrentFps:0} (Avg {s.AverageFps:0} | 1%L {s.OnePercentLowFps:0}) | {s.FrameTimeMs:0.0} мс",
                 fpsColor);
 
             float trackedCpu = s.WolfFsmMs + s.CrowdSteeringMs + s.MoveAgentLateMs + s.AnimatorSyncMs + s.VfxDecalsMs + s.BillboardsMs;
             _view.SetTimings(
-                $"CPU слои ({trackedCpu:0.2} мс | Main {s.MainThreadMs:0.1} мс):\n"
-                + $"  FSM/Логика: {s.WolfFsmMs:0.2} мс  |  Steering: {s.CrowdSteeringMs:0.2} мс\n"
-                + $"  MoveAgent: {s.MoveAgentLateMs:0.2} мс  |  Animator: {s.AnimatorSyncMs:0.2} мс\n"
-                + $"  VFX/Лужи: {s.VfxDecalsMs:0.2} мс  |  Бары: {s.BillboardsMs:0.2} мс");
+                $"CPU слои ({trackedCpu:0.00} мс | Main {s.MainThreadMs:0.0} мс):\n"
+                + $"  FSM/Логика: {s.WolfFsmMs:0.00} мс  |  Steering: {s.CrowdSteeringMs:0.00} мс\n"
+                + $"  MoveAgent: {s.MoveAgentLateMs:0.00} мс  |  Animator: {s.AnimatorSyncMs:0.00} мс\n"
+                + $"  VFX/Лужи: {s.VfxDecalsMs:0.00} мс  |  Бары: {s.BillboardsMs:0.00} мс");
 
             _view.SetEngineStats(
-                $"GC/кадр: {s.GcAllocKb:0.1} KB | DC: {s.DrawCalls} | SP: {s.SetPassCalls} | Tris: {s.Triangles / 1000f:0.0}k\n"
+                $"GC/кадр: {s.GcAllocKb:0.0} KB | DC: {s.DrawCalls} | SP: {s.SetPassCalls} | Tris: {s.Triangles / 1000f:0.0}k\n"
                 + $"Волки: {s.ActiveWolves} | Трупы: {s.PersistedCorpses} | Лужи: {s.ActiveDecals}  (F2 - скрыть)");
 
             string btnLabel = s.IsBenchmarkRunning

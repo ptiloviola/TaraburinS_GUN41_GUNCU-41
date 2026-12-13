@@ -1,0 +1,24 @@
+{
+    "name": "WolfPack.Editor",
+    "rootNamespace": "WolfPack.Editor",
+    "references": [
+        "WolfPack.Runtime",
+        "WolfPack.Ecs",
+        "Zenject",
+        "Unity.InputSystem",
+        "Unity.AI.Navigation",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
