@@ -225,8 +225,8 @@ namespace WolfPack.Units
                 float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
                 float minTurnBlendFloor = smoothSharpness * 0.31f;
                 animSpeedNorm = Mathf.Max(gaitBlendY, minTurnBlendFloor);
-                effectiveSpeedDamp = Mathf.Clamp(configuredDamp * 1.15f, 0.06f, 0.35f);
-                effectiveTurnDamp = configuredDamp;
+                effectiveSpeedDamp = Mathf.Clamp(configuredDamp * 1.35f, 0.10f, 0.38f);
+                effectiveTurnDamp = Mathf.Clamp(configuredDamp * 1.15f, 0.08f, 0.38f);
             }
 
             _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, animSpeedNorm, effectiveSpeedDamp, deltaTime);
@@ -263,7 +263,13 @@ namespace WolfPack.Units
 
                     float walkNaturalSpeed = Mathf.Max(1.2f, balance.PatrolWalkSpeed);
                     float walkGroundMatch = Mathf.Clamp(pawGroundSpeed / walkNaturalSpeed, 0.50f, 1.22f);
-                    float runGroundMatch = rawSpeedNorm > 1.0f ? Mathf.Clamp(rawSpeedNorm, 1.0f, 1.48f) : 1.0f;
+
+                    // Proportional cadence during Trot/Run deceleration and mild gallop curves:
+                    // scales animator playback speed smoothly with actual speed drop instead of staying locked at 1.0x!
+                    float trotNaturalSpeed = Mathf.Lerp(walkNaturalSpeed, maxRunSpeed, 0.52f);
+                    float highSpeedT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(walkOrderSpeed, maxRunSpeed, currentSpeed));
+                    float highGaitNaturalSpeed = Mathf.Lerp(trotNaturalSpeed, maxRunSpeed, highSpeedT);
+                    float runGroundMatch = Mathf.Clamp(currentSpeed / Mathf.Max(1.2f, highGaitNaturalSpeed), 0.78f, 1.48f);
 
                     // Smoothly blend walk-plateau cadence into trot/run cadence with zero discontinuity
                     float runBlendT = Mathf.SmoothStep(

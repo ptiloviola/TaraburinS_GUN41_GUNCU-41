@@ -15,30 +15,30 @@ MonoBehaviour:
   _unitId: wolf_standard
   _balance:
     PatrolWalkSpeed: 2.8
-    SprintRunSpeed: 8
+    SprintRunSpeed: 11.54023
     AngularTurnSpeed: 95
     RunTurnRateMultiplier: 0.65
-    TurnSlowdownMax: 0.35
+    TurnSlowdownMax: 0.26666665
     TurnInertiaResponsiveness: 4.6
     TurnCadenceBoostMax: 0.45
     PivotStopAngleDegrees: 78
     PivotInPlaceTurnSpeed: 185
     PivotExitAngleDegrees: 32
-    WalkAnimSpeedScale: 1
-    RunAnimSpeedScale: 1
+    WalkAnimSpeedScale: 1.2252873
+    RunAnimSpeedScale: 1.1931034
     PivotAnimSpeedScale: 1.55
     TurnAnimSensitivity: 1
-    LocomotionTurnDampTime: 0.16
+    LocomotionTurnDampTime: 0.18
     TurnBankMaxDegrees: 6
     MoveAcceleration: 10.5
     SprintClearSpaceDistance: 6.5534577
-    SprintSafeTurnAngle: 22
+    SprintSafeTurnAngle: 28
     ManeuverWalkSpeedMultiplier: 1.18
     SprintCrowdCongestionLimit: 1.15
     GaitHoldDuration: 0.72
     CornerWallOffset: 0.56
     ObstacleBrakeDistance: 6.5
-    CornerBrakeDeceleration: 8
+    CornerBrakeDeceleration: 9
     SprintTransitionRate: 4
     StandstillUturnRadius: 0.9
     MovingUturnRadius: 1.4

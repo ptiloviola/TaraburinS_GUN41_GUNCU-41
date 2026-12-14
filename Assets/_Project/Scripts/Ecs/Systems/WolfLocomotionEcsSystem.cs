@@ -38,7 +38,15 @@ namespace WolfPack.Ecs
         private const float MaxLateralGripAccel = 6.2f;
         private const float GripMinSpeedDenominator = 0.5f;
         private const float MaxTurnSlowdown = 0.75f;
+        private const float MildCurveStartDeg = 5f;
+        private const float MildCurveSlowdownWeight = 0.55f;
         private const float MidTurnSlowdownWeight = 0.35f;
+
+        // Brake-first phase on sharp turns from gallop: shed speed nearly straight before entering clean Walk turn
+        private const float SharpTurnBrakeSpanDeg = 20f;
+        private const float BrakePhaseExcessLowMult = 1.05f;
+        private const float BrakePhaseExcessHighMult = 1.85f;
+        private const float BrakePhaseTurnRateScale = 0.32f;
 
         // 180-deg U-turn geometry (dynamic radius from entry speed -> exact v = w_rad * R)
         private const float DefaultStandstillUturnRadius = 0.90f;
@@ -77,7 +85,7 @@ namespace WolfPack.Ecs
         private const float MovingSharpnessSpeedThreshold = 0.15f;
 
         // Speed-vs-Angle curve & braking coupling
-        private const float DefaultSafeTurnAngle = 22f;
+        private const float DefaultSafeTurnAngle = 28f;
         private const float MinSafeTurnAngle = 12f;
         private const float MaxSafeTurnAngle = 65f;
         private const float WalkAlignTransitionSpanDeg = 14f;
@@ -328,11 +336,21 @@ namespace WolfPack.Ecs
                 steerState.IsPivotingInPlace = false;
                 intent.LastSteerAngleDeg = inRearDeadzone ? turnSign * absAngle : signedAngle;
 
-                // 3. LAW 1 + 180-deg Turn Rate Coupling + Centripetal Lateral Grip Limit
+                // 3. LAW 1 + Brake-First High-Speed Turn Coupling + Centripetal Lateral Grip Limit
                 float uturnAngT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(UturnAngBlendStartDeg, UturnAngBlendFullDeg, absAngle));
                 float angleMaxTurnRate = Mathf.Lerp(walkTurnRate, uturnAngularSpeed, uturnAngT);
                 float gripMaxTurnRateDeg = (maxLateralGripAccel / Mathf.Max(vel.ForwardSpeed, GripMinSpeedDenominator)) * Mathf.Rad2Deg;
-                float maxTurnRate = Mathf.Min(angleMaxTurnRate, gripMaxTurnRateDeg);
+
+                // When ordered to make a sharp turn (> safeTurnAngle) while galloping (> maneuverWalkSpeed),
+                // prioritize braking nearly straight first, then open up full turn rate once down at Walk speed.
+                float sharpTurnT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(safeTurnAngle, safeTurnAngle + SharpTurnBrakeSpanDeg, absAngle));
+                float excessGallopT = Mathf.SmoothStep(
+                    0f,
+                    1f,
+                    Mathf.InverseLerp(maneuverWalkSpeed * BrakePhaseExcessLowMult, maneuverWalkSpeed * BrakePhaseExcessHighMult, vel.ForwardSpeed));
+                float brakePhaseTurnScale = Mathf.Lerp(1f, BrakePhaseTurnRateScale, sharpTurnT * excessGallopT);
+
+                float maxTurnRate = Mathf.Min(angleMaxTurnRate, gripMaxTurnRateDeg) * brakePhaseTurnScale;
 
                 float desiredAngVel = absAngle <= AngleDeadzoneDeg
                     ? 0f
@@ -392,7 +410,12 @@ namespace WolfPack.Ecs
                 float desiredLinearAccel;
                 if (speedError >= 0f)
                 {
-                    float baseAccel = vel.ForwardSpeed < maneuverWalkSpeed ? moveAccel : sprintTransitionRate;
+                    // Smoothly hand off from launch moveAccel (0 -> walk) to gentle sprintTransitionRate (walk -> gallop)
+                    // so exiting a turn never produces a sudden +7 m/s^2 forward lunge at 3.0 -> 3.6 m/s.
+                    float sprintAccelBlend = targetSpeed > maneuverWalkSpeed
+                        ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(patrolWalkSpeed * 0.55f, patrolWalkSpeed * 0.95f, vel.ForwardSpeed))
+                        : 0f;
+                    float baseAccel = Mathf.Lerp(moveAccel, sprintTransitionRate, sprintAccelBlend);
                     float turnAccelScale = Mathf.Lerp(
                         TurnAccelMinScale,
                         1f,
@@ -412,9 +435,11 @@ namespace WolfPack.Ecs
                 vel.LinearAcceleration = Mathf.Lerp(vel.LinearAcceleration, desiredLinearAccel, linearAccelExpT);
                 vel.ForwardSpeed = Mathf.Max(0f, vel.ForwardSpeed + vel.LinearAcceleration * dt);
 
-                // 6. Single-lag animation turn metrics calibrated to CURRENT maxTurnRate
-                //    (eliminates 0.30s triple-lag and lets Move_Run_Curve_L/R bend fully during gallop curves!)
-                float turnRefRate = Mathf.Max(MinTurnAnimRefDegPerSec, maxTurnRate);
+                // 6. Single-lag animation turn metrics calibrated to physical walk/uturn rate (angleMaxTurnRate):
+                //    - On Walk turns: full ±1.0 blend (identical to verified Walk turns)
+                //    - On mild gallop curves: gentle proportional blend (~0.25..0.40) into Move_Run_Curve
+                //    - During sharp gallop braking: stays near 0 (~0.12) so Run -> Trot -> Walk blends cleanly along straight axis!
+                float turnRefRate = Mathf.Max(MinTurnAnimRefDegPerSec, angleMaxTurnRate);
                 vel.TurnNormalized = Mathf.Clamp((vel.AngularVelocity / turnRefRate) * turnAnimSens, -1f, 1f);
                 vel.TurnSharpness = vel.ForwardSpeed > MovingSharpnessSpeedThreshold
                     ? Mathf.Clamp01(Mathf.Abs(vel.AngularVelocity) / turnRefRate)
@@ -474,13 +499,20 @@ namespace WolfPack.Ecs
             float turnSlowdownMax,
             float uturnArcSpeed)
         {
+            // Mild course adjustment (<= safeTurnAngle): proportional slowdown on high-speed curves
+            // controlled by TurnSlowdownMax, while keeping straight sprints at 100% and Walk turns untouched.
+            float mildCurveT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MildCurveStartDeg, safeTurnAngle, absAngle));
+            float mildSpeedAtSafe = baseDesiredSpeed > maneuverWalkSpeed
+                ? Mathf.Max(maneuverWalkSpeed, baseDesiredSpeed * (1f - turnSlowdownMax * MildCurveSlowdownWeight))
+                : baseDesiredSpeed;
+
             if (absAngle <= safeTurnAngle)
             {
-                return baseDesiredSpeed;
+                return Mathf.Lerp(baseDesiredSpeed, mildSpeedAtSafe, mildCurveT);
             }
 
-            // Walk-first sprint unlock: stays on pure Walk (<= midTurnSpeed) until heading is nearly aligned
-            // (<= safeTurnAngle + 14 deg), so the wolf finishes turning cleanly on Walk before ramping Walk->Trot->Run!
+            // Sharp turn (> safeTurnAngle): drop smoothly to pure Walk (midTurnSpeed) so the wolf finishes
+            // turning cleanly on Walk before straightening and ramping Walk -> Trot -> Run.
             float maneuverCornerCap = maneuverWalkSpeed * (1f - turnSlowdownMax * MidTurnSlowdownWeight);
             float midTurnSpeed = Mathf.Min(baseDesiredSpeed, Mathf.Max(uturnArcSpeed, maneuverCornerCap));
             float midDeg = safeTurnAngle + WalkAlignTransitionSpanDeg;
@@ -489,7 +521,7 @@ namespace WolfPack.Ecs
             if (absAngle <= midDeg)
             {
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(safeTurnAngle, midDeg, absAngle));
-                cap = Mathf.Lerp(baseDesiredSpeed, midTurnSpeed, t);
+                cap = Mathf.Lerp(mildSpeedAtSafe, midTurnSpeed, t);
             }
             else
             {

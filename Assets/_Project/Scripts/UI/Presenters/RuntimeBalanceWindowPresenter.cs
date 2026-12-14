@@ -136,6 +136,8 @@ namespace WolfPack.UI.Presenters
                 b => b.SprintClearSpaceDistance, (ref WolfBalanceData b, float v) => b.SprintClearSpaceDistance = v, true);
             AddWolfSlider(0, "Безопасный угол на бегу (°)", 12f, 65f, "0", "°",
                 b => b.SprintSafeTurnAngle, (ref WolfBalanceData b, float v) => b.SprintSafeTurnAngle = v, true);
+            AddWolfSlider(0, "Сброс скорости в дуге", 0f, 0.75f, "0.00", "",
+                b => b.TurnSlowdownMax, (ref WolfBalanceData b, float v) => b.TurnSlowdownMax = v, true);
             AddWolfSlider(0, "Скорость манёвра (множ. шага)", 0.85f, 1.75f, "0.00", "x",
                 b => b.ManeuverWalkSpeedMultiplier, (ref WolfBalanceData b, float v) => b.ManeuverWalkSpeedMultiplier = v, true);
             AddWolfSlider(0, "Порог толпы для перехода на шаг", 0.3f, 2.8f, "0.00", "",
@@ -190,8 +192,6 @@ namespace WolfPack.UI.Presenters
                 b => b.CornerWallOffset, (ref WolfBalanceData b, float v) => b.CornerWallOffset = v);
             AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);
-            AddWolfSlider(0, "Сброс скорости в дуге", 0f, 0.75f, "0.00", "",
-                b => b.TurnSlowdownMax, (ref WolfBalanceData b, float v) => b.TurnSlowdownMax = v);
             AddWolfSlider(0, "Угол разворота на месте", 35f, 130f, "0", "°",
                 b => b.PivotStopAngleDegrees, (ref WolfBalanceData b, float v) => b.PivotStopAngleDegrees = v);
             AddWolfSlider(0, "Угол выхода из разворота", 10f, 65f, "0", "°",
