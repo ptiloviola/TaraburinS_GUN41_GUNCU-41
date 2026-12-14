@@ -15,6 +15,7 @@ namespace WolfPack.Ecs
         public ProtoPool<BodyCapsule> BodyCapsule = new ProtoPool<BodyCapsule>(600);
         public ProtoPool<WolfIdentity> WolfIdentity = new ProtoPool<WolfIdentity>(600);
         public ProtoPool<MoveIntent> MoveIntent = new ProtoPool<MoveIntent>(600);
+        public ProtoPool<PathGuidance> PathGuidance = new ProtoPool<PathGuidance>(600);
         public ProtoPool<SteeringState> SteeringState = new ProtoPool<SteeringState>(600);
         public ProtoPool<SteeringOutput> SteeringOutput = new ProtoPool<SteeringOutput>(600);
         public ProtoPool<WolfViewRef> WolfViewRef = new ProtoPool<WolfViewRef>(600);

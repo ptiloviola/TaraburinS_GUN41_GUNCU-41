@@ -24,6 +24,7 @@ namespace WolfPack.Ecs
     {
         public Vector3 Value;
         public float ForwardSpeed;
+        public float LinearAcceleration;
         public float RealWorldSpeed;
         public float SignedForwardGroundSpeed;
         public float LateralGroundSpeed;
@@ -67,6 +68,16 @@ namespace WolfPack.Ecs
         public int GroupId;
         public bool IsSprint;
         public float LastSteerAngleDeg;
+        public float ClosestDistToGoal;
+    }
+
+    public struct PathGuidance
+    {
+        public Vector3 DesiredPathDir;
+        public float UpcomingBendDeg;
+        public float UpcomingBendDist;
+        public float FrontalWallDist;
+        public bool HasDirectLineOfSight;
     }
 
     public struct SteeringState
@@ -84,6 +95,7 @@ namespace WolfPack.Ecs
         public float CorridorSteerScale;
         public bool IsPivotingInPlace;
         public float LockedPivotSign;
+        public float TurnEntrySpeed;
         public float ContinuousPivotTimer;
         public float CumulativeTurnDegrees;
         public float SpinFuseTimer;

@@ -35,6 +35,7 @@ namespace WolfPack.Ecs
         private SelectionEcsSystem _selectionSystem;
         private FormationOrderEcsSystem _formationOrderSystem;
         private FlowFieldEcsSystem _flowFieldSystem;
+        private PathDirectionEcsSystem _pathDirectionSystem;
         private CrowdSteeringEcsSystem _crowdSteeringSystem;
         private WolfLocomotionEcsSystem _locomotionSystem;
         private ObstacleCollisionEcsSystem _obstacleCollisionSystem;
@@ -77,8 +78,9 @@ namespace WolfPack.Ecs
             _selectionSystem = new SelectionEcsSystem(_aspect, _inputBuffer, _worldState, _sceneCamera);
             _formationOrderSystem = new FormationOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
             _flowFieldSystem = new FlowFieldEcsSystem(_aspect, _flowFieldCache, _obstacleRegistry, _inputService, _flowFieldDebugView);
+            _pathDirectionSystem = new PathDirectionEcsSystem(_aspect);
             _crowdSteeringSystem = new CrowdSteeringEcsSystem(_aspect, _balanceService, _obstacleRegistry);
-            _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
+            _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _balanceService);
             _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(_aspect, _obstacleRegistry);
             _viewSyncSystem = new WolfViewSyncEcsSystem(_aspect, _balanceService, _sceneCamera);
 
@@ -87,6 +89,7 @@ namespace WolfPack.Ecs
                 .AddSystem(_spawnSystem)
                 .AddSystem(_selectionSystem)
                 .AddSystem(_formationOrderSystem)
+                .AddSystem(_pathDirectionSystem)
                 .AddSystem(_crowdSteeringSystem)
                 .AddSystem(_locomotionSystem)
                 .AddSystem(_obstacleCollisionSystem)
@@ -110,12 +113,13 @@ namespace WolfPack.Ecs
             _formationOrderSystem.Run();
             _telemetryService.RecordWolfFsmMs(PerformanceTelemetryService.EndSampleMs(tOrders));
 
-            // Phase 2: Tiled Flow Field dynamic stamps & corridor rebuild (0 GC)
+            // Phase 2: Tiled Flow Field + fresh global PathDirection for THIS frame (0 GC)
             long tFlow = PerformanceTelemetryService.BeginSample();
             _flowFieldSystem.Run();
+            _pathDirectionSystem.Run();
             float flowMs = PerformanceTelemetryService.EndSampleMs(tFlow);
 
-            // Phase 3: SpatialHashGrid Crowd Steering + DynamicObstacleAvoidance
+            // Phase 3: Local Crowd Steering on top of fresh PathDirection
             long tSteer = PerformanceTelemetryService.BeginSample();
             _crowdSteeringSystem.Run();
             _telemetryService.RecordCrowdSteeringMs(PerformanceTelemetryService.EndSampleMs(tSteer));

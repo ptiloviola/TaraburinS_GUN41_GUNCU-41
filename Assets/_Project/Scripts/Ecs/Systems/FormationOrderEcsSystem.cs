@@ -16,6 +16,8 @@ namespace WolfPack.Ecs
         private const float WedgeRankWidthScale = 0.75f;
         private const float MinSpacing = 1.2f;
         private const float MinCircleBaseRadius = 1.8f;
+        private const float SameDirectionContinueAngleDeg = 35f;
+        private const float MinOrderVectorSqrMag = 0.01f;
 
         private readonly WolfPackAspect _aspect;
         private readonly EcsInputRequestBuffer _inputBuffer;
@@ -126,6 +128,25 @@ namespace WolfPack.Ecs
 
                 ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
                 ref MoveIntent intent = ref _aspect.MoveIntent.Get(entity);
+
+                bool wasAlreadyMoving = _aspect.MovingTag.Has(entity);
+                Vector3 wolfPos = _aspect.Position.Get(entity).Value;
+
+                bool keepTurnContinuity = false;
+                if (wasAlreadyMoving)
+                {
+                    Vector3 prevToGoal = intent.Destination - wolfPos;
+                    prevToGoal.y = 0f;
+                    Vector3 nextToGoal = slot - wolfPos;
+                    nextToGoal.y = 0f;
+                    if (prevToGoal.sqrMagnitude > MinOrderVectorSqrMag
+                        && nextToGoal.sqrMagnitude > MinOrderVectorSqrMag
+                        && Vector3.Angle(prevToGoal, nextToGoal) < SameDirectionContinueAngleDeg)
+                    {
+                        keepTurnContinuity = true;
+                    }
+                }
+
                 intent.Destination = slot;
                 intent.GroupTargetCenter = sampledTarget;
                 intent.StoppingDistance = Mathf.Max(0.35f, groupBalance.ArrivalThreshold);
@@ -133,33 +154,23 @@ namespace WolfPack.Ecs
                 intent.FlowFieldId = sharedFieldId;
                 intent.GroupId = groupId;
                 intent.IsSprint = request.IsSprint;
+                intent.ClosestDistToGoal = float.MaxValue;
 
-                bool wasAlreadyMoving = _aspect.MovingTag.Has(entity);
-                Vector3 wolfPos = _aspect.Position.Get(entity).Value;
                 ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
                 steer.IsPivotingInPlace = false;
-                steer.LockedPivotSign = 0f;
                 steer.LockedTurnTimer = 0f;
                 steer.LockedTurnTargetDir = Vector3.zero;
                 steer.EscapeTimer = 0f;
                 steer.StuckProgressTimer = 0f;
                 steer.LastProgressPos = wolfPos;
 
-                // Seed fresh Flow Field heading immediately so Context Steering uses the new route on Frame 0!
-                if (_flowFieldCache.TrySampleDirection(sharedFieldId, wolfPos, out Vector3 initFlowDir))
+                if (!keepTurnContinuity)
                 {
-                    steer.SmoothedPathDir = initFlowDir;
-                }
-                else
-                {
-                    Vector3 toSlot = slot - wolfPos;
-                    toSlot.y = 0f;
-                    steer.SmoothedPathDir = toSlot.sqrMagnitude > 0.01f
-                        ? toSlot.normalized
-                        : _aspect.Heading.Get(entity).Forward;
+                    // Preserve LockedPivotSign during same-direction double-click upgrades (Walk -> Sprint)
+                    // so a 180-deg turnaround never flips sign mid-turn!
+                    steer.LockedPivotSign = 0f;
                 }
 
-                steer.ContextChosenDir = steer.SmoothedPathDir;
                 if (!wasAlreadyMoving)
                 {
                     steer.GaitHoldTimer = 0f;

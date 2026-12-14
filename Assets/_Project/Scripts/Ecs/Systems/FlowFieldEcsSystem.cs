@@ -11,6 +11,7 @@ namespace WolfPack.Ecs
 {
     public sealed class FlowFieldEcsSystem : IProtoInitSystem, IProtoRunSystem, IProtoDestroySystem
     {
+        private static readonly bool EnableDynamicJamRebuild = false; // Layer 1-2 isolation; enabled with 3x3 jam density in Layer 3
         private const float DynamicStampRebuildIntervalSeconds = 0.65f;
         private const float DebugRefreshIntervalSeconds = 0.12f;
         private const float JammedWolfSpeedThreshold = 0.65f;
@@ -81,13 +82,16 @@ namespace WolfPack.Ecs
 
         public void Run()
         {
-            float dt = Time.deltaTime;
-            _stampTimer -= dt;
-
-            if (_stampTimer <= 0f)
+            if (EnableDynamicJamRebuild)
             {
-                _stampTimer = DynamicStampRebuildIntervalSeconds;
-                StampDynamicCostsAndRebuildActiveFields();
+                float dt = Time.deltaTime;
+                _stampTimer -= dt;
+
+                if (_stampTimer <= 0f)
+                {
+                    _stampTimer = DynamicStampRebuildIntervalSeconds;
+                    StampDynamicCostsAndRebuildActiveFields();
+                }
             }
 
             if (_debugView != null && _debugView.IsVisible)

@@ -53,15 +53,21 @@ namespace WolfPack.Units
         [Tooltip("Отступ промежуточных углов NavMesh от стен к центру коридора (м)")]
         [Range(0f, 1.0f)] public float CornerWallOffset;
 
-        [Header("Smooth Braking & U-Turn Arc (ECS / Flow Field)")]
+        [Header("Smooth Braking & 180 U-Turn Geometry (ECS / Flow Field)")]
         [Tooltip("За сколько метров до поворота или лобовой стены волк начинает плавно сбрасывать скорость (м)")]
         [Range(3.0f, 12.0f)] public float ObstacleBrakeDistance;
         [Tooltip("Плавность торможения перед поворотом, стеной или разворотом (м/с²)")]
         [Range(3.0f, 18.0f)] public float CornerBrakeDeceleration;
-        [Tooltip("Скорость прохождения крутого разворота 180° по низкой плавной дуге (м/с)")]
-        [Range(0.6f, 3.2f)] public float UturnArcSpeed;
         [Tooltip("Плавность разгона при переходе с шага/манёвра обратно в галоп (м/с²)")]
         [Range(2.0f, 15.0f)] public float SprintTransitionRate;
+        [Tooltip("Компактный радиус дуги разворота 180° при старте с места (м)")]
+        [Range(0.25f, 1.60f)] public float StandstillUturnRadius;
+        [Tooltip("Более широкий радиус дуги разворота 180° при развороте с шага или после торможения с галопа (м)")]
+        [Range(0.50f, 2.80f)] public float MovingUturnRadius;
+        [Tooltip("Угловая скорость корпуса в полном развороте 180° (°/с) — автоматически задаёт линейную скорость v = w * R")]
+        [Range(60f, 155f)] public float UturnAngularSpeed;
+        [Tooltip("Калибровка темпа проигрывания клипа поворота под землю во время крутых дуг и разворота 180°")]
+        [Range(0.50f, 2.20f)] public float UturnAnimSpeedScale;
 
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
@@ -167,13 +173,13 @@ namespace WolfPack.Units
         [SerializeField] private string _unitId = "wolf_standard";
         [SerializeField] private WolfBalanceData _balance = new WolfBalanceData
         {
-            PatrolWalkSpeed = 2.4f,
-            SprintRunSpeed = 7.2f,
-            AngularTurnSpeed = 110f,
+            PatrolWalkSpeed = 2.8f,
+            SprintRunSpeed = 8.0f,
+            AngularTurnSpeed = 95f,
             RunTurnRateMultiplier = 0.65f,
-            TurnSlowdownMax = 0.44f,
+            TurnSlowdownMax = 0.35f,
             TurnInertiaResponsiveness = 4.6f,
-            TurnCadenceBoostMax = 0.42f,
+            TurnCadenceBoostMax = 0.45f,
             PivotStopAngleDegrees = 78f,
             PivotInPlaceTurnSpeed = 185f,
             PivotExitAngleDegrees = 32f,
@@ -181,19 +187,22 @@ namespace WolfPack.Units
             RunAnimSpeedScale = 1.0f,
             PivotAnimSpeedScale = 1.55f,
             TurnAnimSensitivity = 1.0f,
-            LocomotionTurnDampTime = 0.20f,
+            LocomotionTurnDampTime = 0.16f,
             TurnBankMaxDegrees = 6.0f,
             MoveAcceleration = 10.5f,
             SprintClearSpaceDistance = 7.5f,
-            SprintSafeTurnAngle = 32f,
+            SprintSafeTurnAngle = 22f,
             ManeuverWalkSpeedMultiplier = 1.18f,
             SprintCrowdCongestionLimit = 1.15f,
             GaitHoldDuration = 0.72f,
             CornerWallOffset = 0.56f,
             ObstacleBrakeDistance = 6.5f,
-            CornerBrakeDeceleration = 7.5f,
-            UturnArcSpeed = 1.25f,
-            SprintTransitionRate = 5.5f,
+            CornerBrakeDeceleration = 8.0f,
+            SprintTransitionRate = 4.0f,
+            StandstillUturnRadius = 0.90f,
+            MovingUturnRadius = 1.40f,
+            UturnAngularSpeed = 90f,
+            UturnAnimSpeedScale = 0.95f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,

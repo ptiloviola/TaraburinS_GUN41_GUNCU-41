@@ -168,6 +168,14 @@ namespace WolfPack.Ecs
                 moveIntent.GroupId = 0;
                 moveIntent.IsSprint = true;
                 moveIntent.LastSteerAngleDeg = 0f;
+                moveIntent.ClosestDistToGoal = float.MaxValue;
+
+                ref PathGuidance guidance = ref _aspect.PathGuidance.Add(entity);
+                guidance.DesiredPathDir = forward;
+                guidance.UpcomingBendDeg = 0f;
+                guidance.UpcomingBendDist = UnlimitedContactCap;
+                guidance.FrontalWallDist = UnlimitedContactCap;
+                guidance.HasDirectLineOfSight = true;
 
                 ref SteeringState steerState = ref _aspect.SteeringState.Add(entity);
                 steerState = default;

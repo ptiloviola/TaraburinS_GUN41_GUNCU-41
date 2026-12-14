@@ -154,14 +154,36 @@ namespace WolfPack.UI.Presenters
                 b => b.ObstacleBrakeDistance > 0.1f ? b.ObstacleBrakeDistance : 6.5f,
                 (ref WolfBalanceData b, float v) => b.ObstacleBrakeDistance = v, true);
             AddWolfSlider(0, "Плавность торможения", 3.0f, 18.0f, "0.0", " м/с²",
-                b => b.CornerBrakeDeceleration > 0.1f ? b.CornerBrakeDeceleration : 7.5f,
+                b => b.CornerBrakeDeceleration > 0.1f ? b.CornerBrakeDeceleration : 8.0f,
                 (ref WolfBalanceData b, float v) => b.CornerBrakeDeceleration = v, true);
-            AddWolfSlider(0, "Скорость дуги 180° (м/с)", 0.6f, 3.2f, "0.00", " м/с",
-                b => b.UturnArcSpeed > 0.1f ? b.UturnArcSpeed : 1.25f,
-                (ref WolfBalanceData b, float v) => b.UturnArcSpeed = v, true);
             AddWolfSlider(0, "Плавность шаг → бег", 2.0f, 15.0f, "0.0", " м/с²",
-                b => b.SprintTransitionRate > 0.1f ? b.SprintTransitionRate : 5.5f,
+                b => b.SprintTransitionRate > 0.1f ? b.SprintTransitionRate : 5.0f,
                 (ref WolfBalanceData b, float v) => b.SprintTransitionRate = v, true);
+
+            _windowView.CreateSectionHeader(0, "ПОЛНЫЙ РАЗВОРОТ 180° И СИНХРОНИЗАЦИЯ ЛАП", true);
+            AddWolfSlider(0, "Радиус разворота с места (м)", 0.25f, 1.60f, "0.00", " м",
+                b => b.StandstillUturnRadius > 0.05f ? b.StandstillUturnRadius : 0.55f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.StandstillUturnRadius = v;
+                    if (b.MovingUturnRadius > 0.05f && b.MovingUturnRadius < v) b.MovingUturnRadius = v;
+                }, true);
+            AddWolfSlider(0, "Радиус разворота с ходу (м)", 0.50f, 2.80f, "0.00", " м",
+                b => b.MovingUturnRadius > 0.05f ? b.MovingUturnRadius : 1.00f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.MovingUturnRadius = v;
+                    if (b.StandstillUturnRadius > v) b.StandstillUturnRadius = v;
+                }, true);
+            AddWolfSlider(0, "Угловая скорость разворота (°/с)", 60f, 155f, "0", "°/с",
+                b => b.UturnAngularSpeed > 10f ? b.UturnAngularSpeed : 110f,
+                (ref WolfBalanceData b, float v) => b.UturnAngularSpeed = v, true);
+            AddWolfSlider(0, "Темп лап в развороте (множ.)", 0.50f, 2.20f, "0.00", "x",
+                b => b.UturnAnimSpeedScale > 0.1f ? b.UturnAnimSpeedScale : 1.15f,
+                (ref WolfBalanceData b, float v) => b.UturnAnimSpeedScale = v, true);
+            AddWolfSlider(0, "Плавность смеш. клипов (с)", 0.04f, 0.35f, "0.00", " с",
+                b => b.LocomotionTurnDampTime > 0.02f ? b.LocomotionTurnDampTime : 0.12f,
+                (ref WolfBalanceData b, float v) => b.LocomotionTurnDampTime = v, true);
 
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
             AddWolfSlider(0, "Отступ углов пути от стен", 0f, 1.0f, "0.00", " м",
@@ -182,8 +204,6 @@ namespace WolfPack.UI.Presenters
                 b => b.TurnInertiaResponsiveness, (ref WolfBalanceData b, float v) => b.TurnInertiaResponsiveness = v);
             AddWolfSlider(0, "Чувствительность изгиба", 0.4f, 2f, "0.00", "x",
                 b => b.TurnAnimSensitivity, (ref WolfBalanceData b, float v) => b.TurnAnimSensitivity = v);
-            AddWolfSlider(0, "Плавность смеш. поворота", 0.04f, 0.45f, "0.00", " с",
-                b => b.LocomotionTurnDampTime, (ref WolfBalanceData b, float v) => b.LocomotionTurnDampTime = v);
             AddWolfSlider(0, "Ускорение лап в дуге", 0f, 1f, "0.00", "",
                 b => b.TurnCadenceBoostMax, (ref WolfBalanceData b, float v) => b.TurnCadenceBoostMax = v);
             AddWolfSlider(0, "Крен корпуса в повороте", 0f, 15f, "0.0", "°",

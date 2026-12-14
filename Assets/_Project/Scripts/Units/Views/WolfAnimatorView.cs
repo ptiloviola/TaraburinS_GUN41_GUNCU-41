@@ -10,9 +10,12 @@ namespace WolfPack.Units
         private const float MinAnimatorSpeedMultiplier = 0.86f;
         private const float MaxAnimatorSpeedMultiplier = 1.16f;
         private const float MaxTurnRateDegPerSec = 95f;
-        private const float SpeedDampTime = 0.16f;
         private const float TurnDampTime = 0.12f;
-        private const float WalkNaturalSpeedRatio = 0.33f;
+        private const float WalkBlendY = 0.33f;
+        private const float TrotBlendY = 0.66f;
+        private const float WalkLiftFullSpeed = 0.85f;
+        private const float WalkOrderSpeedMultiplier = 1.25f;
+        private const float PawLeverArmMeters = 0.40f;
         private const float MaxTurnBankDegrees = 6.0f;
 
         [SerializeField] private Animator _animator;
@@ -120,7 +123,8 @@ namespace WolfPack.Units
             float turnSharpness = 0f,
             bool isPivotingInPlace = false,
             float reverseStepIntensity = 0f,
-            float backwardPushSpeed = 0f)
+            float backwardPushSpeed = 0f,
+            float angularVelocityDegPerSec = 0f)
         {
             if (_animator == null || deltaTime <= 0.0001f)
             {
@@ -171,7 +175,12 @@ namespace WolfPack.Units
 
             // During pivot-in-place, immediately step legs into Move_Walk_Curve_L/R (0.34) with crisp damping;
             // during sustained backward push, blend smoothly into negative Speed (-0.33 * intensity)
-            float configuredTurnDamp = balance.LocomotionTurnDampTime > 0.02f ? balance.LocomotionTurnDampTime : TurnDampTime;
+            float configuredDamp = Mathf.Clamp(
+                balance.LocomotionTurnDampTime > 0.02f ? balance.LocomotionTurnDampTime : TurnDampTime,
+                0.04f,
+                0.35f);
+            float walkOrderSpeed = Mathf.Max(1.2f, balance.PatrolWalkSpeed * WalkOrderSpeedMultiplier);
+            float trotPeakSpeed = Mathf.Lerp(walkOrderSpeed, maxRunSpeed, 0.48f);
             float animSpeedNorm;
             float effectiveSpeedDamp;
             float effectiveTurnDamp;
@@ -185,22 +194,39 @@ namespace WolfPack.Units
             {
                 // Lift off 0.0 (Wait) clearly into reversed walk (-0.33) while still scaling smoothly with push force & decay
                 float revBlend = Mathf.Clamp01(0.24f + 0.76f * Mathf.Clamp01(reverseStepIntensity));
-                animSpeedNorm = -0.33f * revBlend;
+                animSpeedNorm = -WalkBlendY * revBlend;
                 effectiveSpeedDamp = 0.07f;
                 effectiveTurnDamp = 0.12f;
             }
             else
             {
-                // Lift low-speed walking (0.18..2.4 m/s) quickly out of the Wait<->Walk half-stride float zone
-                // onto full Walk pose (0.33) while scaling playback cadence below to match actual ground travel!
-                float liftedWalkNorm = speedNorm < WalkNaturalSpeedRatio
-                    ? Mathf.SmoothStep(0f, WalkNaturalSpeedRatio, Mathf.Clamp01(currentSpeed / 0.85f))
-                    : speedNorm;
+                // Pure gait bands matching the 2D BlendTree (Walk=0.33, Trot=0.66, Run=1.00):
+                // keeps steady walk & 180-deg arcs on pure 4-beat Move_Walk(_Curve_L/R) without muddy Walk+Trot mixing!
+                float gaitBlendY;
+                if (currentSpeed <= WalkLiftFullSpeed)
+                {
+                    gaitBlendY = Mathf.SmoothStep(0f, WalkBlendY, Mathf.Clamp01(currentSpeed / WalkLiftFullSpeed));
+                }
+                else if (currentSpeed <= walkOrderSpeed)
+                {
+                    gaitBlendY = WalkBlendY;
+                }
+                else if (currentSpeed <= trotPeakSpeed)
+                {
+                    float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(walkOrderSpeed, trotPeakSpeed, currentSpeed));
+                    gaitBlendY = Mathf.Lerp(WalkBlendY, TrotBlendY, t);
+                }
+                else
+                {
+                    float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(trotPeakSpeed, maxRunSpeed, currentSpeed));
+                    gaitBlendY = Mathf.Lerp(TrotBlendY, 1.0f, t);
+                }
+
                 float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
-                float minTurnBlendFloor = smoothSharpness * 0.30f;
-                animSpeedNorm = Mathf.Max(liftedWalkNorm, minTurnBlendFloor);
-                effectiveSpeedDamp = SpeedDampTime;
-                effectiveTurnDamp = Mathf.Min(configuredTurnDamp, 0.13f);
+                float minTurnBlendFloor = smoothSharpness * 0.31f;
+                animSpeedNorm = Mathf.Max(gaitBlendY, minTurnBlendFloor);
+                effectiveSpeedDamp = Mathf.Clamp(configuredDamp * 1.15f, 0.06f, 0.35f);
+                effectiveTurnDamp = configuredDamp;
             }
 
             _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, animSpeedNorm, effectiveSpeedDamp, deltaTime);
@@ -212,7 +238,7 @@ namespace WolfPack.Units
                 float walkScale = balance.WalkAnimSpeedScale > 0.1f ? balance.WalkAnimSpeedScale : 1.0f;
                 float runScale = balance.RunAnimSpeedScale > 0.1f ? balance.RunAnimSpeedScale : 1.0f;
                 float pivotScale = balance.PivotAnimSpeedScale > 0.1f ? balance.PivotAnimSpeedScale : 1.55f;
-                float turnCadenceBoostMax = Mathf.Clamp(balance.TurnCadenceBoostMax, 0f, 1.0f);
+                float uturnAnimScale = balance.UturnAnimSpeedScale > 0.1f ? balance.UturnAnimSpeedScale : 0.95f;
 
                 float targetAnimSpeed;
                 if (isPivotingInPlace)
@@ -228,32 +254,37 @@ namespace WolfPack.Units
                 }
                 else
                 {
-                    // Gait-specific cadence calibration (Walk vs Run) + full-range ground-speed stride matching
-                    float gaitCalibration = Mathf.Lerp(walkScale, runScale, Mathf.SmoothStep(0f, 1f, speedNorm));
-                    float walkNaturalSpeed = maxRunSpeed * WalkNaturalSpeedRatio;
-                    float groundMatch = 1f;
-                    if (currentSpeed > 0.08f && currentSpeed < walkNaturalSpeed)
-                    {
-                        // Full-stride Walk pose played at proportionally slower cadence -> zero tiptoe floating!
-                        groundMatch = Mathf.Clamp(currentSpeed / Mathf.Max(0.5f, walkNaturalSpeed), 0.42f, 1.0f);
-                    }
-                    else if (rawSpeedNorm > 1.0f)
-                    {
-                        // Match fast Alpha sprint speeds (up to ~10.5 m/s) so paws never lag behind ground motion
-                        groundMatch = Mathf.Clamp(rawSpeedNorm, 1.0f, 1.48f);
-                    }
+                    // Calm, single-source paw speed matching along curves (no triple-stacking -> zero limping!)
+                    float absAngVelDeg = Mathf.Abs(angularVelocityDegPerSec) > 0.01f
+                        ? Mathf.Abs(angularVelocityDegPerSec)
+                        : Mathf.Abs(signedAngle / deltaTime);
+                    float pawTurnSpeed = absAngVelDeg * Mathf.Deg2Rad * PawLeverArmMeters;
+                    float pawGroundSpeed = Mathf.Sqrt(currentSpeed * currentSpeed + pawTurnSpeed * pawTurnSpeed);
 
-                    float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.10f) / 0.90f));
-                    float turnCadence = 1f + smoothSharpness * turnCadenceBoostMax;
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * gaitCalibration * groundMatch * turnCadence, 0.42f, 2.40f);
+                    float walkNaturalSpeed = Mathf.Max(1.2f, balance.PatrolWalkSpeed);
+                    float walkGroundMatch = Mathf.Clamp(pawGroundSpeed / walkNaturalSpeed, 0.50f, 1.22f);
+                    float runGroundMatch = rawSpeedNorm > 1.0f ? Mathf.Clamp(rawSpeedNorm, 1.0f, 1.48f) : 1.0f;
+
+                    // Smoothly blend walk-plateau cadence into trot/run cadence with zero discontinuity
+                    float runBlendT = Mathf.SmoothStep(
+                        0f,
+                        1f,
+                        Mathf.InverseLerp(walkOrderSpeed * 0.85f, walkOrderSpeed * 1.30f, currentSpeed));
+                    float gaitCalibration = Mathf.Lerp(walkScale, runScale, runBlendT);
+                    float groundMatch = Mathf.Lerp(walkGroundMatch, runGroundMatch, runBlendT);
+
+                    float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.15f) / 0.85f));
+                    float uturnScaleFactor = Mathf.Lerp(1f, uturnAnimScale, smoothSharpness);
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * gaitCalibration * groundMatch * uturnScaleFactor, 0.45f, 2.00f);
                 }
 
-                float cadenceLerp = (isPivotingInPlace || isReverseStepping) ? 10.0f : 6.5f;
-                _animator.speed = Mathf.Lerp(_animator.speed, targetAnimSpeed, Mathf.Clamp01(cadenceLerp * deltaTime));
+                float cadenceLerp = (isPivotingInPlace || isReverseStepping) ? 10.0f : 8.5f;
+                float cadenceExpT = 1f - Mathf.Exp(-cadenceLerp * deltaTime);
+                _animator.speed = Mathf.Lerp(_animator.speed, targetAnimSpeed, cadenceExpT);
             }
             else
             {
-                _animator.speed = Mathf.Lerp(_animator.speed, _baseRandomSpeed, Mathf.Clamp01(6.5f * deltaTime));
+                _animator.speed = Mathf.Lerp(_animator.speed, _baseRandomSpeed, 1f - Mathf.Exp(-6.5f * deltaTime));
             }
 
             // Subtle inward body bank lean on curved movement (zeroed while pivoting, reversing, or idle)
@@ -263,7 +294,7 @@ namespace WolfPack.Units
                 float targetBank = (isLocomotion && !isPivotingInPlace && !isReverseStepping)
                     ? -turnNorm * Mathf.Clamp01(speedNorm * 1.1f) * maxBank
                     : 0f;
-                _currentBankAngle = Mathf.Lerp(_currentBankAngle, targetBank, Mathf.Clamp01(5.5f * deltaTime));
+                _currentBankAngle = Mathf.Lerp(_currentBankAngle, targetBank, 1f - Mathf.Exp(-6.0f * deltaTime));
                 _modelTransform.localRotation = Quaternion.Euler(0f, 0f, _currentBankAngle);
             }
         }

@@ -94,6 +94,7 @@ namespace WolfPack.Units
             float forwardSpeed,
             float signedForwardGroundSpeed,
             float realWorldSpeed,
+            float angularVelocityDegPerSec,
             float turnNormalized,
             float turnSharpness,
             bool isPivotingInPlace,
@@ -130,7 +131,8 @@ namespace WolfPack.Units
                 turnSharpness: turnSharpness,
                 isPivotingInPlace: isPivotingInPlace,
                 reverseStepIntensity: reverseStepIntensity,
-                backwardPushSpeed: backwardPushSpeed);
+                backwardPushSpeed: backwardPushSpeed,
+                angularVelocityDegPerSec: angularVelocityDegPerSec);
         }
 
         public void ApplyPostAnimatorAndBillboards(
