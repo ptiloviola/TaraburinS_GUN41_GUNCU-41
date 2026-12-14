@@ -150,6 +150,18 @@ namespace WolfPack.UI.Presenters
                 b => b.AngularTurnSpeed, (ref WolfBalanceData b, float v) => b.AngularTurnSpeed = v, true);
             AddWolfSlider(0, "Ускорение (м/с²)", 3f, 25f, "0.0", "",
                 b => b.MoveAcceleration, (ref WolfBalanceData b, float v) => b.MoveAcceleration = v, true);
+            AddWolfSlider(0, "Дистанция торможения (м)", 3.0f, 12.0f, "0.0", " м",
+                b => b.ObstacleBrakeDistance > 0.1f ? b.ObstacleBrakeDistance : 6.5f,
+                (ref WolfBalanceData b, float v) => b.ObstacleBrakeDistance = v, true);
+            AddWolfSlider(0, "Плавность торможения", 3.0f, 18.0f, "0.0", " м/с²",
+                b => b.CornerBrakeDeceleration > 0.1f ? b.CornerBrakeDeceleration : 7.5f,
+                (ref WolfBalanceData b, float v) => b.CornerBrakeDeceleration = v, true);
+            AddWolfSlider(0, "Скорость дуги 180° (м/с)", 0.6f, 3.2f, "0.00", " м/с",
+                b => b.UturnArcSpeed > 0.1f ? b.UturnArcSpeed : 1.25f,
+                (ref WolfBalanceData b, float v) => b.UturnArcSpeed = v, true);
+            AddWolfSlider(0, "Плавность шаг → бег", 2.0f, 15.0f, "0.0", " м/с²",
+                b => b.SprintTransitionRate > 0.1f ? b.SprintTransitionRate : 5.5f,
+                (ref WolfBalanceData b, float v) => b.SprintTransitionRate = v, true);
 
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
             AddWolfSlider(0, "Отступ углов пути от стен", 0f, 1.0f, "0.00", " м",

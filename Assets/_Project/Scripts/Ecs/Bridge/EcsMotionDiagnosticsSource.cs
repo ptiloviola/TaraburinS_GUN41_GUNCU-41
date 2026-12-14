@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using Leopotam.EcsProto;
+using UnityEngine;
+using WolfPack.Ecs.FlowField;
+using WolfPack.Infrastructure.Telemetry;
+
+namespace WolfPack.Ecs
+{
+    public sealed class EcsMotionDiagnosticsSource : IMotionDiagnosticsSource
+    {
+        private readonly EcsWorldState _worldState;
+        private readonly FlowFieldCache _flowFieldCache;
+
+        public EcsMotionDiagnosticsSource(
+            EcsWorldState worldState,
+            FlowFieldCache flowFieldCache)
+        {
+            _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
+            _flowFieldCache = flowFieldCache ?? throw new ArgumentNullException(nameof(flowFieldCache));
+        }
+
+        public void CollectSamples(List<WolfMotionDiagnosticSample> results)
+        {
+            results.Clear();
+            WolfPackAspect aspect = _worldState.ActiveAspect;
+            if (aspect == null)
+            {
+                return;
+            }
+
+            foreach (ProtoEntity entity in aspect.AllWolves)
+            {
+                ref Position pos = ref aspect.Position.Get(entity);
+                ref Heading heading = ref aspect.Heading.Get(entity);
+                ref Velocity vel = ref aspect.Velocity.Get(entity);
+                ref MoveIntent intent = ref aspect.MoveIntent.Get(entity);
+                ref SteeringState steer = ref aspect.SteeringState.Get(entity);
+
+                bool isMoving = aspect.MovingTag.Has(entity);
+                Vector3 toGoal = intent.Destination - pos.Value;
+                toGoal.y = 0f;
+                float distToGoal = isMoving ? toGoal.magnitude : 0f;
+
+                bool hasField = isMoving && _flowFieldCache.FindSlot(intent.FlowFieldId) != null;
+                string pathFlag = !isMoving ? "-" : (hasField ? "FF" : "DIRECT");
+
+                results.Add(new WolfMotionDiagnosticSample
+                {
+                    UnitId = (int)entity,
+                    StateLabel = isMoving ? "Бег (ECS)" : "Покой",
+                    PathFlag = pathFlag,
+                    Position = pos.Value,
+                    Destination = intent.Destination,
+                    YawDeg = heading.YawDeg,
+                    DistToGoal = distToGoal,
+                    MotorSpeed = vel.ForwardSpeed,
+                    RealSpeed = vel.RealWorldSpeed,
+                    SignedForwardSpeed = vel.SignedForwardGroundSpeed,
+                    LateralSpeed = vel.LateralGroundSpeed,
+                    SteerAngleDeg = intent.LastSteerAngleDeg,
+                    AngularVelocity = vel.AngularVelocity,
+                    ReverseStepIntensity = vel.ReverseStepIntensity,
+                    UnreachableDuration = 0f,
+                    HasDestination = isMoving,
+                    IsMovingOrder = isMoving,
+                    IsIdleState = !isMoving,
+                    IsPivoting = steer.IsPivotingInPlace,
+                    IsPathPending = false,
+                    IsPathIncomplete = false
+                });
+            }
+        }
+    }
+}

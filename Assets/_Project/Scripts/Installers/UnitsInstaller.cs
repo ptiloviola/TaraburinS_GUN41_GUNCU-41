@@ -101,6 +101,7 @@ namespace WolfPack.Installers
             Container.BindInterfacesAndSelfTo<UnitCommandService>().AsSingle();
             Container.BindInterfacesAndSelfTo<HoverContextPreviewService>().AsSingle();
             Container.BindInterfacesTo<ControlGroupsService>().AsSingle();
+            Container.BindInterfacesTo<OopMotionDiagnosticsSource>().AsSingle();
             Container.BindInterfacesAndSelfTo<WolfMotionDiagnosticsRecorder>().AsSingle();
             Container.BindInterfacesAndSelfTo<PackBenchmarkRunnerService>().AsSingle();
         }

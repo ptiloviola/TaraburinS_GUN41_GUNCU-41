@@ -36,8 +36,8 @@ namespace WolfPack.Ecs
             _view.OnCycleFormationClicked += HandleCycleFormation;
             _view.OnSelectAllClicked += HandleSelectAll;
 
-            _view.SetHeader("WolfPack ECS (EcsProto)");
-            _view.SetHint("ЛКМ/Рамка: выбор | Shift: добавить | A: всех\nПКМ (+тянуть): приказ строем | F1: баланс | F2: FPS");
+            _view.SetHeader("WolfPack ECS (EcsProto + Tiled Flow Field)");
+            _view.SetHint("ЛКМ/Рамка: выбор | Shift: доб. | Space: всех | ПКМ: строй\nF1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field");
             RefreshUi(force: true);
         }
 

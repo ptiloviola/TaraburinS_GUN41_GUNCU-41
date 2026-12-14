@@ -30,6 +30,7 @@ namespace WolfPack.Movement
         private RuntimeBalanceService _balanceService;
         private PackVfxService _vfxService;
         private CrowdSteeringSystem _crowdSteeringSystem;
+        private DynamicObstacleRegistry _obstacleRegistry;
         private Vector3 _origin;
         private Vector3 _previousPosition;
         private Vector3 _currentVelocity;
@@ -48,26 +49,31 @@ namespace WolfPack.Movement
             RuntimeBalanceService balanceService,
             [Inject(Optional = true)] WolfSpawnerService spawnerService = null,
             [Inject(Optional = true)] PackVfxService vfxService = null,
-            [Inject(Optional = true)] CrowdSteeringSystem crowdSteeringSystem = null)
+            [Inject(Optional = true)] CrowdSteeringSystem crowdSteeringSystem = null,
+            [Inject(Optional = true)] DynamicObstacleRegistry obstacleRegistry = null)
         {
             _spawnerService = spawnerService;
             _balanceService = balanceService;
             _vfxService = vfxService;
             _crowdSteeringSystem = crowdSteeringSystem;
+            _obstacleRegistry = obstacleRegistry;
             if (isActiveAndEnabled)
             {
                 _crowdSteeringSystem?.RegisterDynamicObstacle(this);
+                _obstacleRegistry?.Register(this);
             }
         }
 
         private void OnEnable()
         {
             _crowdSteeringSystem?.RegisterDynamicObstacle(this);
+            _obstacleRegistry?.Register(this);
         }
 
         private void OnDisable()
         {
             _crowdSteeringSystem?.UnregisterDynamicObstacle(this);
+            _obstacleRegistry?.Unregister(this);
         }
 
         private void Awake()

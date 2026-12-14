@@ -12,10 +12,10 @@ namespace WolfPack.Ecs
 
         public ComponentPool<WolfEcsView> WolfViewPool { get; }
         public ComponentPool<OrderMarkerView> OrderMarkerPool { get; }
-        public PathCornerArrayPool PathCornerPool { get; }
         public System.Random Rng { get; }
         public Vector3 SpawnCenter { get; }
 
+        public WolfPackAspect ActiveAspect { get; set; }
         public EcsFormationType CurrentFormation { get; set; } = EcsFormationType.Swarm;
         public int ActiveWolves { get; set; }
         public int SelectedWolves { get; set; }
@@ -24,12 +24,10 @@ namespace WolfPack.Ecs
         public EcsWorldState(
             ComponentPool<WolfEcsView> wolfViewPool,
             ComponentPool<OrderMarkerView> orderMarkerPool,
-            PathCornerArrayPool pathCornerPool,
             Vector3 spawnCenter)
         {
             WolfViewPool = wolfViewPool ?? throw new ArgumentNullException(nameof(wolfViewPool));
             OrderMarkerPool = orderMarkerPool ?? throw new ArgumentNullException(nameof(orderMarkerPool));
-            PathCornerPool = pathCornerPool ?? throw new ArgumentNullException(nameof(pathCornerPool));
             SpawnCenter = spawnCenter;
             Rng = new System.Random(DefaultDeterministicSeed);
         }

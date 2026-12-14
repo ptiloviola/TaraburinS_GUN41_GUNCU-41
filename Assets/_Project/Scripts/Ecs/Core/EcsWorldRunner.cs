@@ -1,8 +1,12 @@
 using System;
 using Leopotam.EcsProto;
 using UnityEngine;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Telemetry;
+using WolfPack.Input;
+using WolfPack.Movement;
+using WolfPack.UI.Views;
 using WolfPack.Units;
 using Zenject;
 
@@ -17,6 +21,10 @@ namespace WolfPack.Ecs
         private readonly RuntimeBalanceService _balanceService;
         private readonly PackSpawnSettings _spawnSettings;
         private readonly PerformanceTelemetryService _telemetryService;
+        private readonly FlowFieldCache _flowFieldCache;
+        private readonly DynamicObstacleRegistry _obstacleRegistry;
+        private readonly IInputService _inputService;
+        private readonly FlowFieldDebugView _flowFieldDebugView;
         private readonly Camera _sceneCamera;
 
         private WolfPackAspect _aspect;
@@ -26,9 +34,10 @@ namespace WolfPack.Ecs
         private WolfSpawnDespawnEcsSystem _spawnSystem;
         private SelectionEcsSystem _selectionSystem;
         private FormationOrderEcsSystem _formationOrderSystem;
-        private PathfindingEcsSystem _pathfindingSystem;
+        private FlowFieldEcsSystem _flowFieldSystem;
         private CrowdSteeringEcsSystem _crowdSteeringSystem;
         private WolfLocomotionEcsSystem _locomotionSystem;
+        private ObstacleCollisionEcsSystem _obstacleCollisionSystem;
         private WolfViewSyncEcsSystem _viewSyncSystem;
 
         private bool _isInitialized;
@@ -39,6 +48,10 @@ namespace WolfPack.Ecs
             RuntimeBalanceService balanceService,
             PackSpawnSettings spawnSettings,
             PerformanceTelemetryService telemetryService,
+            FlowFieldCache flowFieldCache,
+            DynamicObstacleRegistry obstacleRegistry,
+            IInputService inputService,
+            FlowFieldDebugView flowFieldDebugView,
             Camera sceneCamera)
         {
             _inputBuffer = inputBuffer ?? throw new ArgumentNullException(nameof(inputBuffer));
@@ -46,6 +59,10 @@ namespace WolfPack.Ecs
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _spawnSettings = spawnSettings != null ? spawnSettings : throw new ArgumentNullException(nameof(spawnSettings));
             _telemetryService = telemetryService ?? throw new ArgumentNullException(nameof(telemetryService));
+            _flowFieldCache = flowFieldCache ?? throw new ArgumentNullException(nameof(flowFieldCache));
+            _obstacleRegistry = obstacleRegistry ?? throw new ArgumentNullException(nameof(obstacleRegistry));
+            _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
+            _flowFieldDebugView = flowFieldDebugView;
             _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
         }
 
@@ -53,23 +70,26 @@ namespace WolfPack.Ecs
         {
             _aspect = new WolfPackAspect();
             _world = new ProtoWorld(_aspect, new ProtoWorld.Config { Entities = InitialWorldEntityCapacity });
+            _worldState.ActiveAspect = _aspect;
             _systems = new ProtoSystems(_world);
 
             _spawnSystem = new WolfSpawnDespawnEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _spawnSettings);
             _selectionSystem = new SelectionEcsSystem(_aspect, _inputBuffer, _worldState, _sceneCamera);
-            _formationOrderSystem = new FormationOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService);
-            _pathfindingSystem = new PathfindingEcsSystem(_aspect, _balanceService);
-            _crowdSteeringSystem = new CrowdSteeringEcsSystem(_aspect, _balanceService);
-            _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _worldState, _balanceService);
+            _formationOrderSystem = new FormationOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
+            _flowFieldSystem = new FlowFieldEcsSystem(_aspect, _flowFieldCache, _obstacleRegistry, _inputService, _flowFieldDebugView);
+            _crowdSteeringSystem = new CrowdSteeringEcsSystem(_aspect, _balanceService, _obstacleRegistry);
+            _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
+            _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(_aspect, _obstacleRegistry);
             _viewSyncSystem = new WolfViewSyncEcsSystem(_aspect, _balanceService, _sceneCamera);
 
             _systems
+                .AddSystem(_flowFieldSystem)
                 .AddSystem(_spawnSystem)
                 .AddSystem(_selectionSystem)
                 .AddSystem(_formationOrderSystem)
-                .AddSystem(_pathfindingSystem)
                 .AddSystem(_crowdSteeringSystem)
                 .AddSystem(_locomotionSystem)
+                .AddSystem(_obstacleCollisionSystem)
                 .AddSystem(_viewSyncSystem)
                 .Init();
 
@@ -83,27 +103,28 @@ namespace WolfPack.Ecs
                 return;
             }
 
-            // Phase 1: Input, Spawn/Despawn, Selection & Formation Orders
+            // Phase 1: Spawn/Despawn, Selection & Formation Orders
             long tOrders = PerformanceTelemetryService.BeginSample();
             _spawnSystem.Run();
             _selectionSystem.Run();
             _formationOrderSystem.Run();
             _telemetryService.RecordWolfFsmMs(PerformanceTelemetryService.EndSampleMs(tOrders));
 
-            // Phase 2: Budgeted NavMesh Pathfinding (no NavMeshAgent!)
-            long tPath = PerformanceTelemetryService.BeginSample();
-            _pathfindingSystem.Run();
-            float pathMs = PerformanceTelemetryService.EndSampleMs(tPath);
+            // Phase 2: Tiled Flow Field dynamic stamps & corridor rebuild (0 GC)
+            long tFlow = PerformanceTelemetryService.BeginSample();
+            _flowFieldSystem.Run();
+            float flowMs = PerformanceTelemetryService.EndSampleMs(tFlow);
 
-            // Phase 3: SpatialHashGrid Crowd Steering
+            // Phase 3: SpatialHashGrid Crowd Steering + DynamicObstacleAvoidance
             long tSteer = PerformanceTelemetryService.BeginSample();
             _crowdSteeringSystem.Run();
             _telemetryService.RecordCrowdSteeringMs(PerformanceTelemetryService.EndSampleMs(tSteer));
 
-            // Phase 4: Non-Holonomic Locomotion & NavMesh Clamp
+            // Phase 4: Non-Holonomic Locomotion + OBB Dynamic Obstacle & Turnstile Collision
             long tLoco = PerformanceTelemetryService.BeginSample();
             _locomotionSystem.Run();
-            _telemetryService.RecordMoveAgentLateMs(pathMs + PerformanceTelemetryService.EndSampleMs(tLoco));
+            _obstacleCollisionSystem.Run();
+            _telemetryService.RecordMoveAgentLateMs(flowMs + PerformanceTelemetryService.EndSampleMs(tLoco));
 
             // Phase 5: View & Animator Push Sync
             long tView = PerformanceTelemetryService.BeginSample();
@@ -133,6 +154,7 @@ namespace WolfPack.Ecs
             }
 
             _isInitialized = false;
+            _worldState.ActiveAspect = null;
             _systems?.Destroy();
             _world?.Destroy();
             _systems = null;

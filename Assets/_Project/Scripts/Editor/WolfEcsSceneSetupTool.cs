@@ -196,6 +196,7 @@ namespace WolfPack.Editor
 
             // 3. Systems & Pool Containers
             GameObject systemsRoot = new GameObject("Systems");
+            FlowFieldDebugView flowFieldDebugView = systemsRoot.AddComponent<FlowFieldDebugView>();
             GameObject wolfPoolContainer = new GameObject("WolfEcsPool");
             wolfPoolContainer.transform.SetParent(systemsRoot.transform, false);
             GameObject markerPoolContainer = new GameObject("OrderMarkerPool");
@@ -238,6 +239,7 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_selectionBoxView", selectionBoxView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_performanceOverlayView", perfOverlayView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_runtimeBalanceWindowView", balanceWindowView);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_flowFieldDebugView", flowFieldDebugView);
 
             sceneContext.Installers = new MonoInstaller[]
             {
@@ -292,7 +294,7 @@ namespace WolfPack.Editor
             Button btnSpawn50 = WolfProjectSetupTool.CreateButton(spawnRow, "+50 Волков", new Color(0.14f, 0.42f, 0.56f, 1f), uiFont);
 
             Transform actionRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
-            Button btnSelectAll = WolfProjectSetupTool.CreateButton(actionRow, "Выбрать всех (A)", new Color(0.24f, 0.40f, 0.62f, 1f), uiFont);
+            Button btnSelectAll = WolfProjectSetupTool.CreateButton(actionRow, "Выбрать всех (Space)", new Color(0.24f, 0.40f, 0.62f, 1f), uiFont);
             Button btnReset = WolfProjectSetupTool.CreateButton(actionRow, "Сбросить стаю", new Color(0.62f, 0.22f, 0.22f, 1f), uiFont);
 
             Button btnFormation = WolfProjectSetupTool.CreateButton(panelGo.transform, "Строй: Рой (Swarm)", new Color(0.32f, 0.28f, 0.56f, 1f), uiFont);
@@ -300,7 +302,7 @@ namespace WolfPack.Editor
 
             TMP_Text hintText = WolfProjectSetupTool.CreateLabel(
                 panelGo.transform,
-                "ЛКМ/Рамка: выбор | Shift: добавить | A: всех\nПКМ (+тянуть): приказ строем | F1: баланс | F2: FPS",
+                "ЛКМ/Рамка: выбор | Shift: доб. | Space: всех | ПКМ: строй\nF1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field",
                 11.5f,
                 FontStyles.Italic,
                 new Color(0.75f, 0.82f, 0.90f, 1f),

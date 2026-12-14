@@ -48,6 +48,7 @@ namespace WolfPack.Ecs
                     isMoving,
                     vel.ForwardSpeed,
                     vel.SignedForwardGroundSpeed,
+                    vel.RealWorldSpeed,
                     vel.TurnNormalized,
                     vel.TurnSharpness,
                     steer.IsPivotingInPlace,

@@ -93,6 +93,7 @@ namespace WolfPack.Units
             bool isMoving,
             float forwardSpeed,
             float signedForwardGroundSpeed,
+            float realWorldSpeed,
             float turnNormalized,
             float turnSharpness,
             bool isPivotingInPlace,
@@ -102,11 +103,16 @@ namespace WolfPack.Units
             float deltaTime)
         {
             float fwdGround = Mathf.Max(0f, signedForwardGroundSpeed);
+            // Drive paw animation from true total ground displacement (including sideways pushes/turns)
+            // so wolves never glide like frozen statues without paw motion!
+            float effectiveGround = reverseStepIntensity > 0.05f
+                ? fwdGround
+                : Mathf.Max(fwdGround, realWorldSpeed * 0.88f);
             float visualSpeed = isMoving
-                ? Mathf.Lerp(fwdGround, Mathf.Max(fwdGround, forwardSpeed * 0.92f), 0.35f)
-                : fwdGround;
+                ? Mathf.Lerp(effectiveGround, Mathf.Max(effectiveGround, forwardSpeed * 0.92f), 0.25f)
+                : effectiveGround;
 
-            bool shouldPlayLocomotion = isMoving || visualSpeed > 0.14f || isPivotingInPlace;
+            bool shouldPlayLocomotion = isMoving || visualSpeed > 0.14f || isPivotingInPlace || reverseStepIntensity > 0.06f;
             if (shouldPlayLocomotion != _isInLocomotionState)
             {
                 _isInLocomotionState = shouldPlayLocomotion;

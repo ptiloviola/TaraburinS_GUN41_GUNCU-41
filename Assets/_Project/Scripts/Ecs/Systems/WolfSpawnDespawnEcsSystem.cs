@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Leopotam.EcsProto;
 using UnityEngine;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 using WolfPack.Units;
@@ -11,6 +12,8 @@ namespace WolfPack.Ecs
     public sealed class WolfSpawnDespawnEcsSystem : IProtoInitSystem, IProtoRunSystem, IProtoDestroySystem
     {
         private const float DefaultBodyRadius = 0.48f;
+        private const float DefaultGroundFriction = 7.5f;
+        private const float UnlimitedContactCap = 999f;
         private const float MinDominance = 15f;
         private const float MaxNonAlphaDominance = 72f;
         private const float AlphaMinDominance = 82f;
@@ -46,7 +49,6 @@ namespace WolfPack.Ecs
 
             _worldState.WolfViewPool.Prewarm(Mathf.Max(spawnCfg.PrewarmCount, spawnCfg.InitialPackSize));
             _worldState.OrderMarkerPool.Prewarm(spawnCfg.MarkerPrewarmCount);
-            _worldState.PathCornerPool.Prewarm(Mathf.Max(64, spawnCfg.PrewarmCount));
 
             if (spawnCfg.InitialPackSize > 0)
             {
@@ -138,11 +140,12 @@ namespace WolfPack.Ecs
                 heading.YawDeg = yawDeg;
 
                 ref Velocity velocity = ref _aspect.Velocity.Add(entity);
-                velocity.Value = Vector3.zero;
-                velocity.ForwardSpeed = 0f;
-                velocity.AngularVelocity = 0f;
-                velocity.TurnNormalized = 0f;
-                velocity.TurnSharpness = 0f;
+                velocity = default;
+
+                ref ExternalPhysics extPhys = ref _aspect.ExternalPhysics.Add(entity);
+                extPhys.ExternalVelocity = Vector3.zero;
+                extPhys.GroundFriction = DefaultGroundFriction;
+                extPhys.StaggerTimer = 0f;
 
                 ref BodyCapsule capsule = ref _aspect.BodyCapsule.Add(entity);
                 capsule.Radius = Mathf.Max(0.25f, steerBalance.BodyCapsuleRadius > 0.1f ? steerBalance.BodyCapsuleRadius : DefaultBodyRadius);
@@ -158,34 +161,23 @@ namespace WolfPack.Ecs
 
                 ref MoveIntent moveIntent = ref _aspect.MoveIntent.Add(entity);
                 moveIntent.Destination = spawnPos;
+                moveIntent.GroupTargetCenter = spawnPos;
                 moveIntent.StoppingDistance = _balanceService.Group.ArrivalThreshold;
                 moveIntent.DesiredSpeed = wolfBalance.SprintRunSpeed * speedMult;
-                moveIntent.IsSprint = true;
-                moveIntent.NeedsRepath = false;
-                moveIntent.RepathCooldown = 0f;
+                moveIntent.FlowFieldId = FlowFieldCache.InvalidFieldId;
                 moveIntent.GroupId = 0;
-
-                ref PathBuffer pathBuffer = ref _aspect.PathBuffer.Add(entity);
-                pathBuffer.Corners = _worldState.PathCornerPool.Rent();
-                pathBuffer.CornerCount = 0;
-                pathBuffer.CurrentCornerIndex = 0;
-                pathBuffer.HasValidPath = false;
-                pathBuffer.PathIncomplete = false;
+                moveIntent.IsSprint = true;
+                moveIntent.LastSteerAngleDeg = 0f;
 
                 ref SteeringState steerState = ref _aspect.SteeringState.Add(entity);
-                steerState.SmoothedSteering = Vector3.zero;
-                steerState.ForwardCongestion = 0f;
-                steerState.IsPivotingInPlace = false;
-                steerState.LockedPivotSign = 0f;
-                steerState.ContinuousPivotTimer = 0f;
-                steerState.CumulativeTurnDegrees = 0f;
-                steerState.SpinFuseTimer = 0f;
+                steerState = default;
+                steerState.CorridorSteerScale = 1f;
                 steerState.TurnSpeedMultiplier = 1f;
 
                 ref SteeringOutput steerOut = ref _aspect.SteeringOutput.Add(entity);
-                steerOut.VelocityOffset = Vector3.zero;
-                steerOut.HardDepenetration = Vector3.zero;
+                steerOut = default;
                 steerOut.SpeedCapMultiplier = 1f;
+                steerOut.ForwardContactSpeedCap = UnlimitedContactCap;
 
                 WolfEcsView view = _worldState.WolfViewPool.Spawn(spawnPos, rot);
                 view.BindEntity((int)entity, visualScale, rng);
@@ -206,13 +198,6 @@ namespace WolfPack.Ecs
             for (int i = 0; i < _despawnScratch.Count; i++)
             {
                 ProtoEntity entity = _despawnScratch[i];
-
-                if (_aspect.PathBuffer.Has(entity))
-                {
-                    ref PathBuffer pb = ref _aspect.PathBuffer.Get(entity);
-                    _worldState.PathCornerPool.Return(pb.Corners);
-                    pb.Corners = null;
-                }
 
                 if (_aspect.WolfViewRef.Has(entity))
                 {

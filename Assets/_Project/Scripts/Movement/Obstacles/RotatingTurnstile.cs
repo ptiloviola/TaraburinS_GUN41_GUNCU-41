@@ -37,6 +37,8 @@ namespace WolfPack.Movement
         private WolfSpawnerService _spawnerService;
         private RuntimeBalanceService _balanceService;
         private PackVfxService _vfxService;
+        private DynamicObstacleRegistry _obstacleRegistry;
+        private float _currentSpeedDegPerSec;
         private TurnstileBloodSmearController _bloodSmearController;
         private NavMeshObstacle[] _bladeObstacles;
         private bool _bladesCarvingActive;
@@ -46,16 +48,36 @@ namespace WolfPack.Movement
         private float _carvingProbeTimer;
 
         public int TurnstileSlotIndex => _turnstileSlotIndex;
+        public Transform RotorTransform => _rotorTransform != null ? _rotorTransform : transform;
+        public Transform[] BladeTransforms => _bladeTransforms;
+        public float MaxBladeRadius => _maxBladeRadius;
+        public float CurrentSpeedDegPerSec => _currentSpeedDegPerSec;
 
         [Inject]
         public void Construct(
             RuntimeBalanceService balanceService,
             [Inject(Optional = true)] WolfSpawnerService spawnerService = null,
-            [Inject(Optional = true)] PackVfxService vfxService = null)
+            [Inject(Optional = true)] PackVfxService vfxService = null,
+            [Inject(Optional = true)] DynamicObstacleRegistry obstacleRegistry = null)
         {
             _spawnerService = spawnerService;
             _balanceService = balanceService;
             _vfxService = vfxService;
+            _obstacleRegistry = obstacleRegistry;
+            if (isActiveAndEnabled)
+            {
+                _obstacleRegistry?.Register(this);
+            }
+        }
+
+        private void OnEnable()
+        {
+            _obstacleRegistry?.Register(this);
+        }
+
+        private void OnDisable()
+        {
+            _obstacleRegistry?.Unregister(this);
         }
 
         private void Awake()
@@ -109,6 +131,7 @@ namespace WolfPack.Movement
             float speedDegPerSec = _balanceService != null
                 ? _balanceService.Environment.GetTurnstileSpeed(_turnstileSlotIndex)
                 : _fallbackRotationSpeedDegPerSec;
+            _currentSpeedDegPerSec = speedDegPerSec;
 
             if (Mathf.Abs(speedDegPerSec) > 0.001f)
             {

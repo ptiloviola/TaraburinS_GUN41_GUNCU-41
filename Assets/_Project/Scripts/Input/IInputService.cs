@@ -15,6 +15,7 @@ namespace WolfPack.Input
         event Action OnBalanceWindowHotkeyPressed;
         event Action OnTelemetryOverlayHotkeyPressed;
         event Action OnMotionDiagnosticsHotkeyPressed;
+        event Action OnFlowFieldDebugHotkeyPressed;
         event Action<int> OnControlGroupHotkeyPressed;
 
         Vector2 PointerScreenPosition { get; }

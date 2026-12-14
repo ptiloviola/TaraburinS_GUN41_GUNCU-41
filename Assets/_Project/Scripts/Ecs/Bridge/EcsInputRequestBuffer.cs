@@ -61,15 +61,19 @@ namespace WolfPack.Ecs
         private const float DragBoxThresholdPx = 12f;
         private const float FacingDragMinDistanceSqr = 2.25f;
         private const float MaxGroundRayDistance = 300f;
+        private const float DefaultDoubleClickWindowSeconds = 0.4f;
+        private const float ResetDoubleClickTimestamp = -10f;
 
         private readonly IInputService _inputService;
         private readonly Camera _sceneCamera;
         private readonly SelectionBoxView _selectionBoxView;
+        private readonly float _doubleClickWindowSeconds;
 
         private bool _isDraggingSelectionBox;
         private Vector2 _selectionDragStart;
         private bool _isDraggingMoveOrder;
         private Vector3 _moveOrderStartWorld;
+        private float _lastMoveCommandTime = ResetDoubleClickTimestamp;
 
         private bool _hasClickSelect;
         private EcsClickSelectRequest _clickSelectRequest;
@@ -89,11 +93,15 @@ namespace WolfPack.Ecs
         public EcsInputRequestBuffer(
             IInputService inputService,
             Camera sceneCamera,
-            SelectionBoxView selectionBoxView)
+            SelectionBoxView selectionBoxView,
+            [Inject(Optional = true)] InputSettings inputSettings = null)
         {
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
             _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
             _selectionBoxView = selectionBoxView != null ? selectionBoxView : throw new ArgumentNullException(nameof(selectionBoxView));
+            _doubleClickWindowSeconds = inputSettings != null && inputSettings.Balance.DoubleClickWindowSeconds > 0.05f
+                ? inputSettings.Balance.DoubleClickWindowSeconds
+                : DefaultDoubleClickWindowSeconds;
         }
 
         public void Initialize()
@@ -318,12 +326,26 @@ namespace WolfPack.Ecs
                 }
             }
 
+            // Exact OOP UnitCommandService parity:
+            // Single RMB click or RMB formation drag = Walk; Double RMB click within window = Sprint!
+            bool isSprint = false;
+            if (!hasCustomForward)
+            {
+                float now = Time.unscaledTime;
+                isSprint = (now - _lastMoveCommandTime) <= _doubleClickWindowSeconds;
+                _lastMoveCommandTime = isSprint ? ResetDoubleClickTimestamp : now;
+            }
+            else
+            {
+                _lastMoveCommandTime = ResetDoubleClickTimestamp;
+            }
+
             _hasMoveOrder = true;
             _moveOrderRequest = new EcsMoveOrderRequest(
                 _moveOrderStartWorld,
                 hasCustomForward,
                 customForward,
-                isSprint: true,
+                isSprint: isSprint,
                 applyToAllWolves: false,
                 spawnVisualMarker: true);
         }

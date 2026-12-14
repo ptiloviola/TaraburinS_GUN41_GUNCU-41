@@ -1,0 +1,323 @@
+using System;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace WolfPack.Ecs.FlowField
+{
+    public sealed class FlowFieldWorldMap
+    {
+        public const byte WallCost = 255;
+        public const byte OpenCost = 1;
+        public const byte SoftWallPaddingCost = 2;
+        public const byte TightWallPaddingCost = 4;
+
+        public const byte EdgeEast = 1 << 0;
+        public const byte EdgeWest = 1 << 1;
+        public const byte EdgeNorth = 1 << 2;
+        public const byte EdgeSouth = 1 << 3;
+
+        private const float DefaultCellSize = 1.5f;
+        private const int DefaultTileSizeCells = 10; // 10x10 cells = 15x15m tile
+        private const int DefaultTilesX = 10;        // 150m total (-75..+75m)
+        private const int DefaultTilesZ = 10;
+        private const float TightEdgeDist = 0.45f;
+        private const float SoftEdgeDist = 1.05f;
+        private const float MaxPassableStepHeight = 0.45f;
+        private const float BakeHeightProbeTopY = 25f;
+        private const float BakeHeightProbeDistance = 50f;
+
+        public readonly float CellSize;
+        public readonly float InvCellSize;
+        public readonly int TileSizeCells;
+        public readonly int TilesX;
+        public readonly int TilesZ;
+        public readonly int TotalTiles;
+        public readonly int CellsX;
+        public readonly int CellsZ;
+        public readonly int TotalCells;
+        public readonly Vector3 Origin;
+
+        public readonly byte[] BaseCost;
+        public readonly byte[] DynamicCost;
+        public readonly byte[] PassableEdgeMask;
+        public readonly float[] SurfaceHeight;
+        public readonly Vector3[] SampledWorldPos;
+
+        public bool IsBaked { get; private set; }
+
+        public FlowFieldWorldMap(
+            float cellSize = DefaultCellSize,
+            int tileSizeCells = DefaultTileSizeCells,
+            int tilesX = DefaultTilesX,
+            int tilesZ = DefaultTilesZ)
+        {
+            CellSize = Mathf.Max(0.5f, cellSize);
+            InvCellSize = 1f / CellSize;
+            TileSizeCells = Mathf.Max(4, tileSizeCells);
+            TilesX = Mathf.Max(1, tilesX);
+            TilesZ = Mathf.Max(1, tilesZ);
+            TotalTiles = TilesX * TilesZ;
+            CellsX = TilesX * TileSizeCells;
+            CellsZ = TilesZ * TileSizeCells;
+            TotalCells = CellsX * CellsZ;
+            Origin = new Vector3(-CellsX * CellSize * 0.5f, 0f, -CellsZ * CellSize * 0.5f);
+
+            BaseCost = new byte[TotalCells];
+            DynamicCost = new byte[TotalCells];
+            PassableEdgeMask = new byte[TotalCells];
+            SurfaceHeight = new float[TotalCells];
+            SampledWorldPos = new Vector3[TotalCells];
+        }
+
+        public void BakeFromNavMesh()
+        {
+            float sampleRadius = CellSize * 0.78f;
+            float maxXzSnapSqr = (CellSize * 0.56f) * (CellSize * 0.56f);
+
+            for (int cz = 0; cz < CellsZ; cz++)
+            {
+                for (int cx = 0; cx < CellsX; cx++)
+                {
+                    int idx = CellIndex(cx, cz);
+                    Vector3 flatCenter = CellCenterToWorld(cx, cz, 0f);
+                    float probeY = 0f;
+                    if (Physics.Raycast(
+                            new Vector3(flatCenter.x, BakeHeightProbeTopY, flatCenter.z),
+                            Vector3.down,
+                            out RaycastHit physHit,
+                            BakeHeightProbeDistance))
+                    {
+                        probeY = physHit.point.y;
+                    }
+
+                    Vector3 center = new Vector3(flatCenter.x, probeY, flatCenter.z);
+                    if (NavMesh.SamplePosition(center, out NavMeshHit hit, sampleRadius, NavMesh.AllAreas))
+                    {
+                        float dx = hit.position.x - center.x;
+                        float dz = hit.position.z - center.z;
+                        if (dx * dx + dz * dz <= maxXzSnapSqr)
+                        {
+                            SampledWorldPos[idx] = hit.position;
+                            SurfaceHeight[idx] = hit.position.y;
+                            byte cost = OpenCost;
+                            if (NavMesh.FindClosestEdge(hit.position, out NavMeshHit edgeHit, NavMesh.AllAreas))
+                            {
+                                if (edgeHit.distance < TightEdgeDist)
+                                {
+                                    cost = TightWallPaddingCost;
+                                }
+                                else if (edgeHit.distance < SoftEdgeDist)
+                                {
+                                    cost = SoftWallPaddingCost;
+                                }
+                            }
+
+                            BaseCost[idx] = cost;
+                            continue;
+                        }
+                    }
+
+                    BaseCost[idx] = WallCost;
+                    SurfaceHeight[idx] = 0f;
+                    SampledWorldPos[idx] = center;
+                }
+            }
+
+            // Build exact symmetric cardinal edge passability using true on-NavMesh SampledWorldPos
+            // (prevents narrow maze corridors/doorways from ever sealing shut when cell centers graze a wall!)
+            for (int cz = 0; cz < CellsZ; cz++)
+            {
+                for (int cx = 0; cx < CellsX; cx++)
+                {
+                    int idx = CellIndex(cx, cz);
+                    if (BaseCost[idx] == WallCost)
+                    {
+                        PassableEdgeMask[idx] = 0;
+                        continue;
+                    }
+
+                    byte mask = 0;
+                    Vector3 posA = SampledWorldPos[idx];
+                    float yA = posA.y;
+
+                    if (cx + 1 < CellsX && IsEdgePassable(posA, yA, cx + 1, cz)) mask |= EdgeEast;
+                    if (cx - 1 >= 0 && IsEdgePassable(posA, yA, cx - 1, cz)) mask |= EdgeWest;
+                    if (cz + 1 < CellsZ && IsEdgePassable(posA, yA, cx, cz + 1)) mask |= EdgeNorth;
+                    if (cz - 1 >= 0 && IsEdgePassable(posA, yA, cx, cz - 1)) mask |= EdgeSouth;
+
+                    PassableEdgeMask[idx] = mask;
+                }
+            }
+
+            Array.Clear(DynamicCost, 0, DynamicCost.Length);
+            IsBaked = true;
+        }
+
+        private bool IsEdgePassable(Vector3 posA, float yA, int nx, int nz)
+        {
+            int nIdx = CellIndex(nx, nz);
+            if (BaseCost[nIdx] >= WallCost)
+            {
+                return false;
+            }
+
+            Vector3 posB = SampledWorldPos[nIdx];
+            if (Mathf.Abs(yA - posB.y) > MaxPassableStepHeight)
+            {
+                return false;
+            }
+
+            return !NavMesh.Raycast(posA, posB, out _, NavMesh.AllAreas)
+                   && !NavMesh.Raycast(posB, posA, out _, NavMesh.AllAreas);
+        }
+
+        public void ClearDynamicCost()
+        {
+            Array.Clear(DynamicCost, 0, DynamicCost.Length);
+        }
+
+        public void AddDynamicCost(int cx, int cz, byte addCost, byte maxCap)
+        {
+            if (cx < 0 || cx >= CellsX || cz < 0 || cz >= CellsZ)
+            {
+                return;
+            }
+
+            int idx = CellIndex(cx, cz);
+            if (BaseCost[idx] >= WallCost)
+            {
+                return;
+            }
+
+            int next = DynamicCost[idx] + addCost;
+            DynamicCost[idx] = (byte)(next > maxCap ? maxCap : next);
+        }
+
+        public void StampOrientedBoxDynamicCost(Transform boxTransform, Vector3 halfExtents, float paddingMeters, byte addCost)
+        {
+            if (boxTransform == null)
+            {
+                return;
+            }
+
+            Vector3 center = boxTransform.position;
+            Vector3 lossy = boxTransform.lossyScale;
+            float sx = Mathf.Max(0.05f, Mathf.Abs(lossy.x));
+            float sz = Mathf.Max(0.05f, Mathf.Abs(lossy.z));
+            float worldHalfX = halfExtents.x * sx + paddingMeters;
+            float worldHalfZ = halfExtents.z * sz + paddingMeters;
+            float broadRadius = Mathf.Sqrt(worldHalfX * worldHalfX + worldHalfZ * worldHalfZ);
+
+            WorldToCellClamped(new Vector3(center.x - broadRadius, 0f, center.z - broadRadius), out int minX, out int minZ);
+            WorldToCellClamped(new Vector3(center.x + broadRadius, 0f, center.z + broadRadius), out int maxX, out int maxZ);
+
+            float localHalfX = halfExtents.x + paddingMeters / sx;
+            float localHalfZ = halfExtents.z + paddingMeters / sz;
+
+            for (int cz = minZ; cz <= maxZ; cz++)
+            {
+                for (int cx = minX; cx <= maxX; cx++)
+                {
+                    int idx = CellIndex(cx, cz);
+                    if (BaseCost[idx] >= WallCost)
+                    {
+                        continue;
+                    }
+
+                    Vector3 cellWorld = CellCenterToWorld(cx, cz, center.y);
+                    Vector3 localPt = boxTransform.InverseTransformPoint(cellWorld);
+                    if (Mathf.Abs(localPt.x) <= localHalfX && Mathf.Abs(localPt.z) <= localHalfZ)
+                    {
+                        int next = DynamicCost[idx] + addCost;
+                        DynamicCost[idx] = (byte)(next > 120 ? 120 : next);
+                    }
+                }
+            }
+        }
+
+        public int CellIndex(int cx, int cz) => cz * CellsX + cx;
+
+        public int TileIndex(int tx, int tz) => tz * TilesX + tx;
+
+        public int CellToTileIndex(int cx, int cz) => (cz / TileSizeCells) * TilesX + (cx / TileSizeCells);
+
+        public void WorldToCellClamped(Vector3 worldPos, out int cx, out int cz)
+        {
+            cx = Mathf.Clamp(Mathf.FloorToInt((worldPos.x - Origin.x) * InvCellSize), 0, CellsX - 1);
+            cz = Mathf.Clamp(Mathf.FloorToInt((worldPos.z - Origin.z) * InvCellSize), 0, CellsZ - 1);
+        }
+
+        public bool FindNearestWalkableCell(Vector3 worldPos, out int outCx, out int outCz)
+        {
+            WorldToCellClamped(worldPos, out int cx, out int cz);
+            if (BaseCost[CellIndex(cx, cz)] < WallCost)
+            {
+                outCx = cx;
+                outCz = cz;
+                return true;
+            }
+
+            for (int radius = 1; radius <= 6; radius++)
+            {
+                int bestCx = -1;
+                int bestCz = -1;
+                float bestDistSqr = float.PositiveInfinity;
+
+                int minX = Mathf.Max(0, cx - radius);
+                int maxX = Mathf.Min(CellsX - 1, cx + radius);
+                int minZ = Mathf.Max(0, cz - radius);
+                int maxZ = Mathf.Min(CellsZ - 1, cz + radius);
+
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        if (x != minX && x != maxX && z != minZ && z != maxZ)
+                        {
+                            continue;
+                        }
+
+                        if (BaseCost[CellIndex(x, z)] < WallCost)
+                        {
+                            Vector3 cPos = CellCenterToWorld(x, z, 0f);
+                            float dx = cPos.x - worldPos.x;
+                            float dz = cPos.z - worldPos.z;
+                            float dSqr = dx * dx + dz * dz;
+                            if (dSqr < bestDistSqr)
+                            {
+                                bestDistSqr = dSqr;
+                                bestCx = x;
+                                bestCz = z;
+                            }
+                        }
+                    }
+                }
+
+                if (bestCx >= 0)
+                {
+                    outCx = bestCx;
+                    outCz = bestCz;
+                    return true;
+                }
+            }
+
+            outCx = cx;
+            outCz = cz;
+            return false;
+        }
+
+        public Vector3 CellCenterToWorld(int cx, int cz, float y)
+        {
+            return new Vector3(
+                Origin.x + (cx + 0.5f) * CellSize,
+                y,
+                Origin.z + (cz + 0.5f) * CellSize);
+        }
+
+        public float SampleSurfaceHeight(Vector3 worldPos)
+        {
+            WorldToCellClamped(worldPos, out int cx, out int cz);
+            return SurfaceHeight[CellIndex(cx, cz)];
+        }
+    }
+}

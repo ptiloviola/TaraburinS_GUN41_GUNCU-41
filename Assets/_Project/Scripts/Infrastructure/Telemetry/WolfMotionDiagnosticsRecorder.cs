@@ -79,9 +79,9 @@ namespace WolfPack.Infrastructure.Telemetry
         }
 
         private readonly IInputService _inputService;
-        private readonly WolfSpawnerService _spawnerService;
-        private readonly SelectionService _selectionService;
+        private readonly IMotionDiagnosticsSource _diagnosticsSource;
 
+        private readonly List<WolfMotionDiagnosticSample> _sampleBuffer = new List<WolfMotionDiagnosticSample>(512);
         private readonly Dictionary<int, WolfTrackStats> _statsById = new Dictionary<int, WolfTrackStats>(64);
         private readonly List<WolfTrackStats> _statsList = new List<WolfTrackStats>(64);
         private readonly List<(string Role, WolfTrackStats Stats)> _selectedTimelines = new List<(string, WolfTrackStats)>(MaxTimelineWolves);
@@ -108,12 +108,10 @@ namespace WolfPack.Infrastructure.Telemetry
 
         public WolfMotionDiagnosticsRecorder(
             IInputService inputService,
-            WolfSpawnerService spawnerService,
-            SelectionService selectionService)
+            IMotionDiagnosticsSource diagnosticsSource)
         {
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
-            _spawnerService = spawnerService ?? throw new ArgumentNullException(nameof(spawnerService));
-            _selectionService = selectionService ?? throw new ArgumentNullException(nameof(selectionService));
+            _diagnosticsSource = diagnosticsSource ?? throw new ArgumentNullException(nameof(diagnosticsSource));
         }
 
         public void Initialize()
@@ -196,8 +194,8 @@ namespace WolfPack.Infrastructure.Telemetry
 
         private void CaptureSample()
         {
-            IReadOnlyList<WolfUnitFacade> activeWolves = _spawnerService.ActiveWolves;
-            if (activeWolves == null)
+            _diagnosticsSource.CollectSamples(_sampleBuffer);
+            if (_sampleBuffer.Count == 0)
             {
                 return;
             }
@@ -209,21 +207,10 @@ namespace WolfPack.Infrastructure.Telemetry
             int pathPendingCount = 0;
             int pathIncompleteCount = 0;
 
-            for (int i = 0; i < activeWolves.Count; i++)
+            for (int i = 0; i < _sampleBuffer.Count; i++)
             {
-                WolfUnitFacade wolf = activeWolves[i];
-                if (wolf == null || !wolf.gameObject.activeInHierarchy || wolf.IsDead || wolf.GroupAgent == null)
-                {
-                    continue;
-                }
-
-                MoveAgent agent = wolf.GroupAgent.MoveAgent;
-                if (agent == null)
-                {
-                    continue;
-                }
-
-                int id = wolf.GetInstanceID();
+                WolfMotionDiagnosticSample s = _sampleBuffer[i];
+                int id = s.UnitId;
                 if (!_statsById.TryGetValue(id, out WolfTrackStats stats))
                 {
                     stats = new WolfTrackStats { InstanceId = id };
@@ -231,22 +218,11 @@ namespace WolfPack.Infrastructure.Telemetry
                     _statsList.Add(stats);
                 }
 
-                WolfActivityStatus activityStatus = wolf.CurrentActivityStatus;
-                string stateLabel = WolfUiTextFormatter.FormatActivityStatus(activityStatus);
-                float realSpeed = agent.RealWorldSpeed;
-                float fwdSpeed = agent.SignedForwardWorldSpeed;
-                float latSpeed = agent.LateralWorldSpeed;
-                float slipRatio = realSpeed > 0.35f ? latSpeed / Mathf.Max(0.5f, realSpeed) : 0f;
-                float distToGoal = agent.DistanceToGoal;
-                bool hasDest = agent.HasActiveDestination;
-                bool isPivoting = agent.IsPivotingInPlace;
-                bool isPending = agent.IsPathPending;
-                bool hasPath = agent.HasNavMeshPath;
-                bool isStopped = agent.IsAgentStopped;
-                NavMeshPathStatus pathStatus = agent.CurrentPathStatus;
+                float realSpeed = s.RealSpeed;
+                float slipRatio = realSpeed > 0.35f ? s.LateralSpeed / Mathf.Max(0.5f, realSpeed) : 0f;
 
                 // Track both signed yaw (full 360 spin) and unsigned yaw (rapid back-and-forth twisting) in 1s window
-                float yaw = wolf.transform.eulerAngles.y;
+                float yaw = s.YawDeg;
                 if (stats.HasPreviousYaw)
                 {
                     float deltaYaw = Mathf.DeltaAngle(stats.PreviousYaw, yaw);
@@ -283,7 +259,7 @@ namespace WolfPack.Infrastructure.Telemetry
                 stats.PreviousYaw = yaw;
                 stats.HasPreviousYaw = true;
 
-                float absAngVel = Mathf.Abs(agent.CurrentAngularVelocity);
+                float absAngVel = Mathf.Abs(s.AngularVelocity);
                 if (absAngVel > stats.MaxAngularVelDeg)
                 {
                     stats.MaxAngularVelDeg = absAngVel;
@@ -296,32 +272,31 @@ namespace WolfPack.Infrastructure.Telemetry
                     movingCount++;
                 }
 
-                if (isPivoting)
+                if (s.IsPivoting)
                 {
                     stats.PivotSampleCount++;
                     pivotingCount++;
                 }
 
-                if (hasDest && isPending)
+                if (s.HasDestination && s.IsPathPending)
                 {
                     pathPendingCount++;
                 }
 
-                if (hasDest && !isPending && (!hasPath || pathStatus != NavMeshPathStatus.PathComplete))
+                if (s.HasDestination && s.IsPathIncomplete)
                 {
                     pathIncompleteCount++;
                 }
 
-                if (hasDest && distToGoal > 2.5f && realSpeed < 0.35f && !isPivoting)
+                if (s.HasDestination && s.DistToGoal > 2.5f && realSpeed < 0.35f && !s.IsPivoting)
                 {
                     stats.StallSampleCount++;
                     stalledFarCount++;
                 }
 
-                bool isMoveOrderNow = activityStatus == WolfActivityStatus.Moving;
-                if (stats.WasMovingToGoal && activityStatus == WolfActivityStatus.Idle)
+                if (stats.WasMovingToGoal && s.IsIdleState)
                 {
-                    Vector3 delta = stats.LastGoalPosition - wolf.Position;
+                    Vector3 delta = stats.LastGoalPosition - s.Position;
                     delta.y = 0f;
                     if (delta.magnitude > 3.5f)
                     {
@@ -329,54 +304,35 @@ namespace WolfPack.Infrastructure.Telemetry
                     }
                 }
 
-                stats.WasMovingToGoal = isMoveOrderNow && hasDest;
-                if (hasDest)
+                stats.WasMovingToGoal = s.IsMovingOrder && s.HasDestination;
+                if (s.HasDestination)
                 {
-                    stats.LastGoalPosition = agent.FinalDestination;
+                    stats.LastGoalPosition = s.Destination;
                 }
 
-                stats.LastDistanceToGoal = distToGoal;
-                stats.LastStateLabel = stateLabel;
-
-                Vector3 pos = wolf.Position;
-                Vector3 goal = agent.FinalDestination;
-                Vector3 toSteer = agent.SteeringTarget - pos;
-                toSteer.y = 0f;
-                Vector3 fwd = wolf.transform.forward;
-                fwd.y = 0f;
-                float steerAngle = (toSteer.sqrMagnitude > 0.01f && fwd.sqrMagnitude > 0.001f)
-                    ? Vector3.SignedAngle(fwd.normalized, toSteer.normalized, Vector3.up)
-                    : 0f;
-
-                string pathFlag;
-                if (!hasDest) pathFlag = "-";
-                else if (isPending) pathFlag = "PEND";
-                else if (!hasPath) pathFlag = "NOPATH";
-                else if (pathStatus == NavMeshPathStatus.PathPartial) pathFlag = "PART";
-                else if (pathStatus == NavMeshPathStatus.PathInvalid) pathFlag = "INV";
-                else if (isStopped && !isPivoting) pathFlag = "STOP";
-                else pathFlag = "OK";
+                stats.LastDistanceToGoal = s.DistToGoal;
+                stats.LastStateLabel = s.StateLabel;
 
                 stats.Frames.Add(new SampleFrame
                 {
                     Time = _elapsedSeconds,
-                    State = stateLabel,
-                    PathFlag = pathFlag,
-                    PosX = pos.x,
-                    PosZ = pos.z,
-                    GoalX = goal.x,
-                    GoalZ = goal.z,
-                    DistToGoal = distToGoal,
-                    NavSpeed = agent.CurrentSpeed,
+                    State = s.StateLabel,
+                    PathFlag = s.PathFlag,
+                    PosX = s.Position.x,
+                    PosZ = s.Position.z,
+                    GoalX = s.Destination.x,
+                    GoalZ = s.Destination.z,
+                    DistToGoal = s.DistToGoal,
+                    NavSpeed = s.MotorSpeed,
                     RealSpeed = realSpeed,
-                    FwdSpeed = fwdSpeed,
-                    LatSpeed = latSpeed,
+                    FwdSpeed = s.SignedForwardSpeed,
+                    LatSpeed = s.LateralSpeed,
                     SlipPct = slipRatio * 100f,
-                    SteerAngle = steerAngle,
-                    AngularVel = agent.CurrentAngularVelocity,
-                    IsPivoting = isPivoting,
-                    ReverseStep = agent.ReverseStepIntensity,
-                    Unreachable = agent.UnreachableDuration
+                    SteerAngle = s.SteerAngleDeg,
+                    AngularVel = s.AngularVelocity,
+                    IsPivoting = s.IsPivoting,
+                    ReverseStep = s.ReverseStepIntensity,
+                    Unreachable = s.UnreachableDuration
                 });
             }
 

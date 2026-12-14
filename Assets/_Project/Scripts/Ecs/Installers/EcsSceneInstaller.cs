@@ -1,7 +1,9 @@
 using System;
 using UnityEngine;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Infrastructure.Pooling;
+using WolfPack.Infrastructure.Telemetry;
 using WolfPack.Movement;
 using WolfPack.UI.Presenters;
 using WolfPack.UI.Views;
@@ -29,11 +31,12 @@ namespace WolfPack.Ecs
         [SerializeField] private Transform _markerPoolContainer;
         [SerializeField] private Transform _spawnCenterTransform;
 
-        [Header("UI Views")]
+        [Header("UI & Debug Views")]
         [SerializeField] private EcsHudView _ecsHudView;
         [SerializeField] private SelectionBoxView _selectionBoxView;
         [SerializeField] private PerformanceOverlayView _performanceOverlayView;
         [SerializeField] private RuntimeBalanceWindowView _runtimeBalanceWindowView;
+        [SerializeField] private FlowFieldDebugView _flowFieldDebugView;
 
         public override void InstallBindings()
         {
@@ -51,6 +54,7 @@ namespace WolfPack.Ecs
             if (_selectionBoxView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(SelectionBoxView)}.");
             if (_performanceOverlayView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(PerformanceOverlayView)}.");
             if (_runtimeBalanceWindowView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(RuntimeBalanceWindowView)}.");
+            if (_flowFieldDebugView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(FlowFieldDebugView)}.");
 
             Vector3 spawnCenter = _spawnCenterTransform != null ? _spawnCenterTransform.position : Vector3.zero;
 
@@ -63,7 +67,11 @@ namespace WolfPack.Ecs
             Container.Bind<PackSpawnSettings>().FromInstance(_packSpawnSettings).AsSingle();
             Container.BindInterfacesAndSelfTo<RuntimeBalanceService>().AsSingle();
 
-            // 2. Pooling (zero Instantiate/Destroy in gameplay)
+            // 2. Pooling, Dynamic Obstacles & Tiled Flow Field Engine
+            Container.Bind<DynamicObstacleRegistry>().AsSingle();
+            Container.Bind<FlowFieldWorldMap>().AsSingle();
+            Container.Bind<FlowFieldCache>().AsSingle();
+
             Container.Bind<ComponentPool<WolfEcsView>>()
                 .AsSingle()
                 .WithArguments(_wolfEcsPrefab, _wolfPoolContainer);
@@ -72,21 +80,23 @@ namespace WolfPack.Ecs
                 .AsSingle()
                 .WithArguments(_orderMarkerPrefab, _markerPoolContainer);
 
-            Container.Bind<PathCornerArrayPool>().AsSingle();
             Container.Bind<EcsWorldState>()
                 .AsSingle()
                 .WithArguments(spawnCenter);
 
-            // 3. UI Views (Strict Passive MVP)
+            // 3. UI & Debug Views (Strict Passive MVP)
             Container.Bind<EcsHudView>().FromInstance(_ecsHudView).AsSingle();
             Container.Bind<SelectionBoxView>().FromInstance(_selectionBoxView).AsSingle();
             Container.Bind<PerformanceOverlayView>().FromInstance(_performanceOverlayView).AsSingle();
             Container.Bind<RuntimeBalanceWindowView>().FromInstance(_runtimeBalanceWindowView).AsSingle();
+            Container.Bind<FlowFieldDebugView>().FromInstance(_flowFieldDebugView).AsSingle();
 
-            // 4. Input Bridge, ECS Runner, Benchmark & Presenters
+            // 4. Input Bridge, ECS Runner, F2/F3 Telemetry & Presenters
             Container.BindInterfacesAndSelfTo<EcsInputRequestBuffer>().AsSingle();
             Container.BindInterfacesAndSelfTo<EcsBenchmarkRunner>().AsSingle();
             Container.BindInterfacesAndSelfTo<EcsWorldRunner>().AsSingle();
+            Container.BindInterfacesTo<EcsMotionDiagnosticsSource>().AsSingle();
+            Container.BindInterfacesAndSelfTo<WolfMotionDiagnosticsRecorder>().AsSingle();
             Container.BindInterfacesTo<EcsHudPresenter>().AsSingle();
             Container.BindInterfacesTo<PerformanceOverlayPresenter>().AsSingle();
             Container.BindInterfacesTo<RuntimeBalanceWindowPresenter>().AsSingle();

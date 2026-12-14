@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Leopotam.EcsProto;
 using Leopotam.EcsProto.QoL;
 using UnityEngine;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 using WolfPack.Units;
@@ -20,21 +21,26 @@ namespace WolfPack.Ecs
         private readonly EcsInputRequestBuffer _inputBuffer;
         private readonly EcsWorldState _worldState;
         private readonly RuntimeBalanceService _balanceService;
+        private readonly FlowFieldCache _flowFieldCache;
 
         private readonly List<ProtoEntity> _orderedEntities = new List<ProtoEntity>(600);
         private readonly List<Vector3> _slotPositions = new List<Vector3>(600);
+        private readonly bool[] _sourceTileMask;
         private readonly Comparison<ProtoEntity> _dominanceDescComparer;
 
         public FormationOrderEcsSystem(
             WolfPackAspect aspect,
             EcsInputRequestBuffer inputBuffer,
             EcsWorldState worldState,
-            RuntimeBalanceService balanceService)
+            RuntimeBalanceService balanceService,
+            FlowFieldCache flowFieldCache)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _inputBuffer = inputBuffer ?? throw new ArgumentNullException(nameof(inputBuffer));
             _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _flowFieldCache = flowFieldCache ?? throw new ArgumentNullException(nameof(flowFieldCache));
+            _sourceTileMask = new bool[_flowFieldCache.Map.TotalTiles];
             _dominanceDescComparer = CompareByDominanceDesc;
         }
 
@@ -79,6 +85,18 @@ namespace WolfPack.Ecs
                 _worldState.SpawnOrderMarker(sampledTarget);
             }
 
+            // Build occupied tile mask for Macro-A* corridor activation and acquire shared Flow Field ONCE for the entire group!
+            Array.Clear(_sourceTileMask, 0, _sourceTileMask.Length);
+            FlowFieldWorldMap map = _flowFieldCache.Map;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p = _aspect.Position.Get(_orderedEntities[i]).Value;
+                map.WorldToCellClamped(p, out int cx, out int cz);
+                _sourceTileMask[map.CellToTileIndex(cx, cz)] = true;
+            }
+
+            int sharedFieldId = _flowFieldCache.AcquireOrGetField(sampledTarget, _sourceTileMask);
+
             ref readonly GroupMovementBalanceData groupBalance = ref _balanceService.Group;
             ref readonly WolfBalanceData wolfBalance = ref _balanceService.Wolf;
 
@@ -98,7 +116,8 @@ namespace WolfPack.Ecs
             ComputeFormationSlots(formation, _orderedEntities, centroid, sampledTarget, forward, in groupBalance, _slotPositions);
 
             int groupId = _worldState.NextGroupId++;
-            float baseSpeed = request.IsSprint ? wolfBalance.SprintRunSpeed : wolfBalance.PatrolWalkSpeed;
+            // Exact OOP WolfMoveCommandState parity: single click = PatrolWalkSpeed * 1.25f, double click = SprintRunSpeed
+            float baseSpeed = request.IsSprint ? wolfBalance.SprintRunSpeed : wolfBalance.PatrolWalkSpeed * 1.25f;
 
             for (int i = 0; i < count; i++)
             {
@@ -108,18 +127,43 @@ namespace WolfPack.Ecs
                 ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
                 ref MoveIntent intent = ref _aspect.MoveIntent.Get(entity);
                 intent.Destination = slot;
+                intent.GroupTargetCenter = sampledTarget;
                 intent.StoppingDistance = Mathf.Max(0.35f, groupBalance.ArrivalThreshold);
                 intent.DesiredSpeed = baseSpeed * identity.SpeedMultiplier;
-                intent.IsSprint = request.IsSprint;
-                intent.NeedsRepath = true;
-                intent.RepathCooldown = 0f;
+                intent.FlowFieldId = sharedFieldId;
                 intent.GroupId = groupId;
+                intent.IsSprint = request.IsSprint;
 
-                ref PathBuffer pathBuf = ref _aspect.PathBuffer.Get(entity);
-                pathBuf.HasValidPath = false;
-                pathBuf.PathIncomplete = false;
-                pathBuf.CornerCount = 0;
-                pathBuf.CurrentCornerIndex = 0;
+                bool wasAlreadyMoving = _aspect.MovingTag.Has(entity);
+                Vector3 wolfPos = _aspect.Position.Get(entity).Value;
+                ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
+                steer.IsPivotingInPlace = false;
+                steer.LockedPivotSign = 0f;
+                steer.LockedTurnTimer = 0f;
+                steer.LockedTurnTargetDir = Vector3.zero;
+                steer.EscapeTimer = 0f;
+                steer.StuckProgressTimer = 0f;
+                steer.LastProgressPos = wolfPos;
+
+                // Seed fresh Flow Field heading immediately so Context Steering uses the new route on Frame 0!
+                if (_flowFieldCache.TrySampleDirection(sharedFieldId, wolfPos, out Vector3 initFlowDir))
+                {
+                    steer.SmoothedPathDir = initFlowDir;
+                }
+                else
+                {
+                    Vector3 toSlot = slot - wolfPos;
+                    toSlot.y = 0f;
+                    steer.SmoothedPathDir = toSlot.sqrMagnitude > 0.01f
+                        ? toSlot.normalized
+                        : _aspect.Heading.Get(entity).Forward;
+                }
+
+                steer.ContextChosenDir = steer.SmoothedPathDir;
+                if (!wasAlreadyMoving)
+                {
+                    steer.GaitHoldTimer = 0f;
+                }
 
                 _aspect.MovingTag.GetOrAdd(entity);
             }

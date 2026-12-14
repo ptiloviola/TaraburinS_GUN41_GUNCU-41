@@ -24,12 +24,21 @@ namespace WolfPack.Ecs
     {
         public Vector3 Value;
         public float ForwardSpeed;
+        public float RealWorldSpeed;
         public float SignedForwardGroundSpeed;
+        public float LateralGroundSpeed;
         public float AngularVelocity;
         public float TurnNormalized;
         public float TurnSharpness;
         public float ReverseStepIntensity;
         public float BackwardPushSpeed;
+    }
+
+    public struct ExternalPhysics
+    {
+        public Vector3 ExternalVelocity;
+        public float GroundFriction;
+        public float StaggerTimer;
     }
 
     public struct BodyCapsule
@@ -51,27 +60,28 @@ namespace WolfPack.Ecs
     public struct MoveIntent
     {
         public Vector3 Destination;
+        public Vector3 GroupTargetCenter;
         public float StoppingDistance;
         public float DesiredSpeed;
-        public bool IsSprint;
-        public bool NeedsRepath;
-        public float RepathCooldown;
+        public int FlowFieldId;
         public int GroupId;
-    }
-
-    public struct PathBuffer
-    {
-        public Vector3[] Corners;
-        public int CornerCount;
-        public int CurrentCornerIndex;
-        public bool HasValidPath;
-        public bool PathIncomplete;
+        public bool IsSprint;
+        public float LastSteerAngleDeg;
     }
 
     public struct SteeringState
     {
         public Vector3 SmoothedSteering;
+        public Vector3 SmoothedPathDir;
+        public Vector3 ContextChosenDir;
+        public Vector3 LockedTurnTargetDir;
+        public Vector3 EscapeWaypoint;
+        public Vector3 LastProgressPos;
+        public float EscapeTimer;
+        public float StuckProgressTimer;
+        public float LockedTurnTimer;
         public float ForwardCongestion;
+        public float CorridorSteerScale;
         public bool IsPivotingInPlace;
         public float LockedPivotSign;
         public float ContinuousPivotTimer;
@@ -81,13 +91,21 @@ namespace WolfPack.Ecs
         public bool IsSprintGaitActive;
         public float GaitHoldTimer;
         public float GaitSpeedCap;
+        public int PreferredOvertakeSign;
+        public float OvertakeCommitTimer;
     }
 
     public struct SteeringOutput
     {
         public Vector3 VelocityOffset;
+        public Vector3 ContextSteerDir;
         public Vector3 HardDepenetration;
         public float SpeedCapMultiplier;
+        public float TrafficSpeedCap;
+        public bool HasDynamicObstacleThreat;
+        public bool IsOvertakingClearFlank;
+        public bool HasForwardContact;
+        public float ForwardContactSpeedCap;
     }
 
     public struct WolfViewRef

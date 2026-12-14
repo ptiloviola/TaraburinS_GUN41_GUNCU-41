@@ -53,6 +53,16 @@ namespace WolfPack.Units
         [Tooltip("Отступ промежуточных углов NavMesh от стен к центру коридора (м)")]
         [Range(0f, 1.0f)] public float CornerWallOffset;
 
+        [Header("Smooth Braking & U-Turn Arc (ECS / Flow Field)")]
+        [Tooltip("За сколько метров до поворота или лобовой стены волк начинает плавно сбрасывать скорость (м)")]
+        [Range(3.0f, 12.0f)] public float ObstacleBrakeDistance;
+        [Tooltip("Плавность торможения перед поворотом, стеной или разворотом (м/с²)")]
+        [Range(3.0f, 18.0f)] public float CornerBrakeDeceleration;
+        [Tooltip("Скорость прохождения крутого разворота 180° по низкой плавной дуге (м/с)")]
+        [Range(0.6f, 3.2f)] public float UturnArcSpeed;
+        [Tooltip("Плавность разгона при переходе с шага/манёвра обратно в галоп (м/с²)")]
+        [Range(2.0f, 15.0f)] public float SprintTransitionRate;
+
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
@@ -180,6 +190,10 @@ namespace WolfPack.Units
             SprintCrowdCongestionLimit = 1.15f,
             GaitHoldDuration = 0.72f,
             CornerWallOffset = 0.56f,
+            ObstacleBrakeDistance = 6.5f,
+            CornerBrakeDeceleration = 7.5f,
+            UturnArcSpeed = 1.25f,
+            SprintTransitionRate = 5.5f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,
