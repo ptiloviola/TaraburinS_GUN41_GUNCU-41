@@ -1,0 +1,27 @@
+using Leopotam.EcsProto;
+using Leopotam.EcsProto.QoL;
+
+namespace WolfPack.Ecs
+{
+    public sealed class WolfPackAspect : ProtoAspectInject
+    {
+        public ProtoPool<WolfTag> WolfTag = new ProtoPool<WolfTag>(600);
+        public ProtoPool<SelectedTag> SelectedTag = new ProtoPool<SelectedTag>(600);
+        public ProtoPool<MovingTag> MovingTag = new ProtoPool<MovingTag>(600);
+        public ProtoPool<Position> Position = new ProtoPool<Position>(600);
+        public ProtoPool<Heading> Heading = new ProtoPool<Heading>(600);
+        public ProtoPool<Velocity> Velocity = new ProtoPool<Velocity>(600);
+        public ProtoPool<BodyCapsule> BodyCapsule = new ProtoPool<BodyCapsule>(600);
+        public ProtoPool<WolfIdentity> WolfIdentity = new ProtoPool<WolfIdentity>(600);
+        public ProtoPool<MoveIntent> MoveIntent = new ProtoPool<MoveIntent>(600);
+        public ProtoPool<PathBuffer> PathBuffer = new ProtoPool<PathBuffer>(600);
+        public ProtoPool<SteeringState> SteeringState = new ProtoPool<SteeringState>(600);
+        public ProtoPool<SteeringOutput> SteeringOutput = new ProtoPool<SteeringOutput>(600);
+        public ProtoPool<WolfViewRef> WolfViewRef = new ProtoPool<WolfViewRef>(600);
+
+        public ProtoIt AllWolves = new ProtoIt(It.Inc<WolfTag, Position, Heading, Velocity, BodyCapsule>());
+        public ProtoIt SelectedWolves = new ProtoIt(It.Inc<WolfTag, SelectedTag, Position>());
+        public ProtoIt MovingWolves = new ProtoIt(It.Inc<WolfTag, MovingTag, Position, MoveIntent, PathBuffer>());
+        public ProtoIt WolvesWithView = new ProtoIt(It.Inc<WolfTag, Position, Heading, Velocity, WolfViewRef>());
+    }
+}

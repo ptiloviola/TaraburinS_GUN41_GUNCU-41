@@ -1,0 +1,360 @@
+using System;
+using UnityEngine;
+using WolfPack.Input;
+using WolfPack.UI.Views;
+using Zenject;
+
+namespace WolfPack.Ecs
+{
+    public readonly struct EcsClickSelectRequest
+    {
+        public readonly Vector2 ScreenPosition;
+        public readonly bool IsAdditive;
+
+        public EcsClickSelectRequest(Vector2 screenPosition, bool isAdditive)
+        {
+            ScreenPosition = screenPosition;
+            IsAdditive = isAdditive;
+        }
+    }
+
+    public readonly struct EcsBoxSelectRequest
+    {
+        public readonly Rect ScreenRect;
+        public readonly bool IsAdditive;
+
+        public EcsBoxSelectRequest(Rect screenRect, bool isAdditive)
+        {
+            ScreenRect = screenRect;
+            IsAdditive = isAdditive;
+        }
+    }
+
+    public readonly struct EcsMoveOrderRequest
+    {
+        public readonly Vector3 TargetWorldPosition;
+        public readonly bool HasCustomForward;
+        public readonly Vector3 CustomForward;
+        public readonly bool IsSprint;
+        public readonly bool ApplyToAllWolves;
+        public readonly bool SpawnVisualMarker;
+
+        public EcsMoveOrderRequest(
+            Vector3 targetWorldPosition,
+            bool hasCustomForward,
+            Vector3 customForward,
+            bool isSprint,
+            bool applyToAllWolves,
+            bool spawnVisualMarker)
+        {
+            TargetWorldPosition = targetWorldPosition;
+            HasCustomForward = hasCustomForward;
+            CustomForward = customForward;
+            IsSprint = isSprint;
+            ApplyToAllWolves = applyToAllWolves;
+            SpawnVisualMarker = spawnVisualMarker;
+        }
+    }
+
+    public sealed class EcsInputRequestBuffer : IInitializable, ITickable, IDisposable
+    {
+        private const float DragBoxThresholdPx = 12f;
+        private const float FacingDragMinDistanceSqr = 2.25f;
+        private const float MaxGroundRayDistance = 300f;
+
+        private readonly IInputService _inputService;
+        private readonly Camera _sceneCamera;
+        private readonly SelectionBoxView _selectionBoxView;
+
+        private bool _isDraggingSelectionBox;
+        private Vector2 _selectionDragStart;
+        private bool _isDraggingMoveOrder;
+        private Vector3 _moveOrderStartWorld;
+
+        private bool _hasClickSelect;
+        private EcsClickSelectRequest _clickSelectRequest;
+
+        private bool _hasBoxSelect;
+        private EcsBoxSelectRequest _boxSelectRequest;
+
+        private bool _hasSelectAll;
+
+        private bool _hasMoveOrder;
+        private EcsMoveOrderRequest _moveOrderRequest;
+
+        private int _pendingSpawnCount;
+        private bool _pendingResetPack;
+        private bool _pendingCycleFormation;
+
+        public EcsInputRequestBuffer(
+            IInputService inputService,
+            Camera sceneCamera,
+            SelectionBoxView selectionBoxView)
+        {
+            _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
+            _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
+            _selectionBoxView = selectionBoxView != null ? selectionBoxView : throw new ArgumentNullException(nameof(selectionBoxView));
+        }
+
+        public void Initialize()
+        {
+            _inputService.OnPrimaryPointerDown += HandlePrimaryDown;
+            _inputService.OnPrimaryPointerUp += HandlePrimaryUp;
+            _inputService.OnSecondaryPointerDown += HandleSecondaryDown;
+            _inputService.OnSecondaryPointerUp += HandleSecondaryUp;
+            _inputService.OnSelectAllHotkeyPressed += EnqueueSelectAll;
+        }
+
+        public void Dispose()
+        {
+            _inputService.OnPrimaryPointerDown -= HandlePrimaryDown;
+            _inputService.OnPrimaryPointerUp -= HandlePrimaryUp;
+            _inputService.OnSecondaryPointerDown -= HandleSecondaryDown;
+            _inputService.OnSecondaryPointerUp -= HandleSecondaryUp;
+            _inputService.OnSelectAllHotkeyPressed -= EnqueueSelectAll;
+        }
+
+        public void Tick()
+        {
+            if (!_isDraggingSelectionBox)
+            {
+                return;
+            }
+
+            Vector2 currentPos = _inputService.PointerScreenPosition;
+            if ((currentPos - _selectionDragStart).sqrMagnitude >= DragBoxThresholdPx * DragBoxThresholdPx)
+            {
+                _selectionBoxView.SetBox(true, BuildScreenRect(_selectionDragStart, currentPos));
+            }
+            else
+            {
+                _selectionBoxView.SetBox(false, default);
+            }
+        }
+
+        public void EnqueueSpawnWolves(int count)
+        {
+            if (count > 0)
+            {
+                _pendingSpawnCount += count;
+            }
+        }
+
+        public void EnqueueResetPack()
+        {
+            _pendingResetPack = true;
+            _pendingSpawnCount = 0;
+        }
+
+        public void EnqueueCycleFormation()
+        {
+            _pendingCycleFormation = true;
+        }
+
+        public void EnqueueSelectAll()
+        {
+            _hasSelectAll = true;
+        }
+
+        public void EnqueueBenchmarkMoveOrder(Vector3 targetWorldPosition)
+        {
+            _hasMoveOrder = true;
+            _moveOrderRequest = new EcsMoveOrderRequest(
+                targetWorldPosition,
+                hasCustomForward: false,
+                customForward: Vector3.forward,
+                isSprint: true,
+                applyToAllWolves: true,
+                spawnVisualMarker: false);
+        }
+
+        public bool TryConsumeResetPack()
+        {
+            if (!_pendingResetPack)
+            {
+                return false;
+            }
+
+            _pendingResetPack = false;
+            return true;
+        }
+
+        public int ConsumeSpawnCount()
+        {
+            int count = _pendingSpawnCount;
+            _pendingSpawnCount = 0;
+            return count;
+        }
+
+        public bool TryConsumeCycleFormation()
+        {
+            if (!_pendingCycleFormation)
+            {
+                return false;
+            }
+
+            _pendingCycleFormation = false;
+            return true;
+        }
+
+        public bool TryConsumeSelectAll()
+        {
+            if (!_hasSelectAll)
+            {
+                return false;
+            }
+
+            _hasSelectAll = false;
+            return true;
+        }
+
+        public bool TryConsumeClickSelect(out EcsClickSelectRequest request)
+        {
+            if (!_hasClickSelect)
+            {
+                request = default;
+                return false;
+            }
+
+            _hasClickSelect = false;
+            request = _clickSelectRequest;
+            return true;
+        }
+
+        public bool TryConsumeBoxSelect(out EcsBoxSelectRequest request)
+        {
+            if (!_hasBoxSelect)
+            {
+                request = default;
+                return false;
+            }
+
+            _hasBoxSelect = false;
+            request = _boxSelectRequest;
+            return true;
+        }
+
+        public bool TryConsumeMoveOrder(out EcsMoveOrderRequest request)
+        {
+            if (!_hasMoveOrder)
+            {
+                request = default;
+                return false;
+            }
+
+            _hasMoveOrder = false;
+            request = _moveOrderRequest;
+            return true;
+        }
+
+        private void HandlePrimaryDown(Vector2 screenPos)
+        {
+            if (_inputService.IsPointerOverUi)
+            {
+                return;
+            }
+
+            _isDraggingSelectionBox = true;
+            _selectionDragStart = screenPos;
+        }
+
+        private void HandlePrimaryUp(Vector2 screenPos)
+        {
+            if (!_isDraggingSelectionBox)
+            {
+                return;
+            }
+
+            _isDraggingSelectionBox = false;
+            _selectionBoxView.SetBox(false, default);
+
+            bool additive = _inputService.IsAdditiveModifierHeld;
+            if ((screenPos - _selectionDragStart).sqrMagnitude >= DragBoxThresholdPx * DragBoxThresholdPx)
+            {
+                _hasBoxSelect = true;
+                _boxSelectRequest = new EcsBoxSelectRequest(BuildScreenRect(_selectionDragStart, screenPos), additive);
+            }
+            else
+            {
+                _hasClickSelect = true;
+                _clickSelectRequest = new EcsClickSelectRequest(screenPos, additive);
+            }
+        }
+
+        private void HandleSecondaryDown(Vector2 screenPos)
+        {
+            if (_inputService.IsPointerOverUi)
+            {
+                return;
+            }
+
+            if (TryRaycastGround(screenPos, out Vector3 hitPoint))
+            {
+                _isDraggingMoveOrder = true;
+                _moveOrderStartWorld = hitPoint;
+            }
+        }
+
+        private void HandleSecondaryUp(Vector2 screenPos)
+        {
+            if (!_isDraggingMoveOrder)
+            {
+                return;
+            }
+
+            _isDraggingMoveOrder = false;
+
+            bool hasCustomForward = false;
+            Vector3 customForward = Vector3.forward;
+
+            if (TryRaycastGround(screenPos, out Vector3 endPoint))
+            {
+                Vector3 dragDelta = endPoint - _moveOrderStartWorld;
+                dragDelta.y = 0f;
+                if (dragDelta.sqrMagnitude >= FacingDragMinDistanceSqr)
+                {
+                    hasCustomForward = true;
+                    customForward = dragDelta.normalized;
+                }
+            }
+
+            _hasMoveOrder = true;
+            _moveOrderRequest = new EcsMoveOrderRequest(
+                _moveOrderStartWorld,
+                hasCustomForward,
+                customForward,
+                isSprint: true,
+                applyToAllWolves: false,
+                spawnVisualMarker: true);
+        }
+
+        private bool TryRaycastGround(Vector2 screenPos, out Vector3 hitPoint)
+        {
+            Ray ray = _sceneCamera.ScreenPointToRay(screenPos);
+            if (Physics.Raycast(ray, out RaycastHit hit, MaxGroundRayDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                hitPoint = hit.point;
+                return true;
+            }
+
+            Plane fallbackGround = new Plane(Vector3.up, Vector3.zero);
+            if (fallbackGround.Raycast(ray, out float enter) && enter > 0f)
+            {
+                hitPoint = ray.GetPoint(enter);
+                return true;
+            }
+
+            hitPoint = Vector3.zero;
+            return false;
+        }
+
+        private static Rect BuildScreenRect(Vector2 start, Vector2 end)
+        {
+            float xMin = Mathf.Min(start.x, end.x);
+            float yMin = Mathf.Min(start.y, end.y);
+            float width = Mathf.Abs(end.x - start.x);
+            float height = Mathf.Abs(end.y - start.y);
+            return new Rect(xMin, yMin, width, height);
+        }
+    }
+}

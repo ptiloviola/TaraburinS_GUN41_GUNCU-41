@@ -525,7 +525,7 @@ namespace WolfPack.Editor
             }
         }
 
-        private static WorldHealthBarView AttachWorldHealthBar(Transform parent, float height, Material bgMat, Material fillMat)
+        internal static WorldHealthBarView AttachWorldHealthBar(Transform parent, float height, Material bgMat, Material fillMat)
         {
             GameObject barRoot = new GameObject("HealthBar");
             barRoot.transform.SetParent(parent, false);
@@ -577,113 +577,7 @@ namespace WolfPack.Editor
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-            // Stylized December Winter / Snow & Ice Palette (world-space procedural Voronoi + fBM snow shader)
-            Material groundMat = CreateOrUpdateSnowMaterial(
-                "Assets/_Project/Materials/Mat_Ground.mat",
-                snowColor: new Color(0.87f, 0.91f, 0.96f, 1f),
-                driftTint: new Color(0.95f, 0.98f, 1.0f, 1f),
-                shadowTint: new Color(0.75f, 0.83f, 0.92f, 1f),
-                iceColor: new Color(0.64f, 0.80f, 0.92f, 1f),
-                iceCoverage: 0.22f,
-                bumpStrength: 0.26f);
-            Material hillMat = CreateOrUpdateSnowMaterial(
-                "Assets/_Project/Materials/Mat_Hill.mat",
-                snowColor: new Color(0.90f, 0.94f, 0.98f, 1f),
-                driftTint: new Color(0.97f, 0.99f, 1.0f, 1f),
-                shadowTint: new Color(0.79f, 0.86f, 0.94f, 1f),
-                iceColor: new Color(0.68f, 0.83f, 0.94f, 1f),
-                iceCoverage: 0.12f,
-                bumpStrength: 0.22f);
-            Material obstacleMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_StaticObstacle.mat", new Color(0.46f, 0.53f, 0.62f, 1f), 0.24f, 0.05f);
-            Material dynamicObsMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_DynamicObstacle.mat", new Color(0.76f, 0.33f, 0.21f, 1f), 0.28f, 0.08f);
-            Material turnstileHubMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileHub.mat", new Color(0.20f, 0.25f, 0.33f, 1f), 0.48f, 0.55f);
-            Material turnstileBladeMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileBlade.mat", new Color(0.24f, 0.68f, 0.88f, 1f), 0.68f, 0.10f);
-
-            ConfigureWinterLightingAndAtmosphere();
-
-            // 1. Environment + Snow Relief + NavMeshSurface (2x expanded 140x140m arena for large packs)
-            GameObject envRoot = new GameObject("Environment");
-            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Ground";
-            ground.transform.SetParent(envRoot.transform, false);
-            ground.transform.localScale = new Vector3(14f, 1f, 14f);
-            ground.GetComponent<Renderer>().sharedMaterial = groundMat;
-
-            CreateSlopeHill(envRoot.transform, "Hill_NorthWest", new Vector3(-42f, 0.35f, 42f), new Vector3(16f, 0.9f, 13f), new Vector3(5f, 15f, 0f), hillMat);
-            CreateSlopeHill(envRoot.transform, "Hill_NorthCenter", new Vector3(-2f, 0.35f, 48f), new Vector3(14f, 0.85f, 11f), new Vector3(4f, -12f, 3f), hillMat);
-            CreateSlopeHill(envRoot.transform, "Hill_SouthCenter", new Vector3(6f, 0.35f, -48f), new Vector3(15f, 0.9f, 12f), new Vector3(-5f, -18f, 4f), hillMat);
-            CreateSlopeHill(envRoot.transform, "Hill_FarEast", new Vector3(56f, 0.35f, -10f), new Vector3(12f, 0.85f, 14f), new Vector3(-4f, 22f, -3f), hillMat);
-
-            CreateStaticObstacle(envRoot.transform, "Wall_Corner_A", new Vector3(0f, 1.5f, 12f), new Vector3(12f, 3f, 1.6f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Wall_Corner_B", new Vector3(6f, 1.5f, 5f), new Vector3(1.6f, 3f, 12f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Pillar_West", new Vector3(-14f, 1.5f, -6f), new Vector3(3.6f, 3f, 3.6f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Wall_NorthWest", new Vector3(-18f, 1.5f, 36f), new Vector3(10f, 3f, 1.6f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Pillar_North", new Vector3(14f, 1.5f, 36f), new Vector3(3.8f, 3f, 3.8f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Wall_SouthMid", new Vector3(-10f, 1.5f, -30f), new Vector3(1.6f, 3f, 11f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Pillar_SouthEast", new Vector3(18f, 1.5f, -32f), new Vector3(3.6f, 3f, 3.6f), obstacleMat);
-            CreateStaticObstacle(envRoot.transform, "Wall_FarWest", new Vector3(-52f, 1.5f, 6f), new Vector3(1.6f, 3f, 12f), obstacleMat);
-
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_1", new Vector3(-2f, 1f, -15f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.0f, dynamicObsMat);
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_2", new Vector3(16f, 1f, 6f), new Vector3(1.4f, 2f, 4.2f), Vector3.forward, 8f, 0.95f, dynamicObsMat);
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_3", new Vector3(-14f, 1f, 24f), new Vector3(4.0f, 2f, 1.4f), Vector3.right, 8f, 1.15f, dynamicObsMat);
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_4", new Vector3(8f, 1f, -24f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.05f, dynamicObsMat);
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_5", new Vector3(-42f, 1f, -10f), new Vector3(1.4f, 2f, 4.0f), Vector3.forward, 7.5f, 1.1f, dynamicObsMat);
-            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_6", new Vector3(44f, 1f, 8f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.2f, dynamicObsMat);
-
-            CreateTurnstileCorridor(
-                envRoot.transform,
-                "TurnstileArena",
-                new Vector3(38f, 0f, 26f),
-                turnstileSlotIndex: 0,
-                fallbackSpeedDegPerSec: 18f,
-                obstacleMat,
-                turnstileHubMat,
-                turnstileBladeMat);
-
-            CreateStandaloneOpenTurnstile(
-                envRoot.transform,
-                "OpenTurnstile_West",
-                new Vector3(-28f, 0f, 14f),
-                bladeLength: 12.6f,
-                turnstileSlotIndex: 1,
-                fallbackSpeedDegPerSec: -32f,
-                turnstileHubMat,
-                turnstileBladeMat);
-
-            CreateStandaloneOpenTurnstile(
-                envRoot.transform,
-                "OpenTurnstile_East",
-                new Vector3(28f, 0f, -10f),
-                bladeLength: 12.6f,
-                turnstileSlotIndex: 2,
-                fallbackSpeedDegPerSec: 48f,
-                turnstileHubMat,
-                turnstileBladeMat);
-
-            CreateStandaloneOpenTurnstile(
-                envRoot.transform,
-                "OpenTurnstile_SouthEast",
-                new Vector3(42f, 0f, -42f),
-                bladeLength: 14.0f,
-                turnstileSlotIndex: 3,
-                fallbackSpeedDegPerSec: -75f,
-                turnstileHubMat,
-                turnstileBladeMat);
-
-            CreateSouthWestMaze(
-                envRoot.transform,
-                "Maze_SouthWest",
-                new Vector3(-42f, 0f, -40f));
-
-            CreateWinterPineRim(envRoot.transform);
-            CreateWinterSnowfall(envRoot.transform);
-
-            NavMeshSurface navSurface = envRoot.AddComponent<NavMeshSurface>();
-            navSurface.collectObjects = CollectObjects.Children;
-            // Small ~7.5m tiles isolate local carving (corpses/turnstile) so it NEVER invalidates paths across the whole arena!
-            navSurface.overrideTileSize = true;
-            navSurface.tileSize = 32;
-            navSurface.BuildNavMesh();
+            CreateWinterArenaEnvironmentAndNavMesh();
 
             // 2. Camera
             Camera mainCam = Camera.main;
@@ -789,7 +683,116 @@ namespace WolfPack.Editor
             EditorSceneManager.SaveScene(scene, TestScenePath);
         }
 
-        private static TMP_FontAsset CreateOrLoadCyrillicFontAsset()
+        internal static GameObject CreateWinterArenaEnvironmentAndNavMesh()
+        {
+            Material groundMat = CreateOrUpdateSnowMaterial(
+                "Assets/_Project/Materials/Mat_Ground.mat",
+                snowColor: new Color(0.87f, 0.91f, 0.96f, 1f),
+                driftTint: new Color(0.95f, 0.98f, 1.0f, 1f),
+                shadowTint: new Color(0.75f, 0.83f, 0.92f, 1f),
+                iceColor: new Color(0.64f, 0.80f, 0.92f, 1f),
+                iceCoverage: 0.22f,
+                bumpStrength: 0.26f);
+            Material hillMat = CreateOrUpdateSnowMaterial(
+                "Assets/_Project/Materials/Mat_Hill.mat",
+                snowColor: new Color(0.90f, 0.94f, 0.98f, 1f),
+                driftTint: new Color(0.97f, 0.99f, 1.0f, 1f),
+                shadowTint: new Color(0.79f, 0.86f, 0.94f, 1f),
+                iceColor: new Color(0.68f, 0.83f, 0.94f, 1f),
+                iceCoverage: 0.12f,
+                bumpStrength: 0.22f);
+            Material obstacleMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_StaticObstacle.mat", new Color(0.46f, 0.53f, 0.62f, 1f), 0.24f, 0.05f);
+            Material dynamicObsMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_DynamicObstacle.mat", new Color(0.76f, 0.33f, 0.21f, 1f), 0.28f, 0.08f);
+            Material turnstileHubMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileHub.mat", new Color(0.20f, 0.25f, 0.33f, 1f), 0.48f, 0.55f);
+            Material turnstileBladeMat = CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_TurnstileBlade.mat", new Color(0.24f, 0.68f, 0.88f, 1f), 0.68f, 0.10f);
+
+            ConfigureWinterLightingAndAtmosphere();
+
+            GameObject envRoot = new GameObject("Environment");
+            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Ground";
+            ground.transform.SetParent(envRoot.transform, false);
+            ground.transform.localScale = new Vector3(14f, 1f, 14f);
+            ground.GetComponent<Renderer>().sharedMaterial = groundMat;
+
+            CreateSlopeHill(envRoot.transform, "Hill_NorthWest", new Vector3(-42f, 0.35f, 42f), new Vector3(16f, 0.9f, 13f), new Vector3(5f, 15f, 0f), hillMat);
+            CreateSlopeHill(envRoot.transform, "Hill_NorthCenter", new Vector3(-2f, 0.35f, 48f), new Vector3(14f, 0.85f, 11f), new Vector3(4f, -12f, 3f), hillMat);
+            CreateSlopeHill(envRoot.transform, "Hill_SouthCenter", new Vector3(6f, 0.35f, -48f), new Vector3(15f, 0.9f, 12f), new Vector3(-5f, -18f, 4f), hillMat);
+            CreateSlopeHill(envRoot.transform, "Hill_FarEast", new Vector3(56f, 0.35f, -10f), new Vector3(12f, 0.85f, 14f), new Vector3(-4f, 22f, -3f), hillMat);
+
+            CreateStaticObstacle(envRoot.transform, "Wall_Corner_A", new Vector3(0f, 1.5f, 12f), new Vector3(12f, 3f, 1.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_Corner_B", new Vector3(6f, 1.5f, 5f), new Vector3(1.6f, 3f, 12f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Pillar_West", new Vector3(-14f, 1.5f, -6f), new Vector3(3.6f, 3f, 3.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_NorthWest", new Vector3(-18f, 1.5f, 36f), new Vector3(10f, 3f, 1.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Pillar_North", new Vector3(14f, 1.5f, 36f), new Vector3(3.8f, 3f, 3.8f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_SouthMid", new Vector3(-10f, 1.5f, -30f), new Vector3(1.6f, 3f, 11f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Pillar_SouthEast", new Vector3(18f, 1.5f, -32f), new Vector3(3.6f, 3f, 3.6f), obstacleMat);
+            CreateStaticObstacle(envRoot.transform, "Wall_FarWest", new Vector3(-52f, 1.5f, 6f), new Vector3(1.6f, 3f, 12f), obstacleMat);
+
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_1", new Vector3(-2f, 1f, -15f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.0f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_2", new Vector3(16f, 1f, 6f), new Vector3(1.4f, 2f, 4.2f), Vector3.forward, 8f, 0.95f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_3", new Vector3(-14f, 1f, 24f), new Vector3(4.0f, 2f, 1.4f), Vector3.right, 8f, 1.15f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_4", new Vector3(8f, 1f, -24f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.05f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_5", new Vector3(-42f, 1f, -10f), new Vector3(1.4f, 2f, 4.0f), Vector3.forward, 7.5f, 1.1f, dynamicObsMat);
+            CreateMovingObstacle(envRoot.transform, "DynamicObstacle_6", new Vector3(44f, 1f, 8f), new Vector3(4.2f, 2f, 1.4f), Vector3.right, 9f, 1.2f, dynamicObsMat);
+
+            CreateTurnstileCorridor(
+                envRoot.transform,
+                "TurnstileArena",
+                new Vector3(38f, 0f, 26f),
+                turnstileSlotIndex: 0,
+                fallbackSpeedDegPerSec: 18f,
+                obstacleMat,
+                turnstileHubMat,
+                turnstileBladeMat);
+
+            CreateStandaloneOpenTurnstile(
+                envRoot.transform,
+                "OpenTurnstile_West",
+                new Vector3(-28f, 0f, 14f),
+                bladeLength: 12.6f,
+                turnstileSlotIndex: 1,
+                fallbackSpeedDegPerSec: -32f,
+                turnstileHubMat,
+                turnstileBladeMat);
+
+            CreateStandaloneOpenTurnstile(
+                envRoot.transform,
+                "OpenTurnstile_East",
+                new Vector3(28f, 0f, -10f),
+                bladeLength: 12.6f,
+                turnstileSlotIndex: 2,
+                fallbackSpeedDegPerSec: 48f,
+                turnstileHubMat,
+                turnstileBladeMat);
+
+            CreateStandaloneOpenTurnstile(
+                envRoot.transform,
+                "OpenTurnstile_SouthEast",
+                new Vector3(42f, 0f, -42f),
+                bladeLength: 14.0f,
+                turnstileSlotIndex: 3,
+                fallbackSpeedDegPerSec: -75f,
+                turnstileHubMat,
+                turnstileBladeMat);
+
+            CreateSouthWestMaze(
+                envRoot.transform,
+                "Maze_SouthWest",
+                new Vector3(-42f, 0f, -40f));
+
+            CreateWinterPineRim(envRoot.transform);
+            CreateWinterSnowfall(envRoot.transform);
+
+            NavMeshSurface navSurface = envRoot.AddComponent<NavMeshSurface>();
+            navSurface.collectObjects = CollectObjects.Children;
+            navSurface.overrideTileSize = true;
+            navSurface.tileSize = 32;
+            navSurface.BuildNavMesh();
+            return envRoot;
+        }
+
+        internal static TMP_FontAsset CreateOrLoadCyrillicFontAsset()
         {
             TMP_FontAsset existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(CyrillicFontAssetPath);
             if (existing != null)
@@ -936,7 +939,7 @@ namespace WolfPack.Editor
             return (hudView, selectionBoxView, tooltipView, balanceWindowView, performanceOverlayView);
         }
 
-        private static PerformanceOverlayView CreatePerformanceOverlay(GameObject canvasGo, TMP_FontAsset uiFont)
+        internal static PerformanceOverlayView CreatePerformanceOverlay(GameObject canvasGo, TMP_FontAsset uiFont)
         {
             GameObject panelGo = new GameObject("PerformanceOverlay");
             panelGo.transform.SetParent(canvasGo.transform, false);
@@ -983,7 +986,7 @@ namespace WolfPack.Editor
             return view;
         }
 
-        private static SelectionBoxView CreateSelectionBox(GameObject canvasGo, Canvas canvas)
+        internal static SelectionBoxView CreateSelectionBox(GameObject canvasGo, Canvas canvas)
         {
             GameObject boxGo = new GameObject("SelectionBox");
             boxGo.transform.SetParent(canvasGo.transform, false);
@@ -1072,7 +1075,7 @@ namespace WolfPack.Editor
             CreateLabel(parent, title, 12f, FontStyles.Bold, new Color(0.62f, 0.72f, 0.82f, 1f), uiFont);
         }
 
-        private static Transform CreateButtonRow(Transform parent)
+        internal static Transform CreateButtonRow(Transform parent)
         {
             GameObject row = new GameObject("ButtonRow");
             row.transform.SetParent(parent, false);
@@ -1088,7 +1091,7 @@ namespace WolfPack.Editor
             return row.transform;
         }
 
-        private static TMP_Text CreateLabel(Transform parent, string text, float fontSize, FontStyles style, Color color, TMP_FontAsset uiFont)
+        internal static TMP_Text CreateLabel(Transform parent, string text, float fontSize, FontStyles style, Color color, TMP_FontAsset uiFont)
         {
             GameObject go = new GameObject("Label");
             go.transform.SetParent(parent, false);
@@ -1105,7 +1108,7 @@ namespace WolfPack.Editor
             return tmp;
         }
 
-        private static Button CreateButton(Transform parent, string caption, Color backgroundColor, TMP_FontAsset uiFont)
+        internal static Button CreateButton(Transform parent, string caption, Color backgroundColor, TMP_FontAsset uiFont)
         {
             GameObject go = new GameObject($"Btn_{caption}");
             go.transform.SetParent(parent, false);
@@ -1746,7 +1749,7 @@ namespace WolfPack.Editor
             return blade.transform;
         }
 
-        private static RuntimeBalanceWindowView CreateRuntimeBalanceWindow(GameObject canvasGo, TMP_FontAsset uiFont)
+        internal static RuntimeBalanceWindowView CreateRuntimeBalanceWindow(GameObject canvasGo, TMP_FontAsset uiFont)
         {
             GameObject windowGo = new GameObject("RuntimeBalanceWindow");
             windowGo.transform.SetParent(canvasGo.transform, false);
@@ -2095,7 +2098,7 @@ namespace WolfPack.Editor
             return created;
         }
 
-        private static Material CreateOrLoadColorMaterial(
+        internal static Material CreateOrLoadColorMaterial(
             string path,
             Color color,
             float smoothness = 0.25f,
@@ -2384,7 +2387,7 @@ namespace WolfPack.Editor
             return pipeIndex >= 0 ? rawName.Substring(pipeIndex + 1) : rawName;
         }
 
-        private static void SetSerializedReference(UnityEngine.Object target, string propertyName, UnityEngine.Object value)
+        internal static void SetSerializedReference(UnityEngine.Object target, string propertyName, UnityEngine.Object value)
         {
             SerializedObject so = new SerializedObject(target);
             SerializedProperty prop = so.FindProperty(propertyName);

@@ -7,7 +7,7 @@ using Zenject;
 
 namespace WolfPack.Infrastructure.Telemetry
 {
-    public sealed class PackBenchmarkRunnerService : ITickable
+    public sealed class PackBenchmarkRunnerService : IBenchmarkRunner, ITickable
     {
         private const float BenchmarkOrderIntervalSeconds = 6.0f;
 

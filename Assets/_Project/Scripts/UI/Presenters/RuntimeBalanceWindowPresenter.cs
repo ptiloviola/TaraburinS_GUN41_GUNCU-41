@@ -27,20 +27,20 @@ namespace WolfPack.UI.Presenters
 
         public RuntimeBalanceWindowPresenter(
             RuntimeBalanceWindowView windowView,
-            ControlHudView hudView,
             IInputService inputService,
-            RuntimeBalanceService balanceService)
+            RuntimeBalanceService balanceService,
+            [Inject(Optional = true)] ControlHudView hudView = null)
         {
             _windowView = windowView != null ? windowView : throw new ArgumentNullException(nameof(windowView));
-            _hudView = hudView != null ? hudView : throw new ArgumentNullException(nameof(hudView));
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _hudView = hudView;
         }
 
         public void Initialize()
         {
             _inputService.OnBalanceWindowHotkeyPressed += ToggleWindow;
-            _hudView.OnBalanceWindowClicked += ToggleWindow;
+            if (_hudView != null) _hudView.OnBalanceWindowClicked += ToggleWindow;
             _windowView.OnTabSelected += HandleTabSelected;
             _windowView.OnSaveToSoClicked += HandleSaveToSo;
             _windowView.OnResetToSoClicked += HandleResetToSo;
@@ -60,7 +60,7 @@ namespace WolfPack.UI.Presenters
         public void Dispose()
         {
             _inputService.OnBalanceWindowHotkeyPressed -= ToggleWindow;
-            _hudView.OnBalanceWindowClicked -= ToggleWindow;
+            if (_hudView != null) _hudView.OnBalanceWindowClicked -= ToggleWindow;
             _windowView.OnTabSelected -= HandleTabSelected;
             _windowView.OnSaveToSoClicked -= HandleSaveToSo;
             _windowView.OnResetToSoClicked -= HandleResetToSo;

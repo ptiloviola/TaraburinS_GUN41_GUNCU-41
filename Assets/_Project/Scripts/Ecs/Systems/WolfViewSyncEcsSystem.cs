@@ -1,0 +1,85 @@
+using System;
+using Leopotam.EcsProto;
+using UnityEngine;
+using WolfPack.Infrastructure.Balance;
+using WolfPack.Units;
+
+namespace WolfPack.Ecs
+{
+    public sealed class WolfViewSyncEcsSystem : IProtoRunSystem
+    {
+        private readonly WolfPackAspect _aspect;
+        private readonly RuntimeBalanceService _balanceService;
+        private readonly Camera _sceneCamera;
+
+        public WolfViewSyncEcsSystem(
+            WolfPackAspect aspect,
+            RuntimeBalanceService balanceService,
+            Camera sceneCamera)
+        {
+            _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
+        }
+
+        public void Run()
+        {
+            float dt = Time.deltaTime;
+            ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
+
+            foreach (ProtoEntity entity in _aspect.WolvesWithView)
+            {
+                WolfEcsView view = _aspect.WolfViewRef.Get(entity).View;
+                if (view == null)
+                {
+                    continue;
+                }
+
+                ref Position pos = ref _aspect.Position.Get(entity);
+                ref Heading heading = ref _aspect.Heading.Get(entity);
+                ref Velocity vel = ref _aspect.Velocity.Get(entity);
+                ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
+
+                view.SyncTransform(pos.Value, Quaternion.Euler(0f, heading.YawDeg, 0f));
+                view.SetSelected(_aspect.SelectedTag.Has(entity));
+
+                bool isMoving = _aspect.MovingTag.Has(entity);
+                view.SyncLocomotionAnimation(
+                    isMoving,
+                    vel.ForwardSpeed,
+                    vel.SignedForwardGroundSpeed,
+                    vel.TurnNormalized,
+                    vel.TurnSharpness,
+                    steer.IsPivotingInPlace,
+                    vel.ReverseStepIntensity,
+                    vel.BackwardPushSpeed,
+                    in balance,
+                    dt);
+            }
+        }
+
+        public void LateRun()
+        {
+            float dt = Time.deltaTime;
+            Quaternion cameraRot = _sceneCamera.transform.rotation;
+
+            foreach (ProtoEntity entity in _aspect.WolvesWithView)
+            {
+                WolfEcsView view = _aspect.WolfViewRef.Get(entity).View;
+                if (view == null)
+                {
+                    continue;
+                }
+
+                ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
+                float normalizedDominance = Mathf.Clamp01(identity.Dominance / 100f);
+
+                view.ApplyPostAnimatorAndBillboards(
+                    dt,
+                    cameraRot,
+                    normalizedDominance,
+                    identity.IsAlpha);
+            }
+        }
+    }
+}

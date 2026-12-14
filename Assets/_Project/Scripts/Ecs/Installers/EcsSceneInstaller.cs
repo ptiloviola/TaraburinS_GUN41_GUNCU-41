@@ -1,0 +1,95 @@
+using System;
+using UnityEngine;
+using WolfPack.Infrastructure.Balance;
+using WolfPack.Infrastructure.Pooling;
+using WolfPack.Movement;
+using WolfPack.UI.Presenters;
+using WolfPack.UI.Views;
+using WolfPack.Units;
+using WolfPack.Units.Vfx;
+using WolfPack.Units.WorldTargets;
+using Zenject;
+
+namespace WolfPack.Ecs
+{
+    public sealed class EcsSceneInstaller : MonoInstaller
+    {
+        [Header("Balance & Spawn Settings")]
+        [SerializeField] private WolfUnitConfig _wolfUnitConfig;
+        [SerializeField] private CrowdSteeringSettings _steeringSettings;
+        [SerializeField] private GroupMovementConfig _movementConfig;
+        [SerializeField] private EnvironmentSettings _environmentSettings;
+        [SerializeField] private PackVfxSettings _packVfxSettings;
+        [SerializeField] private PackSpawnSettings _packSpawnSettings;
+
+        [Header("ECS Prefabs & Pool Containers")]
+        [SerializeField] private WolfEcsView _wolfEcsPrefab;
+        [SerializeField] private Transform _wolfPoolContainer;
+        [SerializeField] private OrderMarkerView _orderMarkerPrefab;
+        [SerializeField] private Transform _markerPoolContainer;
+        [SerializeField] private Transform _spawnCenterTransform;
+
+        [Header("UI Views")]
+        [SerializeField] private EcsHudView _ecsHudView;
+        [SerializeField] private SelectionBoxView _selectionBoxView;
+        [SerializeField] private PerformanceOverlayView _performanceOverlayView;
+        [SerializeField] private RuntimeBalanceWindowView _runtimeBalanceWindowView;
+
+        public override void InstallBindings()
+        {
+            if (_wolfUnitConfig == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(WolfUnitConfig)}.");
+            if (_steeringSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(CrowdSteeringSettings)}.");
+            if (_movementConfig == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(GroupMovementConfig)}.");
+            if (_environmentSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(EnvironmentSettings)}.");
+            if (_packVfxSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(PackVfxSettings)}.");
+            if (_packSpawnSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(PackSpawnSettings)}.");
+            if (_wolfEcsPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(WolfEcsView)} prefab.");
+            if (_wolfPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires Wolf Pool Container.");
+            if (_orderMarkerPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(OrderMarkerView)} prefab.");
+            if (_markerPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires Marker Pool Container.");
+            if (_ecsHudView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(EcsHudView)}.");
+            if (_selectionBoxView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(SelectionBoxView)}.");
+            if (_performanceOverlayView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(PerformanceOverlayView)}.");
+            if (_runtimeBalanceWindowView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(RuntimeBalanceWindowView)}.");
+
+            Vector3 spawnCenter = _spawnCenterTransform != null ? _spawnCenterTransform.position : Vector3.zero;
+
+            // 1. Read-Only SO blueprints -> 3-Layer RuntimeBalanceService
+            Container.Bind<WolfUnitConfig>().FromInstance(_wolfUnitConfig).AsSingle();
+            Container.Bind<CrowdSteeringSettings>().FromInstance(_steeringSettings).AsSingle();
+            Container.Bind<GroupMovementConfig>().FromInstance(_movementConfig).AsSingle();
+            Container.Bind<EnvironmentSettings>().FromInstance(_environmentSettings).AsSingle();
+            Container.Bind<PackVfxSettings>().FromInstance(_packVfxSettings).AsSingle();
+            Container.Bind<PackSpawnSettings>().FromInstance(_packSpawnSettings).AsSingle();
+            Container.BindInterfacesAndSelfTo<RuntimeBalanceService>().AsSingle();
+
+            // 2. Pooling (zero Instantiate/Destroy in gameplay)
+            Container.Bind<ComponentPool<WolfEcsView>>()
+                .AsSingle()
+                .WithArguments(_wolfEcsPrefab, _wolfPoolContainer);
+
+            Container.Bind<ComponentPool<OrderMarkerView>>()
+                .AsSingle()
+                .WithArguments(_orderMarkerPrefab, _markerPoolContainer);
+
+            Container.Bind<PathCornerArrayPool>().AsSingle();
+            Container.Bind<EcsWorldState>()
+                .AsSingle()
+                .WithArguments(spawnCenter);
+
+            // 3. UI Views (Strict Passive MVP)
+            Container.Bind<EcsHudView>().FromInstance(_ecsHudView).AsSingle();
+            Container.Bind<SelectionBoxView>().FromInstance(_selectionBoxView).AsSingle();
+            Container.Bind<PerformanceOverlayView>().FromInstance(_performanceOverlayView).AsSingle();
+            Container.Bind<RuntimeBalanceWindowView>().FromInstance(_runtimeBalanceWindowView).AsSingle();
+
+            // 4. Input Bridge, ECS Runner, Benchmark & Presenters
+            Container.BindInterfacesAndSelfTo<EcsInputRequestBuffer>().AsSingle();
+            Container.BindInterfacesAndSelfTo<EcsBenchmarkRunner>().AsSingle();
+            Container.BindInterfacesAndSelfTo<EcsWorldRunner>().AsSingle();
+            Container.BindInterfacesTo<EcsHudPresenter>().AsSingle();
+            Container.BindInterfacesTo<PerformanceOverlayPresenter>().AsSingle();
+            Container.BindInterfacesTo<RuntimeBalanceWindowPresenter>().AsSingle();
+        }
+    }
+}

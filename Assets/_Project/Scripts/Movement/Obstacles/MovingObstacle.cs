@@ -45,10 +45,10 @@ namespace WolfPack.Movement
 
         [Inject]
         public void Construct(
-            WolfSpawnerService spawnerService,
             RuntimeBalanceService balanceService,
-            PackVfxService vfxService,
-            CrowdSteeringSystem crowdSteeringSystem)
+            [Inject(Optional = true)] WolfSpawnerService spawnerService = null,
+            [Inject(Optional = true)] PackVfxService vfxService = null,
+            [Inject(Optional = true)] CrowdSteeringSystem crowdSteeringSystem = null)
         {
             _spawnerService = spawnerService;
             _balanceService = balanceService;

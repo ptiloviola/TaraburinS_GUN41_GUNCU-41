@@ -21,7 +21,7 @@ namespace WolfPack.UI.Presenters
         private readonly PerformanceOverlayView _view;
         private readonly PerformanceTelemetryService _telemetryService;
         private readonly WolfMotionDiagnosticsRecorder _motionDiagnosticsRecorder;
-        private readonly PackBenchmarkRunnerService _benchmarkRunner;
+        private readonly IBenchmarkRunner _benchmarkRunner;
         private readonly IInputService _inputService;
 
         private float _refreshTimer;
@@ -31,15 +31,15 @@ namespace WolfPack.UI.Presenters
         public PerformanceOverlayPresenter(
             PerformanceOverlayView view,
             PerformanceTelemetryService telemetryService,
-            WolfMotionDiagnosticsRecorder motionDiagnosticsRecorder,
-            PackBenchmarkRunnerService benchmarkRunner,
-            IInputService inputService)
+            IBenchmarkRunner benchmarkRunner,
+            IInputService inputService,
+            [Inject(Optional = true)] WolfMotionDiagnosticsRecorder motionDiagnosticsRecorder = null)
         {
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
             _telemetryService = telemetryService ?? throw new ArgumentNullException(nameof(telemetryService));
-            _motionDiagnosticsRecorder = motionDiagnosticsRecorder ?? throw new ArgumentNullException(nameof(motionDiagnosticsRecorder));
             _benchmarkRunner = benchmarkRunner ?? throw new ArgumentNullException(nameof(benchmarkRunner));
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
+            _motionDiagnosticsRecorder = motionDiagnosticsRecorder;
         }
 
         public void Initialize()
@@ -75,6 +75,11 @@ namespace WolfPack.UI.Presenters
 
         private void UpdateMotionDiagnosticsBanner()
         {
+            if (_motionDiagnosticsRecorder == null)
+            {
+                return;
+            }
+
             if (_motionDiagnosticsRecorder.IsRecording)
             {
                 float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f);
