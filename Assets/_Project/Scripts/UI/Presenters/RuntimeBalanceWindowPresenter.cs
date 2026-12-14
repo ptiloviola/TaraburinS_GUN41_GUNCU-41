@@ -155,6 +155,9 @@ namespace WolfPack.UI.Presenters
             AddWolfSlider(0, "Дистанция торможения (м)", 3.0f, 12.0f, "0.0", " м",
                 b => b.ObstacleBrakeDistance > 0.1f ? b.ObstacleBrakeDistance : 6.5f,
                 (ref WolfBalanceData b, float v) => b.ObstacleBrakeDistance = v, true);
+            AddWolfSlider(0, "Отступ от стен (м)", 0.15f, 0.90f, "0.00", " м",
+                b => b.CornerWallOffset > 0.05f ? b.CornerWallOffset : 0.35f,
+                (ref WolfBalanceData b, float v) => b.CornerWallOffset = v, true);
             AddWolfSlider(0, "Плавность торможения", 3.0f, 18.0f, "0.0", " м/с²",
                 b => b.CornerBrakeDeceleration > 0.1f ? b.CornerBrakeDeceleration : 8.0f,
                 (ref WolfBalanceData b, float v) => b.CornerBrakeDeceleration = v, true);
@@ -188,8 +191,6 @@ namespace WolfPack.UI.Presenters
                 (ref WolfBalanceData b, float v) => b.LocomotionTurnDampTime = v, true);
 
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
-            AddWolfSlider(0, "Отступ углов пути от стен", 0f, 1.0f, "0.00", " м",
-                b => b.CornerWallOffset, (ref WolfBalanceData b, float v) => b.CornerWallOffset = v);
             AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);
             AddWolfSlider(0, "Угол разворота на месте", 35f, 130f, "0", "°",

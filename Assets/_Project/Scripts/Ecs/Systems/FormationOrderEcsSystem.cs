@@ -166,9 +166,10 @@ namespace WolfPack.Ecs
 
                 if (!keepTurnContinuity)
                 {
-                    // Preserve LockedPivotSign during same-direction double-click upgrades (Walk -> Sprint)
-                    // so a 180-deg turnaround never flips sign mid-turn!
+                    // Preserve LockedPivotSign and SmoothedPathDir during same-direction double-click upgrades
+                    // (Walk -> Sprint), but reset immediately on a genuinely new direction order!
                     steer.LockedPivotSign = 0f;
+                    steer.SmoothedPathDir = Vector3.zero;
                 }
 
                 if (!wasAlreadyMoving)

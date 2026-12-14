@@ -125,6 +125,13 @@ namespace WolfPack.Ecs
         private const float RearDeadzoneEnterDeg = 150f;
         private const float RearDeadzoneExitDeg = 142f;
 
+        // Anticipatory corner & head-on wall braking (Layer 2A)
+        private const float DefaultObstacleBrakeDist = 6.5f;
+        private const float MinObstacleBrakeDist = 3.0f;
+        private const float MaxObstacleBrakeDist = 12.0f;
+        private const float CornerBrakeMarginMeters = 0.85f;
+        private const float FrontalWallBrakeMarginMeters = 0.90f;
+
         // Arrival ramp & safe overshoot guard (dynamic stopping distance prevents 4.5 m/s brick-wall stops!)
         private const float ArrivalRampMargin = 2.0f;
         private const float MaxArrivalDeceleration = 4.8f;
@@ -233,6 +240,10 @@ namespace WolfPack.Ecs
                 wolfCfg.CornerBrakeDeceleration > 0.5f ? wolfCfg.CornerBrakeDeceleration : DefaultCornerBrakeDecel,
                 MinCornerBrakeDecel,
                 MaxCornerBrakeDecel);
+            float obstacleBrakeDist = Mathf.Clamp(
+                wolfCfg.ObstacleBrakeDistance > 0.5f ? wolfCfg.ObstacleBrakeDistance : DefaultObstacleBrakeDist,
+                MinObstacleBrakeDist,
+                MaxObstacleBrakeDist);
             float emergencyBrakeDecel = Mathf.Clamp(
                 cornerBrakeDecel * EmergencyBrakeMultiplier,
                 MinEmergencyBrakeDecel,
@@ -392,6 +403,31 @@ namespace WolfPack.Ecs
                 if (steerOut.HasForwardContact)
                 {
                     targetSpeed = Mathf.Min(targetSpeed, steerOut.ForwardContactSpeedCap);
+                }
+
+                // Anticipatory maze-corner & head-on wall braking (Layer 2A):
+                // uses exact kinematic stopping curve v = sqrt(v_corner^2 + 2 * a * d) so straight corridors
+                // preserve full gallop while upcoming 90-deg turns slow smoothly before entering the corner!
+                if (guidance.UpcomingBendDeg > safeTurnAngle && guidance.UpcomingBendDist < obstacleBrakeDist)
+                {
+                    float cornerTargetSpeed = ComputeTurnAngleSpeedCap(
+                        guidance.UpcomingBendDeg,
+                        distToGoal,
+                        baseDesiredSpeed,
+                        safeTurnAngle,
+                        maneuverWalkSpeed,
+                        turnSlowdownMax,
+                        uturnArcSpeed);
+                    float remCornerDist = Mathf.Max(0f, guidance.UpcomingBendDist - CornerBrakeMarginMeters);
+                    float safeApproachSpeed = Mathf.Sqrt(cornerTargetSpeed * cornerTargetSpeed + 2f * cornerBrakeDecel * remCornerDist);
+                    targetSpeed = Mathf.Min(targetSpeed, safeApproachSpeed);
+                }
+
+                if (guidance.FrontalWallDist < obstacleBrakeDist)
+                {
+                    float remWallDist = Mathf.Max(0f, guidance.FrontalWallDist - FrontalWallBrakeMarginMeters);
+                    float safeWallSpeed = Mathf.Sqrt(uturnArcSpeed * uturnArcSpeed + 2f * cornerBrakeDecel * remWallDist);
+                    targetSpeed = Mathf.Min(targetSpeed, safeWallSpeed);
                 }
 
                 float arrivalDecel = Mathf.Min(cornerBrakeDecel, MaxArrivalDeceleration);

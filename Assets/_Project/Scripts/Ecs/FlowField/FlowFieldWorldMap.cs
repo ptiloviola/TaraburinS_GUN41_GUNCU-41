@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.AI;
+using WolfPack.Movement;
 
 namespace WolfPack.Ecs.FlowField
 {
@@ -25,6 +26,9 @@ namespace WolfPack.Ecs.FlowField
         private const float MaxPassableStepHeight = 0.45f;
         private const float BakeHeightProbeTopY = 25f;
         private const float BakeHeightProbeDistance = 50f;
+        private const int MaxBakeProbeHits = 16;
+
+        private readonly RaycastHit[] _bakeProbeHits = new RaycastHit[MaxBakeProbeHits];
 
         public readonly float CellSize;
         public readonly float InvCellSize;
@@ -80,15 +84,7 @@ namespace WolfPack.Ecs.FlowField
                 {
                     int idx = CellIndex(cx, cz);
                     Vector3 flatCenter = CellCenterToWorld(cx, cz, 0f);
-                    float probeY = 0f;
-                    if (Physics.Raycast(
-                            new Vector3(flatCenter.x, BakeHeightProbeTopY, flatCenter.z),
-                            Vector3.down,
-                            out RaycastHit physHit,
-                            BakeHeightProbeDistance))
-                    {
-                        probeY = physHit.point.y;
-                    }
+                    float probeY = SampleStaticGroundHeight(flatCenter.x, flatCenter.z);
 
                     Vector3 center = new Vector3(flatCenter.x, probeY, flatCenter.z);
                     if (NavMesh.SamplePosition(center, out NavMeshHit hit, sampleRadius, NavMesh.AllAreas))
@@ -151,6 +147,44 @@ namespace WolfPack.Ecs.FlowField
 
             Array.Clear(DynamicCost, 0, DynamicCost.Length);
             IsBaked = true;
+        }
+
+        private float SampleStaticGroundHeight(float worldX, float worldZ)
+        {
+            int hitCount = Physics.RaycastNonAlloc(
+                new Vector3(worldX, BakeHeightProbeTopY, worldZ),
+                Vector3.down,
+                _bakeProbeHits,
+                BakeHeightProbeDistance,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            float bestY = 0f;
+            bool found = false;
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = _bakeProbeHits[i].collider;
+                if (col == null)
+                {
+                    continue;
+                }
+
+                // Ignore dynamic moving blocks and rotating turnstile blades so they never bake as permanent static walls!
+                if (col.GetComponentInParent<MovingObstacle>() != null
+                    || col.GetComponentInParent<RotatingTurnstile>() != null)
+                {
+                    continue;
+                }
+
+                float hitY = _bakeProbeHits[i].point.y;
+                if (!found || hitY > bestY)
+                {
+                    bestY = hitY;
+                    found = true;
+                }
+            }
+
+            return bestY;
         }
 
         private bool IsEdgePassable(Vector3 posA, float yA, int nx, int nz)

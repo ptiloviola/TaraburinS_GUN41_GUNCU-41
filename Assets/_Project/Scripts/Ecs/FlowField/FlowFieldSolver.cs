@@ -356,25 +356,18 @@ namespace WolfPack.Ecs.FlowField
                     break;
                 }
 
-                float bendFromStart = Vector3.Angle(baseDir, nextDir);
-                float localBend = Vector3.Angle(prevDir, nextDir);
-                float effectiveBend = Mathf.Max(bendFromStart, localBend);
-                if (effectiveBend > upcomingBendDeg)
-                {
-                    upcomingBendDeg = effectiveBend;
-                }
-
-                if (effectiveBend >= SharpBendDetectDegrees && upcomingBendDist > 500f)
-                {
-                    upcomingBendDist = step * StreamlineStepMeters;
-                }
-
                 cursor = nextPos;
                 prevDir = nextDir;
             }
 
-            // String-pulling: pick furthest streamline waypoint with a completely unobstructed NavMesh line
-            // and non-tight wall clearance (so wolf shoulders never scrape sharp 90 deg maze corners).
+            // Two-tier string-pulling (0 GC):
+            // 1) Prefer furthest clear waypoint with open wall clearance (< TightWallPaddingCost)
+            //    so wide corners keep clean shoulder margin.
+            // 2) If inside a narrow 2-cell corridor where all cells touch a wall, fall back to furthest
+            //    clear walkable waypoint (< WallCost) so the wolf runs straight instead of zigzagging!
+            Vector3 resolvedDir = baseDir;
+            bool foundFunnel = false;
+
             for (int k = count; k >= 2; k--)
             {
                 Vector3 candidate = _streamlinePoints[k];
@@ -390,13 +383,55 @@ namespace WolfPack.Ecs.FlowField
                     toCand.y = 0f;
                     if (toCand.sqrMagnitude > 0.04f)
                     {
-                        directionXZ = toCand.normalized;
-                        return true;
+                        resolvedDir = toCand.normalized;
+                        foundFunnel = true;
+                        break;
                     }
                 }
             }
 
-            directionXZ = baseDir;
+            if (!foundFunnel)
+            {
+                for (int k = count; k >= 2; k--)
+                {
+                    Vector3 candidate = _streamlinePoints[k];
+                    if (!NavMesh.Raycast(worldPos, candidate, out _, NavMesh.AllAreas))
+                    {
+                        Vector3 toCand = candidate - worldPos;
+                        toCand.y = 0f;
+                        if (toCand.sqrMagnitude > 0.04f)
+                        {
+                            resolvedDir = toCand.normalized;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Measure upcoming corridor bend using 2-step chords (~2.2m) against the smooth resolvedDir
+            // so 1-cell grid quantization in narrow straight corridors never triggers false corner braking!
+            for (int step = 2; step <= count; step++)
+            {
+                Vector3 chord = _streamlinePoints[step] - _streamlinePoints[step - 2];
+                chord.y = 0f;
+                if (chord.sqrMagnitude < 0.09f)
+                {
+                    continue;
+                }
+
+                float bendDeg = Vector3.Angle(resolvedDir, chord);
+                if (bendDeg > upcomingBendDeg)
+                {
+                    upcomingBendDeg = bendDeg;
+                }
+
+                if (bendDeg >= SharpBendDetectDegrees && upcomingBendDist > 500f)
+                {
+                    upcomingBendDist = (step - 1) * StreamlineStepMeters;
+                }
+            }
+
+            directionXZ = resolvedDir;
             return true;
         }
 

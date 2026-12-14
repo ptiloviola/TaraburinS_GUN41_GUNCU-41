@@ -78,7 +78,7 @@ namespace WolfPack.Ecs
             _selectionSystem = new SelectionEcsSystem(_aspect, _inputBuffer, _worldState, _sceneCamera);
             _formationOrderSystem = new FormationOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
             _flowFieldSystem = new FlowFieldEcsSystem(_aspect, _flowFieldCache, _obstacleRegistry, _inputService, _flowFieldDebugView);
-            _pathDirectionSystem = new PathDirectionEcsSystem(_aspect);
+            _pathDirectionSystem = new PathDirectionEcsSystem(_aspect, _flowFieldCache, _balanceService);
             _crowdSteeringSystem = new CrowdSteeringEcsSystem(_aspect, _balanceService, _obstacleRegistry);
             _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _balanceService);
             _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(_aspect, _obstacleRegistry);
