@@ -56,6 +56,11 @@ namespace WolfPack.Ecs
         public float SpeedMultiplier;
         public bool IsAlpha;
         public float WanderSeed;
+        // Social / activity spacing hooks for future Utility AI, duels, eating rings & resting:
+        // PersonalSpaceScale: 1.0 = normal, ~0.65 = tight duel/eating ring, ~1.35 = sleeping/resting
+        // YieldResistance: 0.0 = yields easily to pack, 1.0 = anchored (eating/sleeping/attacking)
+        public float PersonalSpaceScale;
+        public float YieldResistance;
     }
 
     public struct MoveIntent

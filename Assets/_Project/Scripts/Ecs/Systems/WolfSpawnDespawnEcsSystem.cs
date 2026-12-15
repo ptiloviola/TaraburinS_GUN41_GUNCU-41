@@ -158,6 +158,8 @@ namespace WolfPack.Ecs
                 identity.SpeedMultiplier = speedMult;
                 identity.IsAlpha = isAlpha;
                 identity.WanderSeed = (float)(rng.NextDouble() * 1000.0);
+                identity.PersonalSpaceScale = 1.0f;
+                identity.YieldResistance = isAlpha ? 0.35f : 0.0f;
 
                 ref MoveIntent moveIntent = ref _aspect.MoveIntent.Add(entity);
                 moveIntent.Destination = spawnPos;
@@ -181,6 +183,7 @@ namespace WolfPack.Ecs
                 steerState = default;
                 steerState.CorridorSteerScale = 1f;
                 steerState.TurnSpeedMultiplier = 1f;
+                steerState.GaitSpeedCap = UnlimitedContactCap;
 
                 ref SteeringOutput steerOut = ref _aspect.SteeringOutput.Add(entity);
                 steerOut = default;

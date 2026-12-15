@@ -9,11 +9,23 @@ namespace WolfPack.Ecs
 {
     public sealed class ObstacleCollisionEcsSystem : IProtoRunSystem
     {
-        private const float WolfObstacleRadius = 0.62f;
+        private const float MaxSimDeltaTime = 0.05f;
+        private const float DefaultBodyRadius = 0.46f;
+        private const float DefaultLengthFront = 0.65f;
+        private const float DefaultLengthBack = 0.55f;
+        private const float CenterRadiusMargin = 0.16f;
+        private const float SnoutRadiusMargin = 0.14f;
+        private const float TailRadiusMargin = 0.12f;
+        private const float WolfSpineBroadphaseRadius = 1.85f;
         private const float BroadPhaseMargin = 0.55f;
-        private const float TurnstileHubExcludeRadius = 1.65f;
+        private const int SpineResolveIterations = 2;
+        private const float TurnstileHubExcludeRadius = 1.85f;
         private const float TurnstileTangentGuideFactor = 0.35f;
-        private const float MaxPushStepPerFrame = 0.38f;
+        private const float MaxPushStepPerFrame = 0.55f;
+        private const float EscapeManeuverDuration = 0.45f;
+        private const float EscapeManeuverDistance = 2.4f;
+        private const float ReverseStepPushSpeedThreshold = 0.55f;
+        private const float ReverseStepBackwardDotThreshold = -0.35f;
         private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);
 
         private readonly WolfPackAspect _aspect;
@@ -37,7 +49,10 @@ namespace WolfPack.Ecs
                 return;
             }
 
-            // 1. Sliding orange blocks (MovingObstacle)
+            float rawDt = Time.deltaTime;
+            float dt = rawDt > 0.0001f ? Mathf.Min(rawDt, MaxSimDeltaTime) : 0.016f;
+
+            // 1. Sliding orange blocks (MovingObstacle) — 3-point spine collision (snout, center, tail)
             for (int k = 0; k < blocks.Count; k++)
             {
                 MovingObstacle block = blocks[k];
@@ -53,7 +68,7 @@ namespace WolfPack.Ecs
 
                 Vector3 lossy = obsTr.lossyScale;
                 float halfDiag = Mathf.Sqrt(lossy.x * lossy.x + lossy.z * lossy.z) * 0.5f;
-                float broadR = halfDiag + WolfObstacleRadius + BroadPhaseMargin;
+                float broadR = halfDiag + WolfSpineBroadphaseRadius + BroadPhaseMargin;
                 float broadRSqr = broadR * broadR;
 
                 foreach (ProtoEntity entity in _aspect.AllWolves)
@@ -66,22 +81,42 @@ namespace WolfPack.Ecs
                         continue;
                     }
 
-                    if (!Geometry2D.PushPointOutOfOrientedBoxXZ(
-                            obsTr,
-                            UnitCubeHalfExtents,
-                            pos.Value,
-                            WolfObstacleRadius,
-                            obsVel,
-                            out Vector3 push))
+                    ref Heading heading = ref _aspect.Heading.Get(entity);
+                    ref BodyCapsule cap = ref _aspect.BodyCapsule.Get(entity);
+                    float bodyR = cap.Radius > 0.05f ? cap.Radius : DefaultBodyRadius;
+                    float lenFront = cap.LengthFront > 0.05f ? cap.LengthFront : DefaultLengthFront;
+                    float lenBack = cap.LengthBack > 0.05f ? cap.LengthBack : DefaultLengthBack;
+
+                    Vector3 startPos = pos.Value;
+                    bool hitAny = false;
+
+                    for (int iter = 0; iter < SpineResolveIterations; iter++)
                     {
-                        continue;
+                        if (!TryPushWolfSpineOutOfObbXZ(
+                                obsTr,
+                                pos.Value,
+                                heading.Forward,
+                                lenFront,
+                                lenBack,
+                                bodyR,
+                                obsVel,
+                                out Vector3 push))
+                        {
+                            break;
+                        }
+
+                        ApplyNavClampedPositionPush(ref pos, push);
+                        hitAny = true;
                     }
 
-                    ApplyCleanObstaclePush(entity, ref pos, push);
+                    if (hitAny)
+                    {
+                        ApplyObstacleImpactReaction(entity, pos.Value - startPos, dt);
+                    }
                 }
             }
 
-            // 2. Rotating blue turnstile blades (RotatingTurnstile)
+            // 2. Rotating blue turnstile blades (RotatingTurnstile) — 3-point spine collision
             for (int t = 0; t < turnstiles.Count; t++)
             {
                 RotatingTurnstile ts = turnstiles[t];
@@ -91,7 +126,7 @@ namespace WolfPack.Ecs
                 }
 
                 Vector3 hubPos = ts.RotorTransform.position;
-                float cullR = ts.MaxBladeRadius + WolfObstacleRadius + BroadPhaseMargin;
+                float cullR = ts.MaxBladeRadius + WolfSpineBroadphaseRadius + BroadPhaseMargin;
                 float cullRSqr = cullR * cullR;
                 float spinDir = Mathf.Abs(ts.CurrentSpeedDegPerSec) > 0.001f ? Mathf.Sign(ts.CurrentSpeedDegPerSec) : 1f;
                 Transform[] blades = ts.BladeTransforms;
@@ -107,7 +142,16 @@ namespace WolfPack.Ecs
                         continue;
                     }
 
-                    // Keep wolves out of the central blade-cross hub so Blade_A and Blade_B never trap them!
+                    ref Heading heading = ref _aspect.Heading.Get(entity);
+                    ref BodyCapsule cap = ref _aspect.BodyCapsule.Get(entity);
+                    float bodyR = cap.Radius > 0.05f ? cap.Radius : DefaultBodyRadius;
+                    float lenFront = cap.LengthFront > 0.05f ? cap.LengthFront : DefaultLengthFront;
+                    float lenBack = cap.LengthBack > 0.05f ? cap.LengthBack : DefaultLengthBack;
+
+                    Vector3 startPos = pos.Value;
+                    bool hitAny = false;
+
+                    // Keep wolves (including snouts) out of the central blade-cross hub so Blade_A & Blade_B never trap them
                     if (radSqr < TurnstileHubExcludeRadius * TurnstileHubExcludeRadius)
                     {
                         float r = Mathf.Sqrt(radSqr);
@@ -115,7 +159,9 @@ namespace WolfPack.Ecs
                             ? new Vector3(hdx / r, 0f, hdz / r)
                             : Vector3.right;
                         float radialPushDist = (TurnstileHubExcludeRadius - r) + 0.08f;
-                        ApplyCleanObstaclePush(entity, ref pos, radialOut * radialPushDist);
+                        ApplyNavClampedPositionPush(ref pos, radialOut * radialPushDist);
+                        hitAny = true;
+
                         hdx = pos.Value.x - hubPos.x;
                         hdz = pos.Value.z - hubPos.z;
                         radSqr = hdx * hdx + hdz * hdz;
@@ -126,35 +172,121 @@ namespace WolfPack.Ecs
                         ? Vector3.Cross(Vector3.up * spinDir, radiusVec).normalized
                         : Vector3.zero;
 
-                    for (int b = 0; b < blades.Length; b++)
+                    for (int iter = 0; iter < SpineResolveIterations; iter++)
                     {
-                        Transform bladeTr = blades[b];
-                        if (bladeTr == null || !bladeTr.gameObject.activeInHierarchy)
+                        bool iterHit = false;
+                        for (int b = 0; b < blades.Length; b++)
                         {
-                            continue;
+                            Transform bladeTr = blades[b];
+                            if (bladeTr == null || !bladeTr.gameObject.activeInHierarchy)
+                            {
+                                continue;
+                            }
+
+                            if (!TryPushWolfSpineOutOfObbXZ(
+                                    bladeTr,
+                                    pos.Value,
+                                    heading.Forward,
+                                    lenFront,
+                                    lenBack,
+                                    bodyR,
+                                    tangentHint,
+                                    out Vector3 push))
+                            {
+                                continue;
+                            }
+
+                            // Clean OBB separation + gentle tangential guide (exact OOP parity)
+                            Vector3 guidedPush = push + tangentHint * (push.magnitude * TurnstileTangentGuideFactor);
+                            ApplyNavClampedPositionPush(ref pos, guidedPush);
+                            hitAny = true;
+                            iterHit = true;
                         }
 
-                        if (!Geometry2D.PushPointOutOfOrientedBoxXZ(
-                                bladeTr,
-                                UnitCubeHalfExtents,
-                                pos.Value,
-                                WolfObstacleRadius,
-                                tangentHint,
-                                out Vector3 push))
+                        if (!iterHit)
                         {
-                            continue;
+                            break;
                         }
+                    }
 
-                        // Exact OOP RotatingTurnstile parity: clean OBB separation + gentle tangential guide
-                        // (NO 6 m/s ice-rocket ExternalVelocity, NO 260 deg/s yaw tug-of-war against WolfLocomotion!)
-                        Vector3 guidedPush = push + tangentHint * (push.magnitude * TurnstileTangentGuideFactor);
-                        ApplyCleanObstaclePush(entity, ref pos, guidedPush);
+                    if (hitAny)
+                    {
+                        ApplyObstacleImpactReaction(entity, pos.Value - startPos, dt);
                     }
                 }
             }
         }
 
-        private void ApplyCleanObstaclePush(ProtoEntity entity, ref Position pos, Vector3 push)
+        private static bool TryPushWolfSpineOutOfObbXZ(
+            Transform obbTr,
+            Vector3 centerPos,
+            Vector3 forward,
+            float lenFront,
+            float lenBack,
+            float bodyRadius,
+            Vector3 pushHint,
+            out Vector3 deepestPush)
+        {
+            deepestPush = Vector3.zero;
+            float bestSqr = 0f;
+
+            // 1) Center capsule core
+            if (Geometry2D.PushPointOutOfOrientedBoxXZ(
+                    obbTr,
+                    UnitCubeHalfExtents,
+                    centerPos,
+                    bodyRadius + CenterRadiusMargin,
+                    pushHint,
+                    out Vector3 centerPush))
+            {
+                float sqr = centerPush.sqrMagnitude;
+                if (sqr > bestSqr)
+                {
+                    bestSqr = sqr;
+                    deepestPush = centerPush;
+                }
+            }
+
+            // 2) Head / snout point — prevents noses & chests clipping through blocks and blades!
+            Vector3 snoutPos = centerPos + forward * lenFront;
+            if (Geometry2D.PushPointOutOfOrientedBoxXZ(
+                    obbTr,
+                    UnitCubeHalfExtents,
+                    snoutPos,
+                    bodyRadius + SnoutRadiusMargin,
+                    pushHint,
+                    out Vector3 snoutPush))
+            {
+                float sqr = snoutPush.sqrMagnitude;
+                if (sqr > bestSqr)
+                {
+                    bestSqr = sqr;
+                    deepestPush = snoutPush;
+                }
+            }
+
+            // 3) Hindquarters / tail point — prevents rear legs & tails clipping through rotating blades!
+            Vector3 tailPos = centerPos - forward * lenBack;
+            if (Geometry2D.PushPointOutOfOrientedBoxXZ(
+                    obbTr,
+                    UnitCubeHalfExtents,
+                    tailPos,
+                    bodyRadius + TailRadiusMargin,
+                    pushHint,
+                    out Vector3 tailPush))
+            {
+                float sqr = tailPush.sqrMagnitude;
+                if (sqr > bestSqr)
+                {
+                    bestSqr = sqr;
+                    deepestPush = tailPush;
+                }
+            }
+
+            return bestSqr > 0.000001f;
+        }
+
+        private static void ApplyNavClampedPositionPush(ref Position pos, Vector3 push)
         {
             push.y = 0f;
             float magSqr = push.sqrMagnitude;
@@ -165,7 +297,7 @@ namespace WolfPack.Ecs
 
             if (magSqr > MaxPushStepPerFrame * MaxPushStepPerFrame)
             {
-                push = push.normalized * MaxPushStepPerFrame;
+                push = push * (MaxPushStepPerFrame / Mathf.Sqrt(magSqr));
             }
 
             Vector3 nextPos = pos.Value + push;
@@ -177,18 +309,71 @@ namespace WolfPack.Ecs
             {
                 pos.Value = nextPos;
             }
+        }
 
-            // Gently trim forward speed only when pushing head-on into an obstacle; never fight heading.YawDeg directly!
-            Vector3 pushDir = push.normalized;
+        private void ApplyObstacleImpactReaction(ProtoEntity entity, Vector3 actualPush, float dt)
+        {
+            actualPush.y = 0f;
+            float actualDist = actualPush.magnitude;
+            if (actualDist < 0.0005f)
+            {
+                return;
+            }
+
+            Vector3 pushDir = actualPush / actualDist;
+            float pushSpeed = actualDist / dt;
+
+            ref Position pos = ref _aspect.Position.Get(entity);
             ref Velocity vel = ref _aspect.Velocity.Get(entity);
             ref Heading heading = ref _aspect.Heading.Get(entity);
             ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
             steer.IsSprintGaitActive = false;
             steer.GaitHoldTimer = Mathf.Max(steer.GaitHoldTimer, 0.35f);
 
-            if (Vector3.Dot(heading.Forward, pushDir) < -0.25f)
+            // Feed real impact push into animator metrics so wolves step backward/react with paws
+            // ONLY on genuine head-on backward pushes (no moonwalking on light sideways grazes!)
+            float fwdDotPush = Vector3.Dot(heading.Forward, pushDir);
+            float signedPushSpeed = pushSpeed * fwdDotPush;
+            vel.RealWorldSpeed = Mathf.Max(vel.RealWorldSpeed, Mathf.Min(pushSpeed, 4.0f));
+
+            if (fwdDotPush < ReverseStepBackwardDotThreshold)
             {
-                vel.ForwardSpeed = Mathf.Min(vel.ForwardSpeed, 1.8f);
+                float backSpd = Mathf.Min(-signedPushSpeed, 3.8f);
+                vel.SignedForwardGroundSpeed = Mathf.Min(vel.SignedForwardGroundSpeed, -backSpd);
+                vel.BackwardPushSpeed = Mathf.Max(vel.BackwardPushSpeed, backSpd);
+                if (backSpd > ReverseStepPushSpeedThreshold)
+                {
+                    float targetRev = Mathf.Clamp01((backSpd - ReverseStepPushSpeedThreshold) / 1.4f);
+                    vel.ReverseStepIntensity = Mathf.Max(vel.ReverseStepIntensity, targetRev);
+                }
+
+                vel.ForwardSpeed = Mathf.Min(vel.ForwardSpeed, 1.4f);
+            }
+
+            // Trigger a goal-aligned tangential bypass maneuver ONLY when no escape maneuver is already running
+            // (eliminates continuous 180-deg reverse-spinning loops around moving blocks/turnstiles!).
+            if (_aspect.MovingTag.Has(entity) && steer.EscapeTimer <= 0f)
+            {
+                ref PathGuidance guidance = ref _aspect.PathGuidance.Get(entity);
+                Vector3 goalDir = guidance.DesiredPathDir.sqrMagnitude > 0.04f
+                    ? guidance.DesiredPathDir
+                    : heading.Forward;
+
+                Vector3 perpA = new Vector3(pushDir.z, 0f, -pushDir.x);
+                Vector3 goalTangent = Vector3.Dot(perpA, goalDir) >= 0f ? perpA : -perpA;
+                Vector3 evadeDir = (pushDir * 0.45f + goalTangent * 0.85f).normalized;
+
+                Vector3 escapeTarget = pos.Value + evadeDir * EscapeManeuverDistance;
+                if (NavMesh.Raycast(pos.Value, escapeTarget, out NavMeshHit wallHit, NavMesh.AllAreas))
+                {
+                    escapeTarget = Vector3.Lerp(pos.Value, wallHit.position, 0.75f);
+                }
+
+                if (NavMesh.SamplePosition(escapeTarget, out NavMeshHit navEscape, 2.5f, NavMesh.AllAreas))
+                {
+                    steer.EscapeWaypoint = navEscape.position;
+                    steer.EscapeTimer = EscapeManeuverDuration;
+                }
             }
         }
     }

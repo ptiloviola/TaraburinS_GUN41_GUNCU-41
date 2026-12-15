@@ -11,15 +11,16 @@ namespace WolfPack.Ecs
 {
     public sealed class FlowFieldEcsSystem : IProtoInitSystem, IProtoRunSystem, IProtoDestroySystem
     {
-        private static readonly bool EnableDynamicJamRebuild = false; // Layer 1-2 isolation; enabled with 3x3 jam density in Layer 3
-        private const float DynamicStampRebuildIntervalSeconds = 0.65f;
+        private static readonly bool EnableDynamicJamRebuild = true; // Layer 3.2: traffic-density alternate-path routing
+        private const float DynamicStampRebuildIntervalSeconds = 0.50f;
         private const float DebugRefreshIntervalSeconds = 0.12f;
-        private const float JammedWolfSpeedThreshold = 0.65f;
-        private const float JammedWolfMaxSteerAngle = 40f;
-        private const int MinJammedWolvesForCellCost = 3;
-        private const byte JammedWolfExtraCost = 3;
-        private const byte CrowdDynamicCostCap = 12;
-        private const byte StoppedBlockStampCost = 18;
+        private const float CrowdedWolfForwardSpeedThreshold = 3.40f;
+        private const float CrowdedWolfMaxSteerAngle = 50f;
+        private const int MinCrowdedWolves3x3Neighborhood = 3; // 3+ slow/stopped wolves across a 3x3 (4.5x4.5m) patch
+        private const int FullPatchSeal3x3Threshold = 4; // 4+ wolves in 3x3 seals adjacent lane cells in narrow corridors
+        private const byte CrowdedWolfExtraCost = 8;
+        private const byte CrowdDynamicCostCap = 42;
+        private const byte StoppedBlockStampCost = 48; // Strictly above CrowdDynamicCostCap so F4 colors blocks red & jams orange
         private const float StoppedBlockSpeedSqrThreshold = 0.09f; // < 0.3 m/s = stationary barricade/gate
         private const float MovingBlockStampPadding = 0.65f;
         private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);
@@ -134,28 +135,31 @@ namespace WolfPack.Ecs
             map.ClearDynamicCost();
             Array.Clear(_cellJammedCounts, 0, _cellJammedCounts.Length);
 
-            // 1. Count ONLY genuinely stuck/stopped wolves per cell — NEVER stamp wolves that are
-            // actively turning/pivoting, otherwise the pack stamps a cost mountain under its own feet
-            // and flips its own Flow Field arrows backward!
+            // 1. Count crowded/slow-moving and stopped wolves per cell — NEVER stamp wolves that are
+            // actively making sharp open-field turns (|angle| >= 50 deg), so 180-deg pack turns never
+            // stamp a cost mountain behind themselves and flip Flow Field arrows backward!
             foreach (ProtoEntity entity in _aspect.AllWolves)
             {
                 bool isMoving = _aspect.MovingTag.Has(entity);
-                bool isJammed;
+                bool isCrowded;
                 if (!isMoving)
                 {
-                    isJammed = true;
+                    isCrowded = true;
                 }
                 else
                 {
                     ref Velocity vel = ref _aspect.Velocity.Get(entity);
                     ref MoveIntent intent = ref _aspect.MoveIntent.Get(entity);
                     ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
-                    isJammed = !steer.IsPivotingInPlace
-                               && vel.RealWorldSpeed < JammedWolfSpeedThreshold
-                               && Mathf.Abs(intent.LastSteerAngleDeg) < JammedWolfMaxSteerAngle;
+                    // Measure forward progress speed (SignedForwardGroundSpeed) against traffic threshold (3.4 m/s)
+                    // so dense slow-moving corridor streams reliably trigger Dijkstra alternate-path routing
+                    // BEFORE turning into a deadlocked standstill!
+                    isCrowded = !steer.IsPivotingInPlace
+                                && vel.SignedForwardGroundSpeed < CrowdedWolfForwardSpeedThreshold
+                                && Mathf.Abs(intent.LastSteerAngleDeg) < CrowdedWolfMaxSteerAngle;
                 }
 
-                if (!isJammed)
+                if (!isCrowded)
                 {
                     continue;
                 }
@@ -169,14 +173,50 @@ namespace WolfPack.Ecs
                 }
             }
 
-            int totalCells = map.TotalCells;
-            for (int idx = 0; idx < totalCells; idx++)
+            // 3x3 neighborhood traffic density (4.5x4.5m patch): wolf capsules (2.2x1.0m) span multiple 1.5m cells.
+            // Summing across 3x3 reliably detects congested corridors, paints orange heat on F4, and gives Dijkstra
+            // enough cost (+8..42 per cell) to divert trailing pack members into open parallel passages around pillars!
+            int cellsX = map.CellsX;
+            int cellsZ = map.CellsZ;
+            for (int cz = 0; cz < cellsZ; cz++)
             {
-                byte jammed = _cellJammedCounts[idx];
-                if (jammed >= MinJammedWolvesForCellCost && map.BaseCost[idx] < FlowFieldWorldMap.WallCost)
+                int zMin = cz > 0 ? cz - 1 : 0;
+                int zMax = cz + 1 < cellsZ ? cz + 1 : cellsZ - 1;
+                int rowStart = cz * cellsX;
+
+                for (int cx = 0; cx < cellsX; cx++)
                 {
-                    int extra = (jammed - MinJammedWolvesForCellCost + 1) * JammedWolfExtraCost;
-                    map.DynamicCost[idx] = (byte)(extra > CrowdDynamicCostCap ? CrowdDynamicCostCap : extra);
+                    int idx = rowStart + cx;
+                    if (map.BaseCost[idx] >= FlowFieldWorldMap.WallCost)
+                    {
+                        continue;
+                    }
+
+                    int xMin = cx > 0 ? cx - 1 : 0;
+                    int xMax = cx + 1 < cellsX ? cx + 1 : cellsX - 1;
+                    int sum3x3 = 0;
+                    for (int nz = zMin; nz <= zMax; nz++)
+                    {
+                        int nRow = nz * cellsX;
+                        for (int nx = xMin; nx <= xMax; nx++)
+                        {
+                            sum3x3 += _cellJammedCounts[nRow + nx];
+                        }
+                    }
+
+                    bool hasDirectOccupant = _cellJammedCounts[idx] > 0;
+                    if (sum3x3 >= MinCrowdedWolves3x3Neighborhood
+                        && (hasDirectOccupant || sum3x3 >= FullPatchSeal3x3Threshold))
+                    {
+                        int extra = (sum3x3 - MinCrowdedWolves3x3Neighborhood + 1) * CrowdedWolfExtraCost;
+                        if (!hasDirectOccupant)
+                        {
+                            // Slightly softer halo on adjacent lane cell while still sealing narrow bottlenecks cleanly
+                            extra = (extra * 3) / 4;
+                        }
+
+                        map.DynamicCost[idx] = (byte)(extra > CrowdDynamicCostCap ? CrowdDynamicCostCap : extra);
+                    }
                 }
             }
 
@@ -300,7 +340,7 @@ namespace WolfPack.Ecs
                             {
                                 _debugView.AddSquareXZ(center, cellHalf, ObstacleHeatColor);
                             }
-                            else if (dyn >= JammedWolfExtraCost)
+                            else if (dyn >= CrowdedWolfExtraCost)
                             {
                                 _debugView.AddSquareXZ(center, cellHalf * 0.85f, CrowdHeatColor);
                             }
