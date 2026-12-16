@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Leopotam.EcsProto;
 using UnityEngine;
 using WolfPack.Ecs.FlowField;
+using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 using WolfPack.Units;
@@ -160,6 +161,25 @@ namespace WolfPack.Ecs
                 identity.WanderSeed = (float)(rng.NextDouble() * 1000.0);
                 identity.PersonalSpaceScale = 1.0f;
                 identity.YieldResistance = isAlpha ? 0.35f : 0.0f;
+
+                ref HomeAnchor home = ref _aspect.HomeAnchor.Add(entity);
+                home.Origin = spawnPos;
+
+                ref AmbientAnimState ambAnim = ref _aspect.AmbientAnimState.Add(entity);
+                ambAnim.StateHash = GameConstants.AnimatorStates.Wait;
+                ambAnim.CrossFadeDuration = wolfBalance.DefaultCrossFadeDuration;
+                ambAnim.ForceRestart = false;
+                ambAnim.IsLyingPose = false;
+                ambAnim.Revision = 1;
+
+                float idleMin = Mathf.Max(0.8f, wolfBalance.IdleMinDuration);
+                float idleMax = Mathf.Max(idleMin + 0.5f, wolfBalance.IdleMaxDuration);
+                ref IdleState idle = ref _aspect.IdleState.Add(entity);
+                idle.TimeUntilNextActivity = Mathf.Lerp(idleMin, idleMax, (float)rng.NextDouble());
+                idle.AnimPhaseTimer = Mathf.Lerp(0.45f, 2.85f, (float)rng.NextDouble());
+                idle.AnimPhase = IdleState.PhaseBaseWait;
+                idle.LastVariantIndex = -1;
+                idle.IsPostCommand = false;
 
                 ref MoveIntent moveIntent = ref _aspect.MoveIntent.Add(entity);
                 moveIntent.Destination = spawnPos;

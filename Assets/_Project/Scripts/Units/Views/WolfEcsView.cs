@@ -20,6 +20,7 @@ namespace WolfPack.Units
         private int _boundEntityId = UnboundEntityId;
         private bool _isInLocomotionState;
         private bool _lastSelected;
+        private uint _lastAmbientRevision;
 
         public Transform CachedTransform => _cachedTransform != null ? _cachedTransform : (_cachedTransform = transform);
         public int BoundEntityId => _boundEntityId;
@@ -41,6 +42,7 @@ namespace WolfPack.Units
             _animatorView.ResetAnimator();
             _isInLocomotionState = false;
             _lastSelected = false;
+            _lastAmbientRevision = 0;
             _selectionVisual.SetSelected(false);
             _healthBarView.SetNormalizedValue(1f);
             if (_bodyCollider != null)
@@ -53,6 +55,7 @@ namespace WolfPack.Units
         {
             _isInLocomotionState = false;
             _lastSelected = false;
+            _lastAmbientRevision = 0;
             _selectionVisual.SetSelected(false);
             if (_bodyCollider != null)
             {
@@ -65,6 +68,7 @@ namespace WolfPack.Units
             _boundEntityId = UnboundEntityId;
             _isInLocomotionState = false;
             _lastSelected = false;
+            _lastAmbientRevision = 0;
             _selectionVisual.SetSelected(false);
         }
 
@@ -100,6 +104,11 @@ namespace WolfPack.Units
             bool isPivotingInPlace,
             float reverseStepIntensity,
             float backwardPushSpeed,
+            int ambientStateHash,
+            float ambientCrossFadeDuration,
+            bool ambientForceRestart,
+            bool isLyingPose,
+            uint ambientRevision,
             in WolfBalanceData balance,
             float deltaTime)
         {
@@ -113,14 +122,32 @@ namespace WolfPack.Units
                 ? Mathf.Lerp(effectiveGround, Mathf.Max(effectiveGround, forwardSpeed * 0.92f), 0.25f)
                 : effectiveGround;
 
-            bool shouldPlayLocomotion = isMoving || visualSpeed > 0.14f || isPivotingInPlace || reverseStepIntensity > 0.06f;
+            // Lying/sleeping wolves ignore tiny micro-nudges (< 0.45 m/s) so their rest pose stays calm
+            float wakeSpeedThreshold = isLyingPose ? 0.45f : 0.14f;
+            bool shouldPlayLocomotion = isMoving || visualSpeed > wakeSpeedThreshold || isPivotingInPlace || reverseStepIntensity > 0.06f;
             if (shouldPlayLocomotion != _isInLocomotionState)
             {
                 _isInLocomotionState = shouldPlayLocomotion;
-                int stateHash = shouldPlayLocomotion
-                    ? GameConstants.AnimatorStates.Locomotion
-                    : GameConstants.AnimatorStates.Wait;
-                _animatorView.CrossFade(stateHash, balance.DefaultCrossFadeDuration);
+                if (shouldPlayLocomotion)
+                {
+                    _animatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+                }
+                else
+                {
+                    int targetHash = ambientStateHash != 0 ? ambientStateHash : GameConstants.AnimatorStates.Wait;
+                    float fade = ambientCrossFadeDuration > 0.005f ? ambientCrossFadeDuration : balance.DefaultCrossFadeDuration;
+                    _animatorView.CrossFade(targetHash, fade, ambientForceRestart);
+                    _lastAmbientRevision = ambientRevision;
+                }
+            }
+            else if (!shouldPlayLocomotion && ambientRevision != _lastAmbientRevision)
+            {
+                _lastAmbientRevision = ambientRevision;
+                if (ambientStateHash != 0)
+                {
+                    float fade = ambientCrossFadeDuration > 0.005f ? ambientCrossFadeDuration : balance.DefaultCrossFadeDuration;
+                    _animatorView.CrossFade(ambientStateHash, fade, ambientForceRestart);
+                }
             }
 
             _animatorView.UpdateLocomotion(

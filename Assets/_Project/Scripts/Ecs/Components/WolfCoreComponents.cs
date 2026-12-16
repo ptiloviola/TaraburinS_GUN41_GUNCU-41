@@ -9,6 +9,58 @@ namespace WolfPack.Ecs
 
     public struct MovingTag { }
 
+    public struct MoveOrderTag { }
+
+    public struct ObstacleDodgeTag { }
+
+    public struct HomeAnchor
+    {
+        public Vector3 Origin;
+    }
+
+    public struct IdleState
+    {
+        public const byte PhaseBaseWait = 0;
+        public const byte PhaseOneShotVariant = 1;
+        public const byte PhaseLieDownStart = 2;
+        public const byte PhaseLieDownLoop = 3;
+        public const byte PhaseLieDownEnd = 4;
+
+        public float TimeUntilNextActivity;
+        public float AnimPhaseTimer;
+        public byte AnimPhase;
+        public sbyte LastVariantIndex;
+        public bool IsPostCommand;
+    }
+
+    public struct WanderState
+    {
+        public float Timeout;
+    }
+
+    public struct RestState
+    {
+        public const byte PhaseInitializing = 0;
+        public const byte PhaseSteppingAway = 1;
+        public const byte PhaseSettling = 2;
+        public const byte PhaseResting = 3;
+
+        public Vector3 RetreatPoint;
+        public float PhaseTimer;
+        public float RestTimer;
+        public byte Phase;
+        public bool IsLyingDown;
+    }
+
+    public struct AmbientAnimState
+    {
+        public int StateHash;
+        public float CrossFadeDuration;
+        public bool ForceRestart;
+        public bool IsLyingPose;
+        public uint Revision;
+    }
+
     public struct Position
     {
         public Vector3 Value;

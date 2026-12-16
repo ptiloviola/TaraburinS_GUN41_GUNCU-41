@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using Leopotam.EcsProto;
+using Leopotam.EcsProto.QoL;
+using UnityEngine;
+using UnityEngine.AI;
+using WolfPack.Ecs.FlowField;
+using WolfPack.Infrastructure;
+using WolfPack.Infrastructure.Balance;
+using WolfPack.Movement;
+using WolfPack.Units;
+
+namespace WolfPack.Ecs
+{
+    /// <summary>
+    /// Pure idiomatic ECS Idle &amp; Free-Wander system (Layer 4, 1-to-1 feel with OOP WolfIdleState &amp; WolfPatrolState).
+    /// - NewlyStoppedWolves (Exc&lt;MovingTag, IdleState, RestState&gt;): transitions stopped wolves cleanly into IdleState,
+    ///   updating HomeAnchor on MoveOrder arrival and keeping PostCommandWait timing.
+    /// - IdleWolves (Inc&lt;IdleState&gt;.Exc&lt;MovingTag&gt;): drives staggered ambient poses via AmbientAnimState
+    ///   (Wait, Wait_Random_A..D, Notice*, Wait_Random_E_St/Loop/Ed) and transitions into WanderState or RestState.
+    /// - WanderingWolves (Inc&lt;WanderState, MovingTag&gt;): enforces wander timeout so obstructed wolves return calmly to Idle.
+    /// Zero GC allocations; all structural Add/Del happen strictly outside ProtoIt iteration loops.
+    /// </summary>
+    public sealed class WolfIdleWanderEcsSystem : IProtoRunSystem
+    {
+        private const float MaxSimDeltaTime = 0.05f;
+        private const float AlphaBaseYieldResistance = 0.35f;
+        private const float IdleRestChanceFactor = 0.60f; // Reliable visible rest/sleep around pack edges until Stage 3 Satiety
+        private const float LieDownChance = 0.22f;
+        private const float LieDownMinRemainingIdle = 3.6f;
+        private const float PostCommandMinVarietyChance = 0.78f;
+        private const int WanderCandidateAttempts = 4;
+        private const float MinWanderDistSqr = 1.44f; // 1.2 m
+
+        // WaitRandomD (curl-up sleep) is reserved EXCLUSIVELY for deep sleep in WolfRestEcsSystem
+        private static readonly int[] OneShotWaitHashes =
+        {
+            GameConstants.AnimatorStates.WaitRandomA,
+            GameConstants.AnimatorStates.WaitRandomB,
+            GameConstants.AnimatorStates.WaitRandomC,
+            GameConstants.AnimatorStates.NoticeLook,
+            GameConstants.AnimatorStates.NoticeHearing,
+            GameConstants.AnimatorStates.Notice
+        };
+
+        private readonly WolfPackAspect _aspect;
+        private readonly EcsWorldState _worldState;
+        private readonly RuntimeBalanceService _balanceService;
+
+        // Pre-allocated scratch buffers so structural Add/Del never mutate active ProtoIt iterators (0 GC)
+        private readonly List<ProtoEntity> _enterIdleScratch = new List<ProtoEntity>(256);
+        private readonly List<ProtoEntity> _toWanderScratch = new List<ProtoEntity>(128);
+        private readonly List<ProtoEntity> _toRestScratch = new List<ProtoEntity>(128);
+        private readonly List<ProtoEntity> _stopWanderScratch = new List<ProtoEntity>(64);
+
+        public WolfIdleWanderEcsSystem(
+            WolfPackAspect aspect,
+            EcsWorldState worldState,
+            RuntimeBalanceService balanceService)
+        {
+            _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
+            _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+        }
+
+        public void Run()
+        {
+            float rawDt = Time.deltaTime;
+            if (rawDt <= 0.0001f)
+            {
+                return;
+            }
+
+            float dt = Mathf.Min(rawDt, MaxSimDeltaTime);
+            ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
+            System.Random rng = _worldState.Rng;
+
+            // 1. Tick Wander timeouts (collect timed-out entities before removing MovingTag)
+            _stopWanderScratch.Clear();
+            foreach (ProtoEntity entity in _aspect.WanderingWolves)
+            {
+                ref WanderState wander = ref _aspect.WanderState.Get(entity);
+                wander.Timeout -= dt;
+                if (wander.Timeout <= 0f)
+                {
+                    _stopWanderScratch.Add(entity);
+                }
+            }
+
+            for (int i = 0; i < _stopWanderScratch.Count; i++)
+            {
+                ProtoEntity entity = _stopWanderScratch[i];
+                if (_aspect.MovingTag.Has(entity))
+                {
+                    _aspect.MovingTag.Del(entity);
+                }
+            }
+
+            // 2. Enter IdleState for any wolf that just finished MoveOrder / Wander / Dodge / Rest
+            _enterIdleScratch.Clear();
+            foreach (ProtoEntity entity in _aspect.NewlyStoppedWolves)
+            {
+                _enterIdleScratch.Add(entity);
+            }
+
+            for (int i = 0; i < _enterIdleScratch.Count; i++)
+            {
+                EnterIdle(rng, in balance, _enterIdleScratch[i]);
+            }
+
+            // 3. Tick ambient Idle animations and schedule next autonomous activity (Wander or Rest)
+            _toWanderScratch.Clear();
+            _toRestScratch.Clear();
+            float restChance = Mathf.Clamp01(balance.SatiatedIdleRestChance * IdleRestChanceFactor);
+
+            foreach (ProtoEntity entity in _aspect.IdleWolves)
+            {
+                ref IdleState idle = ref _aspect.IdleState.Get(entity);
+                TickIdleAmbientAnimation(entity, ref idle, dt, in balance, rng);
+
+                idle.TimeUntilNextActivity -= dt;
+                if (idle.TimeUntilNextActivity <= 0f)
+                {
+                    if (rng.NextDouble() < restChance)
+                    {
+                        _toRestScratch.Add(entity);
+                    }
+                    else
+                    {
+                        _toWanderScratch.Add(entity);
+                    }
+                }
+            }
+
+            // 4. Apply Idle -> Rest transitions outside iteration
+            for (int i = 0; i < _toRestScratch.Count; i++)
+            {
+                ProtoEntity entity = _toRestScratch[i];
+                if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
+
+                ref RestState rest = ref _aspect.RestState.GetOrAdd(entity);
+                rest.Phase = RestState.PhaseInitializing;
+                rest.PhaseTimer = 0f;
+                rest.RestTimer = NextRange(rng, Mathf.Max(2f, balance.RestDurationMin), Mathf.Max(4f, balance.RestDurationMax));
+                rest.IsLyingDown = false;
+                rest.RetreatPoint = _aspect.Position.Get(entity).Value;
+
+                SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false);
+            }
+
+            // 5. Apply Idle -> Wander transitions outside iteration
+            for (int i = 0; i < _toWanderScratch.Count; i++)
+            {
+                StartFreeWander(_toWanderScratch[i], in balance, rng);
+            }
+        }
+
+        private void EnterIdle(System.Random rng, in WolfBalanceData balance, ProtoEntity entity)
+        {
+            bool wasMoveOrder = _aspect.MoveOrderTag.Has(entity);
+            if (wasMoveOrder) _aspect.MoveOrderTag.Del(entity);
+            if (_aspect.WanderState.Has(entity)) _aspect.WanderState.Del(entity);
+            if (_aspect.ObstacleDodgeTag.Has(entity)) _aspect.ObstacleDodgeTag.Del(entity);
+
+            Vector3 currentPos = _aspect.Position.Get(entity).Value;
+            if (wasMoveOrder || !_aspect.HomeAnchor.Has(entity))
+            {
+                ref HomeAnchor home = ref _aspect.HomeAnchor.GetOrAdd(entity);
+                home.Origin = currentPos;
+            }
+
+            ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
+            identity.PersonalSpaceScale = 1.0f;
+            identity.YieldResistance = identity.IsAlpha ? AlphaBaseYieldResistance : 0.0f;
+
+            ref IdleState idle = ref _aspect.IdleState.Add(entity);
+            idle.IsPostCommand = wasMoveOrder;
+            idle.AnimPhase = IdleState.PhaseBaseWait;
+            idle.LastVariantIndex = -1;
+
+            if (wasMoveOrder)
+            {
+                float minDur = balance.PostCommandIdleMinDuration > 0.1f ? balance.PostCommandIdleMinDuration : 3.5f;
+                float maxDur = Mathf.Max(minDur, balance.PostCommandIdleMaxDuration > 0.1f ? balance.PostCommandIdleMaxDuration : 8.5f);
+                idle.TimeUntilNextActivity = NextRange(rng, minDur, maxDur);
+                idle.AnimPhaseTimer = NextRange(rng, 0.35f, 2.25f);
+            }
+            else
+            {
+                float minDur = Mathf.Max(0.5f, balance.IdleMinDuration);
+                float maxDur = Mathf.Max(minDur, balance.IdleMaxDuration);
+                idle.TimeUntilNextActivity = NextRange(rng, minDur, maxDur);
+                idle.AnimPhaseTimer = NextRange(rng, 0.55f, 2.85f);
+            }
+
+            SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false);
+        }
+
+        private void TickIdleAmbientAnimation(
+            ProtoEntity entity,
+            ref IdleState idle,
+            float dt,
+            in WolfBalanceData balance,
+            System.Random rng)
+        {
+            idle.AnimPhaseTimer -= dt;
+            if (idle.AnimPhaseTimer > 0f)
+            {
+                return;
+            }
+
+            if (idle.AnimPhase == IdleState.PhaseBaseWait)
+            {
+                float varietyChance = idle.IsPostCommand
+                    ? Mathf.Max(PostCommandMinVarietyChance, balance.RandomIdleVariantChance)
+                    : balance.RandomIdleVariantChance;
+
+                if (rng.NextDouble() < varietyChance)
+                {
+                    if (idle.TimeUntilNextActivity > LieDownMinRemainingIdle && rng.NextDouble() < LieDownChance)
+                    {
+                        idle.AnimPhase = IdleState.PhaseLieDownStart;
+                        idle.AnimPhaseTimer = NextRange(rng, 0.85f, 1.15f);
+                        SetAmbientAnim(entity, GameConstants.AnimatorStates.WaitRandomEStart, balance.DefaultCrossFadeDuration, true, true);
+                        return;
+                    }
+
+                    int nextIdx = PickNextVariantIndex(rng, idle.LastVariantIndex);
+                    idle.LastVariantIndex = (sbyte)nextIdx;
+                    idle.AnimPhase = IdleState.PhaseOneShotVariant;
+                    idle.AnimPhaseTimer = NextRange(rng, 2.1f, 3.8f);
+                    SetAmbientAnim(entity, OneShotWaitHashes[nextIdx], balance.DefaultCrossFadeDuration, true, false);
+                    return;
+                }
+
+                idle.AnimPhaseTimer = NextRange(rng, 1.4f, 3.2f);
+                return;
+            }
+
+            if (idle.AnimPhase == IdleState.PhaseLieDownStart)
+            {
+                idle.AnimPhase = IdleState.PhaseLieDownLoop;
+                idle.AnimPhaseTimer = NextRange(rng, 2.2f, 4.8f);
+                SetAmbientAnim(entity, GameConstants.AnimatorStates.WaitRandomELoop, balance.DefaultCrossFadeDuration, false, true);
+                return;
+            }
+
+            if (idle.AnimPhase == IdleState.PhaseLieDownLoop)
+            {
+                idle.AnimPhase = IdleState.PhaseLieDownEnd;
+                idle.AnimPhaseTimer = NextRange(rng, 0.85f, 1.15f);
+                SetAmbientAnim(entity, GameConstants.AnimatorStates.WaitRandomEEnd, balance.DefaultCrossFadeDuration, true, false);
+                return;
+            }
+
+            // Return to base Wait after OneShotVariant or LieDownEnd
+            idle.AnimPhase = IdleState.PhaseBaseWait;
+            idle.AnimPhaseTimer = NextRange(rng, 0.8f, 2.6f);
+            SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false);
+        }
+
+        private void StartFreeWander(ProtoEntity entity, in WolfBalanceData balance, System.Random rng)
+        {
+            Vector3 selfPos = _aspect.Position.Get(entity).Value;
+            Vector3 anchor = _aspect.HomeAnchor.Has(entity) ? _aspect.HomeAnchor.Get(entity).Origin : selfPos;
+            float patrolRadius = Mathf.Max(2.5f, balance.PatrolRadius);
+
+            Vector3 chosenPoint = selfPos;
+            bool found = false;
+
+            for (int attempt = 0; attempt < WanderCandidateAttempts; attempt++)
+            {
+                double angle = rng.NextDouble() * Math.PI * 2.0;
+                float dist = Mathf.Sqrt((float)rng.NextDouble()) * patrolRadius;
+                Vector3 candidate = anchor + new Vector3(Mathf.Cos((float)angle) * dist, 0f, Mathf.Sin((float)angle) * dist);
+
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 3.0f, NavMesh.AllAreas))
+                {
+                    continue;
+                }
+
+                Vector3 snapped = NavMeshQueryHelper.PullAwayFromNavMeshEdge(hit.position, 0.75f);
+                // Keep free wander strictly along clean line-of-sight so wolves never bump maze walls while strolling
+                if (NavMesh.Raycast(selfPos, snapped, out NavMeshHit wallHit, NavMesh.AllAreas))
+                {
+                    snapped = Vector3.Lerp(selfPos, wallHit.position, 0.75f);
+                    if (!NavMesh.SamplePosition(snapped, out NavMeshHit safeHit, 1.5f, NavMesh.AllAreas))
+                    {
+                        continue;
+                    }
+
+                    snapped = safeHit.position;
+                }
+
+                Vector3 delta = snapped - selfPos;
+                delta.y = 0f;
+                if (delta.sqrMagnitude >= MinWanderDistSqr)
+                {
+                    chosenPoint = snapped;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                // Nowhere clean to stroll right now -> stay in Idle for another short interval
+                ref IdleState idle = ref _aspect.IdleState.Get(entity);
+                idle.TimeUntilNextActivity = NextRange(rng, 1.5f, 3.5f);
+                return;
+            }
+
+            if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
+
+            ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
+            float walkSpeed = Mathf.Max(0.8f, balance.PatrolWalkSpeed) * identity.SpeedMultiplier;
+            float travelDist = Vector3.Distance(selfPos, chosenPoint);
+
+            ref MoveIntent intent = ref _aspect.MoveIntent.Get(entity);
+            intent.Destination = chosenPoint;
+            intent.GroupTargetCenter = chosenPoint;
+            intent.StoppingDistance = Mathf.Max(0.35f, balance.PatrolArrivalThreshold * 0.65f);
+            intent.DesiredSpeed = walkSpeed;
+            intent.FlowFieldId = FlowFieldCache.InvalidFieldId; // Local stroll: never pollutes global 8-slot FlowFieldCache!
+            intent.IsSprint = false;
+            intent.ClosestDistToGoal = float.MaxValue;
+
+            ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
+            steer.IsPivotingInPlace = false;
+            steer.LockedPivotSign = 0f;
+            steer.SmoothedPathDir = Vector3.zero;
+            steer.EscapeTimer = 0f;
+            steer.StuckProgressTimer = 0f;
+            steer.LastProgressPos = selfPos;
+
+            SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false);
+
+            ref WanderState wander = ref _aspect.WanderState.GetOrAdd(entity);
+            wander.Timeout = Mathf.Max(7.0f, (travelDist / walkSpeed) * 2.5f + 3.0f);
+            _aspect.MovingTag.GetOrAdd(entity);
+        }
+
+        private void SetAmbientAnim(ProtoEntity entity, int stateHash, float fadeDuration, bool forceRestart, bool isLyingPose)
+        {
+            ref AmbientAnimState amb = ref _aspect.AmbientAnimState.GetOrAdd(entity);
+            amb.StateHash = stateHash;
+            amb.CrossFadeDuration = fadeDuration;
+            amb.ForceRestart = forceRestart;
+            amb.IsLyingPose = isLyingPose;
+            amb.Revision++;
+        }
+
+        private static int PickNextVariantIndex(System.Random rng, sbyte lastIndex)
+        {
+            int count = OneShotWaitHashes.Length;
+            int idx = rng.Next(count);
+            if (idx == lastIndex && count > 1)
+            {
+                idx = (idx + 1 + rng.Next(count - 1)) % count;
+            }
+
+            return idx;
+        }
+
+        private static float NextRange(System.Random rng, float min, float max)
+        {
+            return min + (float)rng.NextDouble() * Mathf.Max(0f, max - min);
+        }
+    }
+}

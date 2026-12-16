@@ -44,6 +44,21 @@ namespace WolfPack.Ecs
                 view.SetSelected(_aspect.SelectedTag.Has(entity));
 
                 bool isMoving = _aspect.MovingTag.Has(entity);
+                int ambientHash = 0;
+                float ambientFade = balance.DefaultCrossFadeDuration;
+                bool ambientForceRestart = false;
+                bool isLyingPose = false;
+                uint ambientRevision = 0;
+                if (_aspect.AmbientAnimState.Has(entity))
+                {
+                    ref AmbientAnimState amb = ref _aspect.AmbientAnimState.Get(entity);
+                    ambientHash = amb.StateHash;
+                    ambientFade = amb.CrossFadeDuration;
+                    ambientForceRestart = amb.ForceRestart;
+                    isLyingPose = amb.IsLyingPose;
+                    ambientRevision = amb.Revision;
+                }
+
                 view.SyncLocomotionAnimation(
                     isMoving,
                     vel.ForwardSpeed,
@@ -55,6 +70,11 @@ namespace WolfPack.Ecs
                     steer.IsPivotingInPlace,
                     vel.ReverseStepIntensity,
                     vel.BackwardPushSpeed,
+                    ambientHash,
+                    ambientFade,
+                    ambientForceRestart,
+                    isLyingPose,
+                    ambientRevision,
                     in balance,
                     dt);
             }

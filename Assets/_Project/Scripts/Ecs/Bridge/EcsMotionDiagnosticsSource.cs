@@ -38,6 +38,11 @@ namespace WolfPack.Ecs
                 ref SteeringState steer = ref aspect.SteeringState.Get(entity);
 
                 bool isMoving = aspect.MovingTag.Has(entity);
+                bool hasMoveOrder = aspect.MoveOrderTag.Has(entity);
+                bool isResting = aspect.RestState.Has(entity);
+                bool isWandering = aspect.WanderState.Has(entity);
+                bool isDodging = aspect.ObstacleDodgeTag.Has(entity);
+
                 Vector3 toGoal = intent.Destination - pos.Value;
                 toGoal.y = 0f;
                 float distToGoal = isMoving ? toGoal.magnitude : 0f;
@@ -45,10 +50,32 @@ namespace WolfPack.Ecs
                 bool hasField = isMoving && _flowFieldCache.FindSlot(intent.FlowFieldId) != null;
                 string pathFlag = !isMoving ? "-" : (hasField ? "FF" : "DIRECT");
 
+                string stateLabel;
+                if (hasMoveOrder && isMoving)
+                {
+                    stateLabel = "Приказ (ECS)";
+                }
+                else if (isDodging && isMoving)
+                {
+                    stateLabel = "Уклонение";
+                }
+                else if (isResting)
+                {
+                    stateLabel = isMoving ? "Отход ко сну" : "Сон/Отдых";
+                }
+                else if (isWandering && isMoving)
+                {
+                    stateLabel = "Блуждание";
+                }
+                else
+                {
+                    stateLabel = isMoving ? "Движение (ECS)" : "Покой";
+                }
+
                 results.Add(new WolfMotionDiagnosticSample
                 {
                     UnitId = (int)entity,
-                    StateLabel = isMoving ? "Бег (ECS)" : "Покой",
+                    StateLabel = stateLabel,
                     PathFlag = pathFlag,
                     Position = pos.Value,
                     Destination = intent.Destination,
@@ -63,7 +90,7 @@ namespace WolfPack.Ecs
                     ReverseStepIntensity = vel.ReverseStepIntensity,
                     UnreachableDuration = 0f,
                     HasDestination = isMoving,
-                    IsMovingOrder = isMoving,
+                    IsMovingOrder = hasMoveOrder && isMoving,
                     IsIdleState = !isMoving,
                     IsPivoting = steer.IsPivotingInPlace,
                     IsPathPending = false,

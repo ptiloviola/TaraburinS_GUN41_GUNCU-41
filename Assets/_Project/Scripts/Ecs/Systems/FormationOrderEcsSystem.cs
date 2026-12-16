@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Leopotam.EcsProto;
 using Leopotam.EcsProto.QoL;
 using UnityEngine;
+using UnityEngine.AI;
 using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
@@ -15,7 +16,11 @@ namespace WolfPack.Ecs
         private const float WedgeRankDepthScale = 0.9f;
         private const float WedgeRankWidthScale = 0.75f;
         private const float MinSpacing = 1.2f;
+        private const float MinSwarmSlotSpacing = 2.10f;
+        private const float GoldenAngleRadians = 2.39996323f;
+        private const float SwarmSpiralRadiusScale = 0.78f;
         private const float MinCircleBaseRadius = 1.8f;
+        private const float WallClampPullbackRatio = 0.85f;
         private const float SameDirectionContinueAngleDeg = 35f;
         private const float MinOrderVectorSqrMag = 0.01f;
 
@@ -177,6 +182,16 @@ namespace WolfPack.Ecs
                     steer.GaitHoldTimer = 0f;
                 }
 
+                // Pure ECS state transition: player order overrides Idle / Wander / Rest / Dodge
+                if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
+                if (_aspect.WanderState.Has(entity)) _aspect.WanderState.Del(entity);
+                if (_aspect.RestState.Has(entity)) _aspect.RestState.Del(entity);
+                if (_aspect.ObstacleDodgeTag.Has(entity)) _aspect.ObstacleDodgeTag.Del(entity);
+
+                identity.PersonalSpaceScale = 1.0f;
+                identity.YieldResistance = identity.IsAlpha ? 0.35f : 0.0f;
+
+                _aspect.MoveOrderTag.GetOrAdd(entity);
                 _aspect.MovingTag.GetOrAdd(entity);
             }
 
@@ -212,9 +227,28 @@ namespace WolfPack.Ecs
             switch (formation)
             {
                 case EcsFormationType.Swarm:
-                    for (int i = 0; i < count; i++)
+                    if (count <= 1)
                     {
                         results.Add(target);
+                    }
+                    else
+                    {
+                        // Organic Fibonacci golden-angle spiral clamped strictly to the same NavMesh room as target
+                        // (prevents slots bleeding across maze walls and plugging upstream corridors!)
+                        float swarmSpacing = Mathf.Max(MinSwarmSlotSpacing, spacing);
+                        for (int i = 0; i < count; i++)
+                        {
+                            if (i == 0)
+                            {
+                                results.Add(target);
+                                continue;
+                            }
+
+                            float radius = swarmSpacing * SwarmSpiralRadiusScale * Mathf.Sqrt(i);
+                            float theta = i * GoldenAngleRadians;
+                            Vector3 candidate = target + new Vector3(Mathf.Cos(theta) * radius, 0f, Mathf.Sin(theta) * radius);
+                            results.Add(SampleSameRoomSlot(target, candidate));
+                        }
                     }
                     break;
 
@@ -230,7 +264,7 @@ namespace WolfPack.Ecs
                             offset = offset.normalized * maxRadius;
                         }
 
-                        results.Add(NavMeshQueryHelper.SampleNavMeshOrFallback(target + offset, target));
+                        results.Add(SampleSameRoomSlot(target, target + offset));
                     }
                     break;
 
@@ -250,7 +284,7 @@ namespace WolfPack.Ecs
                                         + right * (side * rank * spacing * WedgeRankWidthScale);
                         }
 
-                        results.Add(NavMeshQueryHelper.SampleNavMeshOrFallback(target + localOffset, target));
+                        results.Add(SampleSameRoomSlot(target, target + localOffset));
                     }
                     break;
 
@@ -259,7 +293,7 @@ namespace WolfPack.Ecs
                     for (int i = 0; i < count; i++)
                     {
                         float lateral = (i - halfSpan) * spacing;
-                        results.Add(NavMeshQueryHelper.SampleNavMeshOrFallback(target + right * lateral, target));
+                        results.Add(SampleSameRoomSlot(target, target + right * lateral));
                     }
                     break;
 
@@ -271,8 +305,23 @@ namespace WolfPack.Ecs
                         Mathf.Max(1.4f, spacing),
                         results,
                         centroid);
+                    for (int i = 0; i < results.Count; i++)
+                    {
+                        results[i] = SampleSameRoomSlot(target, results[i]);
+                    }
                     break;
             }
+        }
+
+        private static Vector3 SampleSameRoomSlot(Vector3 roomOrigin, Vector3 desiredPos)
+        {
+            Vector3 clamped = desiredPos;
+            if (NavMesh.Raycast(roomOrigin, desiredPos, out NavMeshHit wallHit, NavMesh.AllAreas))
+            {
+                clamped = Vector3.Lerp(roomOrigin, wallHit.position, WallClampPullbackRatio);
+            }
+
+            return NavMeshQueryHelper.SampleNavMeshOrFallback(clamped, roomOrigin);
         }
 
         private int CompareByDominanceDesc(ProtoEntity a, ProtoEntity b)

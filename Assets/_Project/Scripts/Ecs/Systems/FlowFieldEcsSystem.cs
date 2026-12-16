@@ -127,7 +127,7 @@ namespace WolfPack.Ecs
                 _livePackTileMask[map.CellToTileIndex(cx, cz)] = true;
             }
 
-            if (!anyMoving)
+            if (!anyMoving || _activeFieldIds.Count == 0)
             {
                 return;
             }

@@ -34,6 +34,9 @@ namespace WolfPack.Ecs
         private WolfSpawnDespawnEcsSystem _spawnSystem;
         private SelectionEcsSystem _selectionSystem;
         private FormationOrderEcsSystem _formationOrderSystem;
+        private IdleObstacleDodgeEcsSystem _idleObstacleDodgeSystem;
+        private WolfIdleWanderEcsSystem _idleWanderSystem;
+        private WolfRestEcsSystem _restSystem;
         private FlowFieldEcsSystem _flowFieldSystem;
         private PathDirectionEcsSystem _pathDirectionSystem;
         private CrowdSteeringEcsSystem _crowdSteeringSystem;
@@ -77,6 +80,9 @@ namespace WolfPack.Ecs
             _spawnSystem = new WolfSpawnDespawnEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _spawnSettings);
             _selectionSystem = new SelectionEcsSystem(_aspect, _inputBuffer, _worldState, _sceneCamera);
             _formationOrderSystem = new FormationOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
+            _idleObstacleDodgeSystem = new IdleObstacleDodgeEcsSystem(_aspect, _obstacleRegistry, _balanceService);
+            _idleWanderSystem = new WolfIdleWanderEcsSystem(_aspect, _worldState, _balanceService);
+            _restSystem = new WolfRestEcsSystem(_aspect, _worldState, _balanceService);
             _flowFieldSystem = new FlowFieldEcsSystem(_aspect, _flowFieldCache, _obstacleRegistry, _inputService, _flowFieldDebugView);
             _pathDirectionSystem = new PathDirectionEcsSystem(_aspect, _flowFieldCache, _balanceService);
             _crowdSteeringSystem = new CrowdSteeringEcsSystem(_aspect, _balanceService, _obstacleRegistry);
@@ -89,6 +95,9 @@ namespace WolfPack.Ecs
                 .AddSystem(_spawnSystem)
                 .AddSystem(_selectionSystem)
                 .AddSystem(_formationOrderSystem)
+                .AddSystem(_idleObstacleDodgeSystem)
+                .AddSystem(_idleWanderSystem)
+                .AddSystem(_restSystem)
                 .AddSystem(_pathDirectionSystem)
                 .AddSystem(_crowdSteeringSystem)
                 .AddSystem(_locomotionSystem)
@@ -106,11 +115,14 @@ namespace WolfPack.Ecs
                 return;
             }
 
-            // Phase 1: Spawn/Despawn, Selection & Formation Orders
+            // Phase 1: Spawn/Despawn, Selection, Formation Orders & Autonomous Behavior (Pure ECS Composition)
             long tOrders = PerformanceTelemetryService.BeginSample();
             _spawnSystem.Run();
             _selectionSystem.Run();
             _formationOrderSystem.Run();
+            _idleObstacleDodgeSystem.Run();
+            _idleWanderSystem.Run();
+            _restSystem.Run();
             _telemetryService.RecordWolfFsmMs(PerformanceTelemetryService.EndSampleMs(tOrders));
 
             // Phase 2: Tiled Flow Field + fresh global PathDirection for THIS frame (0 GC)

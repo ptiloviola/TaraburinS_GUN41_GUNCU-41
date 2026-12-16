@@ -75,8 +75,8 @@ namespace WolfPack.Ecs
         private const float EscapeArrivalDistSqr = 0.64f;
         private const float EscapeMaxSpeed = 3.2f;
 
-        // 24-direction Context Map (every 15 deg around baseDir) for precise doorway threading
-        private const int RayCount = 24;
+        // 36-direction Context Map (every 10 deg around baseDir) for precise narrow turnstile doorway threading
+        private const int RayCount = 36;
         private static readonly float[] RayCos;
         private static readonly float[] RaySin;
 
@@ -91,9 +91,9 @@ namespace WolfPack.Ecs
         // Prediction horizons & body clearance (matches snout extent)
         private const float BlockPredictSeconds = 0.45f;
         private const float TurnstilePredictSeconds = 0.35f;
-        private const float BlockPaddingMeters = 0.95f;
-        private const float BladePaddingMeters = 0.84f;
-        private const float HubPaddingMeters = 1.05f;
+        private const float BlockPaddingMeters = 0.90f;
+        private const float BladePaddingMeters = 0.62f;
+        private const float HubPaddingMeters = 1.00f;
         private const float HubBaseRadiusMeters = 0.75f;
 
         // Context Map scoring, center-of-gap preference & hysteresis

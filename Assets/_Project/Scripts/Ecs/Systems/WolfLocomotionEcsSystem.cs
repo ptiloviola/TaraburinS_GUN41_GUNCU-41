@@ -140,6 +140,9 @@ namespace WolfPack.Ecs
         private const float OvershootRecedeEpsilon = 0.05f;
         private const float OvershootMaxAngleDeg = 120f;
         private const float OvershootMinSpeed = 0.25f;
+        private const float CrowdedFinishMarginMeters = 2.2f;
+        private const float CrowdedFinishMaxFwdSpeed = 0.35f;
+        private const float CrowdedFinishSettleSeconds = 0.85f;
 
         // Idle & grounded NavMesh movement
         private const float IdleBrakeRate = 16.0f;
@@ -292,9 +295,31 @@ namespace WolfPack.Ecs
 
                 if (distToGoal <= intent.StoppingDistance)
                 {
+                    steerState.StuckProgressTimer = 0f;
                     _arrivedScratch.Add(entity);
                     StepIdleOrStaggered(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut);
                     continue;
+                }
+
+                // Soft crowded-finish settle: if a wolf on a move order is already close to its arrival slot
+                // (e.g. inside a tight maze room packed with 150 packmates) and blocked from advancing further,
+                // let it settle cleanly at comfortable pack spacing instead of scraping backs endlessly!
+                if (_aspect.MoveOrderTag.Has(entity)
+                    && distToGoal <= intent.StoppingDistance + CrowdedFinishMarginMeters
+                    && vel.SignedForwardGroundSpeed < CrowdedFinishMaxFwdSpeed)
+                {
+                    steerState.StuckProgressTimer += dt;
+                    if (steerState.StuckProgressTimer >= CrowdedFinishSettleSeconds)
+                    {
+                        steerState.StuckProgressTimer = 0f;
+                        _arrivedScratch.Add(entity);
+                        StepIdleOrStaggered(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut);
+                        continue;
+                    }
+                }
+                else
+                {
+                    steerState.StuckProgressTimer = 0f;
                 }
 
                 // 1. Fresh steering direction (PathDirection -> CrowdSteering -> Locomotion)
