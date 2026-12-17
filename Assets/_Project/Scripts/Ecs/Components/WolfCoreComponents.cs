@@ -20,6 +20,59 @@ namespace WolfPack.Ecs
 
     public struct CorpseTag { }
 
+    public struct HunterCorpseTag { }
+
+    public struct TeamId
+    {
+        public const byte TeamPlayer = 0;
+        public const byte TeamEnemy = 1;
+
+        public byte Value;
+    }
+
+    public struct AggroSensor
+    {
+        public float ScanTimer;
+    }
+
+    public struct HunterAiState
+    {
+        public const byte ModeHunting = 0;
+        public const byte ModeKiting = 1;
+        public const byte ModeFleeingToPortal = 2;
+        public const byte ModeCornered = 3;
+        public const byte ModeAiming = 4;
+
+        public Vector3 PortalPosition;
+        public Vector3 MoveTarget;
+        public ProtoPackedEntity AimTarget;
+        public float FireCooldown;
+        public float AimTimer;
+        public float DamageFlinchTimer;
+        public float RepathTimer;
+        public float ShootAnimTimer;
+        public float RecoilStepTimer;
+        public int AnimHash;
+        public uint AnimRevision;
+        public bool AnimForceRestart;
+        public byte Mode;
+    }
+
+    public struct DeadEnemyState
+    {
+        public float DespawnTimer;
+    }
+
+    public struct HunterShotEvent
+    {
+        public ProtoPackedEntity Shooter;
+        public ProtoPackedEntity TargetWolf;
+        public Vector3 ImpactPoint;
+        public Vector3 ShotDirection;
+        public float Damage;
+        public float Knockback;
+    }
+
     public struct WolfVitals
     {
         public float Health;

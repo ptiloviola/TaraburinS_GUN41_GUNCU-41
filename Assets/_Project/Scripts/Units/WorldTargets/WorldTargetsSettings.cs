@@ -14,6 +14,16 @@ namespace WolfPack.Units.WorldTargets
         [Min(1f)] public float AttackTargetInteractionRadius;
         [Min(10f)] public float ResourcePointMaxHealth;
         [Min(1f)] public float ResourcePointInteractionRadius;
+
+        [Header("Hunter Enemy (ECS Ranged Cowboy)")]
+        [Min(1f)] public float HunterMoveSpeed;
+        [Min(1f)] public float HunterBackpedalSpeed;
+        [Min(4f)] public float HunterShootRange;
+        [Min(3f)] public float HunterKiteDistance;
+        [Min(1f)] public float HunterShotDamage;
+        [Min(0.2f)] public float HunterFireCooldown;
+        [Min(0f)] public float HunterKnockbackForce;
+        [Min(0.5f)] public float HunterDeathDuration;
     }
 
     [CreateAssetMenu(fileName = "WorldTargetsSettings", menuName = "WolfPack/Settings/World Targets Settings")]
@@ -29,7 +39,15 @@ namespace WolfPack.Units.WorldTargets
             AttackTargetMaxHealth = 120f,
             AttackTargetInteractionRadius = 2.4f,
             ResourcePointMaxHealth = 450f,
-            ResourcePointInteractionRadius = 2.55f
+            ResourcePointInteractionRadius = 2.55f,
+            HunterMoveSpeed = 4.4f,
+            HunterBackpedalSpeed = 2.6f,
+            HunterShootRange = 15.5f,
+            HunterKiteDistance = 9.5f,
+            HunterShotDamage = 24f,
+            HunterFireCooldown = 1.15f,
+            HunterKnockbackForce = 9.0f,
+            HunterDeathDuration = 2.1f
         };
 
         public string SettingsId => _settingsId;

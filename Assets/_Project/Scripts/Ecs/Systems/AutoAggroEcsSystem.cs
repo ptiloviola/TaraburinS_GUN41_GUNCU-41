@@ -47,7 +47,6 @@ namespace WolfPack.Ecs
         private readonly List<PendingEngage> _engages = new List<PendingEngage>(128);
         private readonly bool[] _sourceTileMask;
         private ProtoWorld _world;
-        private float _scanTimer;
 
         public AutoAggroEcsSystem(
             WolfPackAspect aspect,
@@ -74,13 +73,11 @@ namespace WolfPack.Ecs
                 return;
             }
 
-            _scanTimer -= Time.deltaTime;
-            if (_scanTimer > 0f)
+            float dt = Time.deltaTime;
+            if (dt <= 0.0001f)
             {
                 return;
             }
-
-            _scanTimer = ScanIntervalSeconds;
 
             _enemies.Clear();
             foreach (ProtoEntity enemy in _aspect.ActiveEnemies)
@@ -114,6 +111,18 @@ namespace WolfPack.Ecs
             // 1. Wolves currently executing Attack-Move (F) engage enemies within full AttackMoveAggroRadius
             foreach (ProtoEntity wolf in _aspect.AttackMoveWolves)
             {
+                if (_aspect.AggroSensor.Has(wolf))
+                {
+                    ref AggroSensor sensor = ref _aspect.AggroSensor.Get(wolf);
+                    sensor.ScanTimer -= dt;
+                    if (sensor.ScanTimer > 0f)
+                    {
+                        continue;
+                    }
+
+                    sensor.ScanTimer = ScanIntervalSeconds;
+                }
+
                 Vector3 wolfPos = _aspect.Position.Get(wolf).Value;
                 if (TryFindNearestEnemy(wolfPos, attackMoveRadiusSqr, out int bestIdx))
                 {
@@ -130,13 +139,25 @@ namespace WolfPack.Ecs
                 }
             }
 
-            // 2. Free idling / wandering wolves automatically defend against nearby enemies
+            // 2. Free idling / wandering wolves automatically defend against nearby enemies (per-wolf AggroSensor timer!)
             foreach (ProtoEntity wolf in _aspect.AutoAggroIdleWolves)
             {
                 // Skip if already queued by AttackMove loop
                 if (_aspect.AttackMoveOrder.Has(wolf))
                 {
                     continue;
+                }
+
+                if (_aspect.AggroSensor.Has(wolf))
+                {
+                    ref AggroSensor sensor = ref _aspect.AggroSensor.Get(wolf);
+                    sensor.ScanTimer -= dt;
+                    if (sensor.ScanTimer > 0f)
+                    {
+                        continue;
+                    }
+
+                    sensor.ScanTimer = ScanIntervalSeconds;
                 }
 
                 Vector3 wolfPos = _aspect.Position.Get(wolf).Value;

@@ -1,6 +1,6 @@
 namespace WolfPack.Units.WorldTargets
 {
-    public sealed class AttackTargetView : InteractableTargetBase
+    public class AttackTargetView : InteractableTargetBase
     {
     }
 }

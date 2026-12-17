@@ -16,6 +16,7 @@ namespace WolfPack.Ecs
         public ComponentPool<ResourcePointView> ResourcePointPool { get; }
         public System.Random Rng { get; }
         public Vector3 SpawnCenter { get; }
+        public Vector3[] HunterPortalPositions { get; }
 
         public WolfPackAspect ActiveAspect { get; set; }
         public EcsFormationType CurrentFormation { get; set; } = EcsFormationType.Swarm;
@@ -31,13 +32,17 @@ namespace WolfPack.Ecs
             ComponentPool<OrderMarkerView> orderMarkerPool,
             ComponentPool<AttackTargetView> attackTargetPool,
             ComponentPool<ResourcePointView> resourcePointPool,
-            Vector3 spawnCenter)
+            Vector3 spawnCenter,
+            Vector3[] hunterPortalPositions)
         {
             WolfViewPool = wolfViewPool ?? throw new ArgumentNullException(nameof(wolfViewPool));
             OrderMarkerPool = orderMarkerPool ?? throw new ArgumentNullException(nameof(orderMarkerPool));
             AttackTargetPool = attackTargetPool ?? throw new ArgumentNullException(nameof(attackTargetPool));
             ResourcePointPool = resourcePointPool ?? throw new ArgumentNullException(nameof(resourcePointPool));
             SpawnCenter = spawnCenter;
+            HunterPortalPositions = hunterPortalPositions != null && hunterPortalPositions.Length > 0
+                ? hunterPortalPositions
+                : new[] { new Vector3(36f, 0f, 44f) };
             Rng = new System.Random(DefaultDeterministicSeed);
         }
 

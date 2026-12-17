@@ -41,6 +41,7 @@ namespace WolfPack.Ecs
         private CombatOrderEcsSystem _combatOrderSystem;
         private AutoAggroEcsSystem _autoAggroSystem;
         private CombatExecutionEcsSystem _combatExecutionSystem;
+        private HunterAiAndCombatEcsSystem _hunterAiSystem;
         private EatExecutionEcsSystem _eatExecutionSystem;
         private DamageAndDeathEcsSystem _damageAndDeathSystem;
         private WolfVitalsEcsSystem _vitalsSystem;
@@ -100,6 +101,7 @@ namespace WolfPack.Ecs
             _combatOrderSystem = new CombatOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
             _autoAggroSystem = new AutoAggroEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
             _combatExecutionSystem = new CombatExecutionEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
+            _hunterAiSystem = new HunterAiAndCombatEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache.Map);
             _eatExecutionSystem = new EatExecutionEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
             _damageAndDeathSystem = new DamageAndDeathEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
             _vitalsSystem = new WolfVitalsEcsSystem(_aspect, _balanceService);
@@ -126,6 +128,7 @@ namespace WolfPack.Ecs
                 .AddSystem(_combatOrderSystem)
                 .AddSystem(_autoAggroSystem)
                 .AddSystem(_combatExecutionSystem)
+                .AddSystem(_hunterAiSystem)
                 .AddSystem(_eatExecutionSystem)
                 .AddSystem(_damageAndDeathSystem)
                 .AddSystem(_vitalsSystem)
@@ -162,6 +165,7 @@ namespace WolfPack.Ecs
             _combatOrderSystem.Run();
             _autoAggroSystem.Run();
             _combatExecutionSystem.Run();
+            _hunterAiSystem.Run();
             _eatExecutionSystem.Run();
             _damageAndDeathSystem.Run();
             _vitalsSystem.Run();

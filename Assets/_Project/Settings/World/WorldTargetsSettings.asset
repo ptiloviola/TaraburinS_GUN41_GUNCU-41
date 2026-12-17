@@ -18,7 +18,15 @@ MonoBehaviour:
     InitialAttackTargets: 4
     InitialResourcePoints: 4
     TargetPrewarmCount: 10
-    AttackTargetMaxHealth: 985.6322
+    AttackTargetMaxHealth: 223.56325
     AttackTargetInteractionRadius: 2.4
     ResourcePointMaxHealth: 1294.2529
     ResourcePointInteractionRadius: 2.55
+    HunterMoveSpeed: 3.032184
+    HunterBackpedalSpeed: 2.4850574
+    HunterShootRange: 13.561303
+    HunterKiteDistance: 9.5
+    HunterShotDamage: 24
+    HunterFireCooldown: 2.6825671
+    HunterKnockbackForce: 9
+    HunterDeathDuration: 2.1

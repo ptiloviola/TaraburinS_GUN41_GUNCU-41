@@ -39,6 +39,7 @@ namespace WolfPack.Ecs
         [SerializeField] private ChunkBurstVfxView _chunkBurstVfxPrefab;
         [SerializeField] private Transform _vfxPoolContainer;
         [SerializeField] private Transform _spawnCenterTransform;
+        [SerializeField] private Transform[] _hunterPortalTransforms;
 
         [Header("UI & Debug Views")]
         [SerializeField] private EcsHudView _ecsHudView;
@@ -75,6 +76,26 @@ namespace WolfPack.Ecs
             if (_flowFieldDebugView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(FlowFieldDebugView)}.");
 
             Vector3 spawnCenter = _spawnCenterTransform != null ? _spawnCenterTransform.position : Vector3.zero;
+            Vector3[] hunterPortalPositions;
+            if (_hunterPortalTransforms != null && _hunterPortalTransforms.Length > 0)
+            {
+                hunterPortalPositions = new Vector3[_hunterPortalTransforms.Length];
+                for (int i = 0; i < _hunterPortalTransforms.Length; i++)
+                {
+                    hunterPortalPositions[i] = _hunterPortalTransforms[i] != null
+                        ? _hunterPortalTransforms[i].position
+                        : new Vector3(36f, 0f, 44f);
+                }
+            }
+            else
+            {
+                hunterPortalPositions = new[]
+                {
+                    new Vector3(-54f, 0f, 54f),
+                    new Vector3(36f, 0f, 44f),
+                    new Vector3(54f, 0f, -54f)
+                };
+            }
 
             // 1. Read-Only SO blueprints -> 3-Layer RuntimeBalanceService
             Container.Bind<WolfUnitConfig>().FromInstance(_wolfUnitConfig).AsSingle();
@@ -121,7 +142,7 @@ namespace WolfPack.Ecs
 
             Container.Bind<EcsWorldState>()
                 .AsSingle()
-                .WithArguments(spawnCenter);
+                .WithArguments(spawnCenter, hunterPortalPositions);
 
             // 3. UI & Debug Views (Strict Passive MVP)
             Container.Bind<EcsHudView>().FromInstance(_ecsHudView).AsSingle();

@@ -116,6 +116,7 @@ namespace WolfPack.Ecs
                 // Check if target enemy is still alive using generational ProtoPackedEntity (0 exceptions, ABA-safe!)
                 if (!atk.TargetEntity.TryUnpack(_world, out ProtoEntity enemyEntity)
                     || !_aspect.EnemyTag.Has(enemyEntity)
+                    || _aspect.DeadEnemyState.Has(enemyEntity)
                     || !_aspect.EnemyHealth.Has(enemyEntity)
                     || _aspect.EnemyHealth.Get(enemyEntity).Current <= 0f)
                 {
@@ -157,10 +158,20 @@ namespace WolfPack.Ecs
                     atk.RepathTimer -= dt;
                     if (atk.RepathTimer <= 0f)
                     {
-                        atk.RepathTimer = ApproachingRepathInterval * NextRange(rng, 0.75f, 1.35f);
+                        atk.RepathTimer = ApproachingRepathInterval * NextRange(rng, 0.70f, 1.25f);
+                        // Track moving hunters dynamically so chasing wolves pursue them continuously!
+                        Vector3 slotToEnemy = enemyPos - atk.AssignedSlot;
+                        slotToEnemy.y = 0f;
+                        if (slotToEnemy.sqrMagnitude > (ringRadius + 1.2f) * (ringRadius + 1.2f))
+                        {
+                            Vector3 fromEnemy = toEnemy.sqrMagnitude > 0.01f ? -toEnemy.normalized : Vector3.forward;
+                            atk.AssignedSlot = NavMeshQueryHelper.SampleNavMeshOrFallback(enemyPos + fromEnemy * ringRadius, enemyPos);
+                        }
+
                         ref MoveIntent intent = ref _aspect.MoveIntent.Get(wolf);
                         intent.Destination = atk.AssignedSlot;
                         intent.GroupTargetCenter = enemyPos;
+                        intent.ClosestDistToGoal = float.MaxValue;
                     }
 
                     continue;

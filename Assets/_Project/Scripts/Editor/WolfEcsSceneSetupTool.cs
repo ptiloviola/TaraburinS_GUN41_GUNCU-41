@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
@@ -26,7 +27,11 @@ namespace WolfPack.Editor
         private const string AnimatorControllerPath = "Assets/_Project/Animations/WolfAnimatorController.controller";
         private const string WolfEcsPrefabPath = "Assets/_Project/Prefabs/Units/WolfUnitEcs.prefab";
         private const string OrderMarkerPrefabPath = "Assets/_Project/Prefabs/WorldTargets/OrderMarker.prefab";
-        private const string AttackTargetPrefabPath = "Assets/_Project/Prefabs/WorldTargets/AttackTarget.prefab";
+        private const string HunterSourcePrefabPath = "Assets/GAMWILL/Zombie Shooter Series Farmer Cowboy/Prefab/T_Pose.prefab";
+        private const string HunterAnimRoot = "Assets/GAMWILL/Zombie Shooter Series Farmer Cowboy/Animation/";
+        private const string HunterMuzzleMatPath = "Assets/GAMWILL/Zombie Shooter Series Farmer Cowboy/Material/Muzzle.mat";
+        private const string HunterAnimatorControllerPath = "Assets/_Project/Animations/HunterAnimatorController.controller";
+        private const string HunterEcsPrefabPath = "Assets/_Project/Prefabs/WorldTargets/HunterEnemyEcs.prefab";
         private const string ResourcePointPrefabPath = "Assets/_Project/Prefabs/WorldTargets/ResourcePoint.prefab";
         private const string GroundDecalPrefabPath = "Assets/_Project/Prefabs/Vfx/GroundDecal.prefab";
         private const string ChunkBurstVfxPrefabPath = "Assets/_Project/Prefabs/Vfx/ChunkBurstVfx.prefab";
@@ -56,12 +61,13 @@ namespace WolfPack.Editor
             RtsCameraSettings cameraSettings = LoadRequiredAsset<RtsCameraSettings>(CameraSettingsPath);
             InputSettings inputSettings = LoadRequiredAsset<InputSettings>(InputSettingsPath);
             OrderMarkerView orderMarkerPrefab = LoadRequiredComponent<OrderMarkerView>(OrderMarkerPrefabPath);
-            AttackTargetView attackTargetPrefab = LoadRequiredComponent<AttackTargetView>(AttackTargetPrefabPath);
             ResourcePointView resourcePointPrefab = LoadRequiredComponent<ResourcePointView>(ResourcePointPrefabPath);
             GroundDecalView groundDecalPrefab = LoadRequiredComponent<GroundDecalView>(GroundDecalPrefabPath);
             ChunkBurstVfxView chunkBurstVfxPrefab = LoadRequiredComponent<ChunkBurstVfxView>(ChunkBurstVfxPrefabPath);
 
             WolfEcsView wolfEcsPrefab = CreateOrUpdateWolfEcsPrefab(controller);
+            AnimatorController hunterController = CreateOrUpdateHunterAnimatorController();
+            HunterEcsView hunterEcsPrefab = CreateOrUpdateHunterEcsPrefab(hunterController);
 
             BuildEcsScene(
                 groupSettings,
@@ -75,7 +81,7 @@ namespace WolfPack.Editor
                 inputSettings,
                 wolfEcsPrefab,
                 orderMarkerPrefab,
-                attackTargetPrefab,
+                hunterEcsPrefab,
                 resourcePointPrefab,
                 groundDecalPrefab,
                 chunkBurstVfxPrefab);
@@ -233,6 +239,14 @@ namespace WolfPack.Editor
             spawnCenter.transform.SetParent(systemsRoot.transform, false);
             spawnCenter.transform.position = new Vector3(0f, 0f, -4f);
 
+            // 3 Hunter Spawn & Escape Portals (North-West, North-East Pen, South-East)
+            Transform[] hunterPortals =
+            {
+                CreateHunterPortal(systemsRoot.transform, "HunterPortal_NorthWest", new Vector3(-54f, 0f, 54f)),
+                CreateHunterPortal(systemsRoot.transform, "HunterPortal_NorthEastPen", new Vector3(36f, 0f, 44f)),
+                CreateHunterPortal(systemsRoot.transform, "HunterPortal_SouthEast", new Vector3(54f, 0f, -54f))
+            };
+
             // 4. EventSystem (New Input System)
             GameObject eventSystemGo = new GameObject("EventSystem");
             eventSystemGo.AddComponent<EventSystem>();
@@ -272,6 +286,7 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_chunkBurstVfxPrefab", chunkBurstVfxPrefab);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_vfxPoolContainer", vfxPoolContainer.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_spawnCenterTransform", spawnCenter.transform);
+            SetSerializedTransformArray(ecsInstaller, "_hunterPortalTransforms", hunterPortals);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_ecsHudView", ecsHudView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_selectionBoxView", selectionBoxView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_performanceOverlayView", perfOverlayView);
@@ -331,19 +346,20 @@ namespace WolfPack.Editor
             Button btnSpawn50 = WolfProjectSetupTool.CreateButton(spawnRow, "+50 Волков", new Color(0.14f, 0.42f, 0.56f, 1f), uiFont);
 
             Transform targetRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
-            Button btnSpawnEnemy = WolfProjectSetupTool.CreateButton(targetRow, "+ Враг", new Color(0.72f, 0.24f, 0.18f, 1f), uiFont);
+            Button btnSpawnEnemy = WolfProjectSetupTool.CreateButton(targetRow, "+ Охотник", new Color(0.72f, 0.24f, 0.18f, 1f), uiFont);
             Button btnSpawnFood = WolfProjectSetupTool.CreateButton(targetRow, "+ Еда", new Color(0.76f, 0.54f, 0.14f, 1f), uiFont);
 
             Transform actionRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
-            Button btnSelectAll = WolfProjectSetupTool.CreateButton(actionRow, "Выбрать всех (Space)", new Color(0.24f, 0.40f, 0.62f, 1f), uiFont);
-            Button btnReset = WolfProjectSetupTool.CreateButton(actionRow, "Сбросить стаю", new Color(0.52f, 0.18f, 0.22f, 1f), uiFont);
+            Button btnSelectAll = WolfProjectSetupTool.CreateButton(actionRow, "Всех (Space)", new Color(0.24f, 0.40f, 0.62f, 1f), uiFont);
+            Button btnDismiss = WolfProjectSetupTool.CreateButton(actionRow, "Распустить (Del)", new Color(0.58f, 0.36f, 0.20f, 1f), uiFont);
+            Button btnReset = WolfProjectSetupTool.CreateButton(actionRow, "Сброс", new Color(0.52f, 0.18f, 0.22f, 1f), uiFont);
 
             Button btnFormation = WolfProjectSetupTool.CreateButton(panelGo.transform, "Строй: Рой (Swarm)", new Color(0.32f, 0.28f, 0.56f, 1f), uiFont);
             TMP_Text formationBtnText = btnFormation.GetComponentInChildren<TMP_Text>();
 
             TMP_Text hintText = WolfProjectSetupTool.CreateLabel(
                 panelGo.transform,
-                "ЛКМ/Рамка: выбор | Space: всех | ПКМ: строй/атака/еда | F: атака-ход\nF1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field",
+                "ЛКМ/Рамка: выбор | Space: всех | Del: распустить | K: тест урона\nПКМ: строй/атака/еда | F: атака-ход | F1-F4: оверлеи",
                 11.5f,
                 FontStyles.Italic,
                 new Color(0.75f, 0.82f, 0.90f, 1f),
@@ -362,12 +378,255 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(hudView, "_selectAllButton", btnSelectAll);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnEnemyButton", btnSpawnEnemy);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnFoodButton", btnSpawnFood);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_dismissSelectedButton", btnDismiss);
 
             SelectionBoxView selectionBoxView = WolfProjectSetupTool.CreateSelectionBox(canvasGo, canvas);
             PerformanceOverlayView perfOverlayView = WolfProjectSetupTool.CreatePerformanceOverlay(canvasGo, uiFont);
             RuntimeBalanceWindowView balanceWindowView = WolfProjectSetupTool.CreateRuntimeBalanceWindow(canvasGo, uiFont);
 
             return (hudView, selectionBoxView, perfOverlayView, balanceWindowView);
+        }
+
+        private static AnimatorController CreateOrUpdateHunterAnimatorController()
+        {
+            EnsureClipLoopSetting(HunterAnimRoot + "Idle_Gun.fbx", true);
+            EnsureClipLoopSetting(HunterAnimRoot + "Run_Front.fbx", true);
+            EnsureClipLoopSetting(HunterAnimRoot + "Run_Back.fbx", true);
+            EnsureClipLoopSetting(HunterAnimRoot + "Run_Shooter.fbx", true);
+            EnsureClipLoopSetting(HunterAnimRoot + "Run_Damage.fbx", false);
+            EnsureClipLoopSetting(HunterAnimRoot + "Death.fbx", false);
+
+            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(HunterAnimatorControllerPath) != null)
+            {
+                AssetDatabase.DeleteAsset(HunterAnimatorControllerPath);
+            }
+
+            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(HunterAnimatorControllerPath);
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+            AnimatorState idle = AddHunterState(sm, "Idle_Gun", LoadFirstClipFromFbx(HunterAnimRoot + "Idle_Gun.fbx"), new Vector3(240f, 60f, 0f));
+            AddHunterState(sm, "Run_Front", LoadFirstClipFromFbx(HunterAnimRoot + "Run_Front.fbx"), new Vector3(240f, 130f, 0f));
+            AddHunterState(sm, "Run_Back", LoadFirstClipFromFbx(HunterAnimRoot + "Run_Back.fbx"), new Vector3(240f, 200f, 0f));
+            AddHunterState(sm, "Run_Shooter", LoadFirstClipFromFbx(HunterAnimRoot + "Run_Shooter.fbx"), new Vector3(480f, 60f, 0f));
+            AddHunterState(sm, "Run_Damage", LoadFirstClipFromFbx(HunterAnimRoot + "Run_Damage.fbx"), new Vector3(480f, 130f, 0f));
+            AddHunterState(sm, "Death", LoadFirstClipFromFbx(HunterAnimRoot + "Death.fbx"), new Vector3(480f, 200f, 0f));
+            sm.defaultState = idle;
+
+            EditorUtility.SetDirty(controller);
+            return controller;
+        }
+
+        private static HunterEcsView CreateOrUpdateHunterEcsPrefab(AnimatorController hunterController)
+        {
+            GameObject sourcePrefab = LoadRequiredAsset<GameObject>(HunterSourcePrefabPath);
+            Material muzzleMat = AssetDatabase.LoadAssetAtPath<Material>(HunterMuzzleMatPath);
+            Material barBgMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarBg.mat", new Color(0.12f, 0.12f, 0.14f, 1f));
+            Material barFillMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarRed.mat", new Color(0.95f, 0.24f, 0.24f, 1f));
+            Material tracerMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HunterTracer.mat", new Color(1.0f, 0.85f, 0.28f, 1f));
+
+            GameObject root = new GameObject("HunterEnemyEcs");
+            try
+            {
+                CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
+                collider.center = new Vector3(0f, 1.05f, 0f);
+                collider.radius = 0.65f;
+                collider.height = 2.1f;
+
+                NavMeshAgent navAgent = root.AddComponent<NavMeshAgent>();
+                navAgent.radius = 0.55f;
+                navAgent.height = 2.0f;
+                navAgent.speed = 4.4f;
+                navAgent.angularSpeed = 540f;
+                navAgent.acceleration = 18f;
+                navAgent.stoppingDistance = 0.25f;
+                navAgent.autoBraking = false;
+                navAgent.updateRotation = false;
+                navAgent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
+
+                GameObject modelInstance = (GameObject)PrefabUtility.InstantiatePrefab(sourcePrefab);
+                modelInstance.name = "CowboyModel";
+                modelInstance.transform.SetParent(root.transform, false);
+                modelInstance.transform.localPosition = Vector3.zero;
+                modelInstance.transform.localRotation = Quaternion.identity;
+                modelInstance.transform.localScale = Vector3.one * 1.18f;
+
+                Animator animator = modelInstance.GetComponent<Animator>();
+                if (animator == null)
+                {
+                    animator = modelInstance.AddComponent<Animator>();
+                }
+
+                animator.runtimeAnimatorController = hunterController;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+
+                Transform muzzleBone = FindChildRecursive(modelInstance.transform, "Muzzle_Bone");
+                GameObject muzzlePointGo = new GameObject("MuzzlePoint");
+                if (muzzleBone != null)
+                {
+                    muzzlePointGo.transform.SetParent(muzzleBone, false);
+                    muzzlePointGo.transform.localPosition = Vector3.zero;
+                }
+                else
+                {
+                    muzzlePointGo.transform.SetParent(root.transform, false);
+                    muzzlePointGo.transform.localPosition = new Vector3(0.2f, 1.25f, 0.95f);
+                }
+
+                GameObject muzzleFlash = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                muzzleFlash.name = "MuzzleFlash";
+                // Parent under root (scale 1.0) instead of Muzzle_Bone (scale 0.001 in FBX) so flash stays visible!
+                muzzleFlash.transform.SetParent(root.transform, false);
+                muzzleFlash.transform.localPosition = new Vector3(0.2f, 1.25f, 0.95f);
+                muzzleFlash.transform.localScale = Vector3.one * 0.55f;
+                UnityEngine.Object.DestroyImmediate(muzzleFlash.GetComponent<Collider>());
+                Renderer flashRenderer = muzzleFlash.GetComponent<Renderer>();
+                flashRenderer.sharedMaterial = muzzleMat != null ? muzzleMat : tracerMat;
+                flashRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                flashRenderer.receiveShadows = false;
+                muzzleFlash.SetActive(false);
+
+                GameObject tracerGo = new GameObject("BulletTracer");
+                tracerGo.transform.SetParent(root.transform, false);
+                LineRenderer tracerLine = tracerGo.AddComponent<LineRenderer>();
+                tracerLine.useWorldSpace = true;
+                tracerLine.positionCount = 2;
+                tracerLine.startWidth = 0.09f;
+                tracerLine.endWidth = 0.03f;
+                tracerLine.sharedMaterial = tracerMat;
+                tracerLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                tracerLine.receiveShadows = false;
+                tracerLine.enabled = false;
+
+                WorldHealthBarView healthBar = WolfProjectSetupTool.AttachWorldHealthBar(root.transform, 2.55f, barBgMat, barFillMat);
+                HunterEcsView hunterView = root.AddComponent<HunterEcsView>();
+                WolfProjectSetupTool.SetSerializedReference(hunterView, "_healthBarView", healthBar);
+                WolfProjectSetupTool.SetSerializedReference(hunterView, "_animator", animator);
+                WolfProjectSetupTool.SetSerializedReference(hunterView, "_muzzlePoint", muzzlePointGo.transform);
+                WolfProjectSetupTool.SetSerializedReference(hunterView, "_muzzleFlashObject", muzzleFlash);
+                WolfProjectSetupTool.SetSerializedReference(hunterView, "_tracerLine", tracerLine);
+                WolfProjectSetupTool.SetSerializedReference(hunterView, "_bodyCollider", collider);
+                WolfProjectSetupTool.SetSerializedReference(hunterView, "_navMeshAgent", navAgent);
+
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, HunterEcsPrefabPath);
+                return saved.GetComponent<HunterEcsView>();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static Transform CreateHunterPortal(Transform parent, string portalName, Vector3 worldPosition)
+        {
+            Material frameMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HunterPortalFrame.mat", new Color(0.22f, 0.14f, 0.10f, 1f));
+            Material glowMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HunterPortalGlow.mat", new Color(0.88f, 0.24f, 0.12f, 1f));
+
+            GameObject portal = new GameObject(portalName);
+            portal.transform.SetParent(parent, false);
+            portal.transform.position = worldPosition;
+            portal.transform.rotation = Quaternion.LookRotation(new Vector3(-worldPosition.x, 0f, -worldPosition.z).normalized, Vector3.up);
+
+            CreatePortalBox(portal.transform, "Pillar_Left", new Vector3(-1.45f, 1.8f, 0f), new Vector3(0.45f, 3.6f, 0.55f), frameMat);
+            CreatePortalBox(portal.transform, "Pillar_Right", new Vector3(1.45f, 1.8f, 0f), new Vector3(0.45f, 3.6f, 0.55f), frameMat);
+            CreatePortalBox(portal.transform, "Arch_Top", new Vector3(0f, 3.65f, 0f), new Vector3(3.45f, 0.55f, 0.65f), frameMat);
+            CreatePortalBox(portal.transform, "PortalEnergy", new Vector3(0f, 1.75f, 0f), new Vector3(2.45f, 3.25f, 0.12f), glowMat);
+
+            return portal.transform;
+        }
+
+        private static void SetSerializedTransformArray(UnityEngine.Object target, string propertyName, Transform[] values)
+        {
+            SerializedObject so = new SerializedObject(target);
+            SerializedProperty prop = so.FindProperty(propertyName);
+            if (prop != null && prop.isArray)
+            {
+                prop.arraySize = values.Length;
+                for (int i = 0; i < values.Length; i++)
+                {
+                    prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+                }
+
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        private static void CreatePortalBox(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
+            Renderer r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.receiveShadows = false;
+        }
+
+        private static void EnsureClipLoopSetting(string fbxPath, bool shouldLoop)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+            if (importer == null)
+            {
+                return;
+            }
+
+            ModelImporterClipAnimation[] clips = importer.clipAnimations;
+            if (clips == null || clips.Length == 0)
+            {
+                clips = importer.defaultClipAnimations;
+            }
+
+            bool changed = false;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i].loopTime != shouldLoop)
+                {
+                    clips[i].loopTime = shouldLoop;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                importer.clipAnimations = clips;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static AnimationClip LoadFirstClipFromFbx(string fbxPath)
+        {
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(fbxPath);
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is AnimationClip clip && !clip.name.StartsWith("__preview__", StringComparison.Ordinal))
+                {
+                    return clip;
+                }
+            }
+
+            throw new InvalidOperationException($"[WolfEcsSceneSetupTool] No AnimationClip found inside '{fbxPath}'.");
+        }
+
+        private static AnimatorState AddHunterState(AnimatorStateMachine sm, string stateName, AnimationClip clip, Vector3 pos)
+        {
+            AnimatorState state = sm.AddState(stateName, pos);
+            state.motion = clip;
+            return state;
+        }
+
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root == null) return null;
+            if (string.Equals(root.name, targetName, StringComparison.OrdinalIgnoreCase)) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindChildRecursive(root.GetChild(i), targetName);
+                if (found != null) return found;
+            }
+
+            return null;
         }
 
         private static void EnsureSceneInBuildSettings(string scenePath)

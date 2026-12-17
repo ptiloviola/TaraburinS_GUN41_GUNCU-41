@@ -45,14 +45,15 @@ namespace WolfPack.Ecs
         {
             _world = systems.World();
             ref readonly WorldTargetsBalanceData cfg = ref _balanceService.WorldTargets;
-            _worldState.AttackTargetPool.Prewarm(Mathf.Max(cfg.TargetPrewarmCount, cfg.InitialAttackTargets));
+            int initialCount = Mathf.Min(cfg.InitialAttackTargets, 2); // Start with 1-2 hunters stepping out of the portal
+            _worldState.AttackTargetPool.Prewarm(Mathf.Max(cfg.TargetPrewarmCount, initialCount));
 
-            for (int i = 0; i < cfg.InitialAttackTargets; i++)
+            for (int i = 0; i < initialCount; i++)
             {
-                SpawnRandomEnemy();
+                SpawnHunterFromPortal(i);
             }
 
-            _worldState.ActiveEnemies = _aspect.EnemyTag.Len();
+            _worldState.ActiveEnemies = _aspect.EnemyTag.Len() - _aspect.DeadEnemyState.Len();
         }
 
         public void Run()
@@ -62,10 +63,10 @@ namespace WolfPack.Ecs
             {
                 for (int i = 0; i < toSpawn; i++)
                 {
-                    SpawnRandomEnemy();
+                    SpawnHunterFromPortal(i);
                 }
 
-                _worldState.ActiveEnemies = _aspect.EnemyTag.Len();
+                _worldState.ActiveEnemies = _aspect.EnemyTag.Len() - _aspect.DeadEnemyState.Len();
             }
         }
 
@@ -76,6 +77,7 @@ namespace WolfPack.Ecs
                 return;
             }
 
+            float dt = Time.deltaTime;
             Quaternion camRot = _sceneCamera.transform.rotation;
             foreach (ProtoEntity entity in _aspect.ActiveEnemies)
             {
@@ -83,6 +85,10 @@ namespace WolfPack.Ecs
                 if (view != null)
                 {
                     view.SyncHealthBarBillboard(camRot);
+                    if (view is HunterEcsView hunterView)
+                    {
+                        hunterView.TickVfx(dt);
+                    }
                 }
             }
         }
@@ -96,6 +102,16 @@ namespace WolfPack.Ecs
 
             _destroyScratch.Clear();
             foreach (ProtoEntity entity in _aspect.ActiveEnemies)
+            {
+                _destroyScratch.Add(entity);
+            }
+
+            foreach (ProtoEntity entity in _aspect.DyingEnemies)
+            {
+                _destroyScratch.Add(entity);
+            }
+
+            foreach (ProtoEntity entity in _aspect.HunterCorpses)
             {
                 _destroyScratch.Add(entity);
             }
@@ -120,20 +136,45 @@ namespace WolfPack.Ecs
             _worldState.ActiveEnemies = 0;
         }
 
-        private void SpawnRandomEnemy()
+        private void SpawnHunterFromPortal(int offsetIndex)
         {
             ref readonly WorldTargetsBalanceData cfg = ref _balanceService.WorldTargets;
-            Vector3 spawnPos = FindValidRandomNavMeshPosition(cfg.SpawnAreaHalfExtents);
-            float maxHp = Mathf.Max(10f, cfg.AttackTargetMaxHealth);
-            float radius = Mathf.Max(0.8f, cfg.AttackTargetInteractionRadius);
+            Vector3[] portals = _worldState.HunterPortalPositions;
+            int portalIdx = portals.Length > 1 ? _worldState.Rng.Next(portals.Length) : 0;
+            Vector3 portalPos = portals[portalIdx];
+            Vector3 toCenter = _worldState.SpawnCenter - portalPos;
+            toCenter.y = 0f;
+            Vector3 exitDir = toCenter.sqrMagnitude > 0.01f ? toCenter.normalized : Vector3.back;
+            Vector3 side = Vector3.Cross(Vector3.up, exitDir);
 
-            AttackTargetView view = _worldState.AttackTargetPool.Spawn(spawnPos, Quaternion.identity);
+            float lateralJitter = ((float)_worldState.Rng.NextDouble() * 2f - 1f) * 1.4f + (offsetIndex % 3 - 1) * 0.9f;
+            Vector3 rawSpawn = portalPos + exitDir * (2.2f + (offsetIndex % 2) * 1.1f) + side * lateralJitter;
+            Vector3 spawnPos = NavMesh.SamplePosition(rawSpawn, out NavMeshHit hit, 4.5f, NavMesh.AllAreas)
+                ? hit.position
+                : portalPos;
+
+            float maxHp = Mathf.Max(20f, cfg.AttackTargetMaxHealth);
+            float radius = Mathf.Max(1.0f, cfg.AttackTargetInteractionRadius);
+            float yawDeg = Mathf.Atan2(exitDir.x, exitDir.z) * Mathf.Rad2Deg;
+
+            AttackTargetView view = _worldState.AttackTargetPool.Spawn(spawnPos, Quaternion.Euler(0f, yawDeg, 0f));
             view.Initialize(_sceneCamera, maxHp, radius, NoOpDepletedCallback);
+            if (view is HunterEcsView hunterView)
+            {
+                hunterView.WarpNav(spawnPos);
+            }
 
             _aspect.EnemyTag.NewEntity(out ProtoEntity entity);
 
+            ref TeamId team = ref _aspect.TeamId.Add(entity);
+            team.Value = TeamId.TeamEnemy;
+
             ref Position pos = ref _aspect.Position.Add(entity);
             pos.Value = spawnPos;
+
+            ref Heading heading = ref _aspect.Heading.Add(entity);
+            heading.Forward = exitDir;
+            heading.YawDeg = yawDeg;
 
             ref EnemyHealth health = ref _aspect.EnemyHealth.Add(entity);
             health.Max = maxHp;
@@ -142,37 +183,20 @@ namespace WolfPack.Ecs
             ref InteractionRing ring = ref _aspect.InteractionRing.Add(entity);
             ring.Radius = radius;
 
+            ref HunterAiState ai = ref _aspect.HunterAiState.Add(entity);
+            ai.PortalPosition = portalPos;
+            ai.MoveTarget = _worldState.SpawnCenter;
+            ai.FireCooldown = 0.65f + (float)_worldState.Rng.NextDouble() * 0.45f;
+            ai.DamageFlinchTimer = 0f;
+            ai.RepathTimer = 0f;
+            ai.ShootAnimTimer = 0f;
+            ai.AnimHash = HunterEcsView.AnimIdleGun;
+            ai.AnimRevision = 1;
+            ai.AnimForceRestart = false;
+            ai.Mode = HunterAiState.ModeHunting;
+
             ref EnemyViewRef viewRef = ref _aspect.EnemyViewRef.Add(entity);
             viewRef.View = view;
-        }
-
-        private Vector3 FindValidRandomNavMeshPosition(Vector2 halfExtents)
-        {
-            System.Random rng = _worldState.Rng;
-            Vector3 spawnCenter = _worldState.SpawnCenter;
-
-            for (int i = 0; i < MaxRandomPlacementAttempts; i++)
-            {
-                float x = ((float)rng.NextDouble() * 2f - 1f) * halfExtents.x;
-                float z = ((float)rng.NextDouble() * 2f - 1f) * halfExtents.y;
-                Vector3 candidate = new Vector3(x, 0f, z);
-
-                Vector3 fromSpawn = candidate - spawnCenter;
-                fromSpawn.y = 0f;
-                if (fromSpawn.sqrMagnitude < MinDistFromSpawnCenterSqr)
-                {
-                    continue;
-                }
-
-                if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 3.5f, NavMesh.AllAreas))
-                {
-                    return hit.position;
-                }
-            }
-
-            return NavMesh.SamplePosition(spawnCenter + new Vector3(12f, 0f, 12f), out NavMeshHit fallback, 6f, NavMesh.AllAreas)
-                ? fallback.position
-                : Vector3.zero;
         }
     }
 }

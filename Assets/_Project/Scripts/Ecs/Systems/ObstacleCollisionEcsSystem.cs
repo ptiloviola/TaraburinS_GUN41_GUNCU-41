@@ -58,7 +58,7 @@ namespace WolfPack.Ecs
         {
             IReadOnlyList<MovingObstacle> blocks = _obstacleRegistry.MovingObstacles;
             IReadOnlyList<RotatingTurnstile> turnstiles = _obstacleRegistry.Turnstiles;
-            bool hasTargets = _aspect.EnemyTag.Len() > 0 || _aspect.FoodTag.Len() > 0 || _aspect.CorpseTag.Len() > 0;
+            bool hasTargets = _aspect.EnemyTag.Len() > 0 || _aspect.FoodTag.Len() > 0 || _aspect.CorpseTag.Len() > 0 || _aspect.HunterCorpseTag.Len() > 0;
 
             if (blocks.Count == 0 && turnstiles.Count == 0 && !hasTargets)
             {
@@ -243,10 +243,13 @@ namespace WolfPack.Ecs
                 foreach (ProtoEntity enemy in _aspect.ActiveEnemies)
                 {
                     ref Position targetPos = ref _aspect.Position.Get(enemy);
-                    if (PushTargetOutOfDynamicObstacles(ref targetPos, EnemyBodyRadius, blocks, turnstiles))
+                    WolfPack.Units.WorldTargets.AttackTargetView enemyView = _aspect.EnemyViewRef.Get(enemy).View;
+                    if (enemyView != null && !(enemyView is WolfPack.Units.WorldTargets.HunterEcsView))
                     {
-                        WolfPack.Units.WorldTargets.AttackTargetView enemyView = _aspect.EnemyViewRef.Get(enemy).View;
-                        if (enemyView != null) enemyView.transform.position = targetPos.Value;
+                        if (PushTargetOutOfDynamicObstacles(ref targetPos, EnemyBodyRadius, blocks, turnstiles))
+                        {
+                            enemyView.transform.position = targetPos.Value;
+                        }
                     }
 
                     PushWolvesOutOfTargetCircle(targetPos.Value, EnemyBodyRadius);
@@ -268,8 +271,8 @@ namespace WolfPack.Ecs
                 }
             }
 
-            // 4. Corpses as physical obstacles: living wolves step around them; moving blocks & turnstiles shove/spin & smear blood!
-            if (_aspect.CorpseTag.Len() > 0)
+            // 4. Corpses (both wolf & hunter!) as physical obstacles: living wolves step around them; blocks & turnstiles shove/spin & smear blood!
+            if (_aspect.CorpseTag.Len() > 0 || _aspect.HunterCorpseTag.Len() > 0)
             {
                 ResolveCorpsesPhysics(blocks, turnstiles);
             }
@@ -372,6 +375,83 @@ namespace WolfPack.Ecs
 
                 // Living wolves gently step around resting corpses (compact radius so narrow maze corridors never plug)
                 PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.62f);
+            }
+
+            // Hunter corpses: blocks & turnstiles shove, spin & grind them with bloody trails just like wolf corpses!
+            foreach (ProtoEntity hunterCorpse in _aspect.HunterCorpses)
+            {
+                ref Position corpsePos = ref _aspect.Position.Get(hunterCorpse);
+                ref Heading corpseHeading = ref _aspect.Heading.Get(hunterCorpse);
+                WolfPack.Units.WorldTargets.AttackTargetView view = _aspect.EnemyViewRef.Get(hunterCorpse).View;
+                bool corpseMoved = false;
+
+                for (int k = 0; k < blocks.Count; k++)
+                {
+                    MovingObstacle block = blocks[k];
+                    if (block == null || !block.isActiveAndEnabled) continue;
+
+                    Vector3 obsVel = block.CurrentVelocity;
+                    obsVel.y = 0f;
+                    if (Geometry2D.PushPointOutOfOrientedBoxXZ(
+                            block.transform,
+                            UnitCubeHalfExtents,
+                            corpsePos.Value,
+                            CorpseBodyRadius,
+                            obsVel,
+                            out Vector3 push))
+                    {
+                        float pushDist = push.magnitude;
+                        ApplyNavClampedPositionPush(ref corpsePos, push);
+                        float spinSign = Vector3.Cross(obsVel, push).y >= 0f ? 1f : -1f;
+                        corpseHeading.YawDeg = (corpseHeading.YawDeg + spinSign * pushDist * CorpseSpinDegreesPerMeter) % 360f;
+                        corpseMoved = true;
+                        EmitCorpseGrindBlood(corpsePos.Value, push, isCentrifugal: false);
+                    }
+                }
+
+                for (int t = 0; t < turnstiles.Count; t++)
+                {
+                    RotatingTurnstile ts = turnstiles[t];
+                    if (ts == null || !ts.isActiveAndEnabled || ts.BladeTransforms == null) continue;
+
+                    Vector3 hubPos = ts.RotorTransform.position;
+                    float cullR = ts.MaxBladeRadius + CorpseBodyRadius + 0.6f;
+                    float hdx = corpsePos.Value.x - hubPos.x;
+                    float hdz = corpsePos.Value.z - hubPos.z;
+                    if (hdx * hdx + hdz * hdz > cullR * cullR) continue;
+
+                    float spinDir = Mathf.Abs(ts.CurrentSpeedDegPerSec) > 0.001f ? Mathf.Sign(ts.CurrentSpeedDegPerSec) : 1f;
+                    Vector3 tangent = Vector3.Cross(Vector3.up * spinDir, new Vector3(hdx, 0f, hdz)).normalized;
+                    Transform[] blades = ts.BladeTransforms;
+
+                    for (int b = 0; b < blades.Length; b++)
+                    {
+                        Transform bladeTr = blades[b];
+                        if (bladeTr == null || !bladeTr.gameObject.activeInHierarchy) continue;
+
+                        if (Geometry2D.PushPointOutOfOrientedBoxXZ(
+                                bladeTr,
+                                UnitCubeHalfExtents,
+                                corpsePos.Value,
+                                CorpseBodyRadius,
+                                tangent,
+                                out Vector3 push))
+                        {
+                            float pushDist = push.magnitude;
+                            ApplyNavClampedPositionPush(ref corpsePos, push + tangent * (pushDist * 0.30f));
+                            corpseHeading.YawDeg = (corpseHeading.YawDeg + spinDir * pushDist * CorpseSpinDegreesPerMeter) % 360f;
+                            corpseMoved = true;
+                            EmitCorpseGrindBlood(corpsePos.Value, tangent + Vector3.up * 0.4f, isCentrifugal: true);
+                        }
+                    }
+                }
+
+                if (corpseMoved && view != null)
+                {
+                    view.transform.SetPositionAndRotation(corpsePos.Value, Quaternion.Euler(0f, corpseHeading.YawDeg, 0f));
+                }
+
+                PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.65f);
             }
         }
 

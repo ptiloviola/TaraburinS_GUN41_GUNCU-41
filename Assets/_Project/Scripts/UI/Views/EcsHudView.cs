@@ -19,6 +19,7 @@ namespace WolfPack.UI.Views
         [SerializeField] private Button _selectAllButton;
         [SerializeField] private Button _spawnEnemyButton;
         [SerializeField] private Button _spawnFoodButton;
+        [SerializeField] private Button _dismissSelectedButton;
 
         private string _lastStatsText = string.Empty;
         private string _lastFormationText = string.Empty;
@@ -29,6 +30,7 @@ namespace WolfPack.UI.Views
         public event Action OnSelectAllClicked;
         public event Action OnSpawnEnemyClicked;
         public event Action OnSpawnFoodClicked;
+        public event Action OnDismissSelectedClicked;
 
         private void OnEnable()
         {
@@ -40,6 +42,7 @@ namespace WolfPack.UI.Views
             if (_selectAllButton != null) _selectAllButton.onClick.AddListener(HandleSelectAll);
             if (_spawnEnemyButton != null) _spawnEnemyButton.onClick.AddListener(HandleSpawnEnemy);
             if (_spawnFoodButton != null) _spawnFoodButton.onClick.AddListener(HandleSpawnFood);
+            if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.AddListener(HandleDismissSelected);
         }
 
         private void OnDisable()
@@ -52,6 +55,7 @@ namespace WolfPack.UI.Views
             if (_selectAllButton != null) _selectAllButton.onClick.RemoveListener(HandleSelectAll);
             if (_spawnEnemyButton != null) _spawnEnemyButton.onClick.RemoveListener(HandleSpawnEnemy);
             if (_spawnFoodButton != null) _spawnFoodButton.onClick.RemoveListener(HandleSpawnFood);
+            if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.RemoveListener(HandleDismissSelected);
         }
 
         public void SetHeader(string text)
@@ -96,5 +100,6 @@ namespace WolfPack.UI.Views
         private void HandleSelectAll() => OnSelectAllClicked?.Invoke();
         private void HandleSpawnEnemy() => OnSpawnEnemyClicked?.Invoke();
         private void HandleSpawnFood() => OnSpawnFoodClicked?.Invoke();
+        private void HandleDismissSelected() => OnDismissSelectedClicked?.Invoke();
     }
 }

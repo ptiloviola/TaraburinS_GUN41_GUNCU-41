@@ -96,6 +96,7 @@ namespace WolfPack.Infrastructure.Balance
                     ResourcePointMaxHealth = 650f,
                     ResourcePointInteractionRadius = 2.55f
                 };
+            ApplyMissingWorldTargetsDefaults(ref _worldTargetsBalance);
 
             OnBalanceChanged?.Invoke();
         }
@@ -167,6 +168,18 @@ namespace WolfPack.Infrastructure.Balance
             {
                 data.DynamicObstacleLookahead = 6.8f;
             }
+        }
+
+        private static void ApplyMissingWorldTargetsDefaults(ref WorldTargetsBalanceData data)
+        {
+            if (data.HunterMoveSpeed <= 0.5f) data.HunterMoveSpeed = 4.4f;
+            if (data.HunterBackpedalSpeed <= 0.5f) data.HunterBackpedalSpeed = 2.6f;
+            if (data.HunterShootRange <= 1.0f) data.HunterShootRange = 15.5f;
+            if (data.HunterKiteDistance <= 1.0f) data.HunterKiteDistance = 9.5f;
+            if (data.HunterShotDamage <= 0.5f) data.HunterShotDamage = 24f;
+            if (data.HunterFireCooldown <= 0.1f) data.HunterFireCooldown = 1.15f;
+            if (data.HunterKnockbackForce <= 0.01f) data.HunterKnockbackForce = 9.0f;
+            if (data.HunterDeathDuration <= 0.2f) data.HunterDeathDuration = 2.1f;
         }
 
         public void UpdateWolfBalance(in WolfBalanceData updated)

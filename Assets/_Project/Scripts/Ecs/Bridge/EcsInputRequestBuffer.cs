@@ -139,6 +139,8 @@ namespace WolfPack.Ecs
         private int _pendingSpawnEnemyCount;
         private int _pendingSpawnFoodCount;
         private bool _pendingResetPack;
+        private bool _pendingDismissSelected;
+        private bool _pendingTestDamageSelected;
         private bool _pendingCycleFormation;
 
         public EcsInputRequestBuffer(
@@ -165,6 +167,8 @@ namespace WolfPack.Ecs
             _inputService.OnSecondaryPointerUp += HandleSecondaryUp;
             _inputService.OnSelectAllHotkeyPressed += EnqueueSelectAll;
             _inputService.OnAttackMoveHotkeyPressed += HandleAttackMoveHotkey;
+            _inputService.OnDismissSelectedHotkeyPressed += EnqueueDismissSelected;
+            _inputService.OnTestDamageSelectedHotkeyPressed += EnqueueTestDamageSelected;
         }
 
         public void Dispose()
@@ -175,6 +179,8 @@ namespace WolfPack.Ecs
             _inputService.OnSecondaryPointerUp -= HandleSecondaryUp;
             _inputService.OnSelectAllHotkeyPressed -= EnqueueSelectAll;
             _inputService.OnAttackMoveHotkeyPressed -= HandleAttackMoveHotkey;
+            _inputService.OnDismissSelectedHotkeyPressed -= EnqueueDismissSelected;
+            _inputService.OnTestDamageSelectedHotkeyPressed -= EnqueueTestDamageSelected;
         }
 
         public void Tick()
@@ -231,6 +237,38 @@ namespace WolfPack.Ecs
         {
             _pendingResetPack = true;
             _pendingSpawnCount = 0;
+        }
+
+        public void EnqueueDismissSelected()
+        {
+            _pendingDismissSelected = true;
+        }
+
+        public void EnqueueTestDamageSelected()
+        {
+            _pendingTestDamageSelected = true;
+        }
+
+        public bool TryConsumeDismissSelected()
+        {
+            if (!_pendingDismissSelected)
+            {
+                return false;
+            }
+
+            _pendingDismissSelected = false;
+            return true;
+        }
+
+        public bool TryConsumeTestDamageSelected()
+        {
+            if (!_pendingTestDamageSelected)
+            {
+                return false;
+            }
+
+            _pendingTestDamageSelected = false;
+            return true;
         }
 
         public void EnqueueCycleFormation()

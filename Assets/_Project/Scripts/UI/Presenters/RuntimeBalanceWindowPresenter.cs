@@ -290,6 +290,20 @@ namespace WolfPack.UI.Presenters
                 b => b.AttackDamagePerHit, (ref WolfBalanceData b, float v) => b.AttackDamagePerHit = v, true);
             AddWorldTargetsSlider(2, "HP врага (новые враги)", 50f, 2000f, "0", " HP",
                 b => b.AttackTargetMaxHealth, (ref WorldTargetsBalanceData b, float v) => b.AttackTargetMaxHealth = v, true);
+            AddWorldTargetsSlider(2, "Урон выстрела охотника", 5f, 80f, "0", " HP",
+                b => b.HunterShotDamage, (ref WorldTargetsBalanceData b, float v) => b.HunterShotDamage = v, true);
+            AddWorldTargetsSlider(2, "Перезарядка охотника", 0.3f, 3.5f, "0.00", " с",
+                b => b.HunterFireCooldown, (ref WorldTargetsBalanceData b, float v) => b.HunterFireCooldown = v, true);
+            AddWorldTargetsSlider(2, "Дальность стрельбы", 6f, 28f, "0.0", " м",
+                b => b.HunterShootRange, (ref WorldTargetsBalanceData b, float v) => b.HunterShootRange = v, true);
+            AddWorldTargetsSlider(2, "Отброс волка пулей", 0f, 18f, "0.0", "",
+                b => b.HunterKnockbackForce, (ref WorldTargetsBalanceData b, float v) => b.HunterKnockbackForce = v, true);
+            AddWorldTargetsSlider(2, "Скорость бега охотника", 1.5f, 10f, "0.0", " м/с",
+                b => b.HunterMoveSpeed, (ref WorldTargetsBalanceData b, float v) => b.HunterMoveSpeed = v, true);
+            AddWorldTargetsSlider(2, "Скорость отступления охотника", 1.0f, 7f, "0.0", " м/с",
+                b => b.HunterBackpedalSpeed, (ref WorldTargetsBalanceData b, float v) => b.HunterBackpedalSpeed = v);
+            AddWorldTargetsSlider(2, "Дистанция кайтинга охотника", 4f, 18f, "0.0", " м",
+                b => b.HunterKiteDistance, (ref WorldTargetsBalanceData b, float v) => b.HunterKiteDistance = v);
             AddWorldTargetsSlider(2, "Запас еды (новая еда)", 50f, 3000f, "0", "",
                 b => b.ResourcePointMaxHealth, (ref WorldTargetsBalanceData b, float v) => b.ResourcePointMaxHealth = v, true);
 

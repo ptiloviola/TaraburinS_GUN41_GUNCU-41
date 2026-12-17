@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Leopotam.EcsProto;
+using Leopotam.EcsProto.QoL;
 using UnityEngine;
 using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure;
@@ -72,6 +73,20 @@ namespace WolfPack.Ecs
                     SpawnWolves(initialCount);
                 }
 
+                changed = true;
+            }
+
+            if (_inputBuffer.TryConsumeDismissSelected())
+            {
+                if (DespawnSelectedWolves() > 0)
+                {
+                    changed = true;
+                }
+            }
+
+            if (_inputBuffer.TryConsumeTestDamageSelected())
+            {
+                ApplyTestDamageToSelectedWolves();
                 changed = true;
             }
 
@@ -168,6 +183,12 @@ namespace WolfPack.Ecs
                 vitals.Satiety = Mathf.Lerp(62f, 82f, (float)rng.NextDouble());
                 vitals.DuelCooldown = 0f;
 
+                ref TeamId team = ref _aspect.TeamId.Add(entity);
+                team.Value = TeamId.TeamPlayer;
+
+                ref AggroSensor sensor = ref _aspect.AggroSensor.Add(entity);
+                sensor.ScanTimer = (float)rng.NextDouble() * 0.22f;
+
                 ref BloodPawSmear bloodSmear = ref _aspect.BloodPawSmear.Add(entity);
                 bloodSmear = default;
 
@@ -242,6 +263,11 @@ namespace WolfPack.Ecs
                 _despawnScratch.Add(corpse);
             }
 
+            foreach (ProtoEntity hunterCorpse in _aspect.HunterCorpses)
+            {
+                _despawnScratch.Add(hunterCorpse);
+            }
+
             for (int i = 0; i < _despawnScratch.Count; i++)
             {
                 ProtoEntity entity = _despawnScratch[i];
@@ -256,7 +282,95 @@ namespace WolfPack.Ecs
                     }
                 }
 
+                if (_aspect.EnemyViewRef.Has(entity))
+                {
+                    ref EnemyViewRef enemyViewRef = ref _aspect.EnemyViewRef.Get(entity);
+                    if (enemyViewRef.View != null)
+                    {
+                        _worldState.AttackTargetPool.Despawn(enemyViewRef.View);
+                        enemyViewRef.View = null;
+                    }
+                }
+
                 _world.DelEntity(entity);
+            }
+
+            _despawnScratch.Clear();
+        }
+
+        private int DespawnSelectedWolves()
+        {
+            _despawnScratch.Clear();
+            foreach (ProtoEntity entity in _aspect.SelectedWolves)
+            {
+                _despawnScratch.Add(entity);
+            }
+
+            int count = _despawnScratch.Count;
+            for (int i = 0; i < count; i++)
+            {
+                ProtoEntity entity = _despawnScratch[i];
+                if (_aspect.WolfViewRef.Has(entity))
+                {
+                    ref WolfViewRef viewRef = ref _aspect.WolfViewRef.Get(entity);
+                    if (viewRef.View != null)
+                    {
+                        _worldState.WolfViewPool.Despawn(viewRef.View);
+                        viewRef.View = null;
+                    }
+                }
+
+                _world.DelEntity(entity);
+            }
+
+            _despawnScratch.Clear();
+            return count;
+        }
+
+        private void ApplyTestDamageToSelectedWolves()
+        {
+            _despawnScratch.Clear();
+            foreach (ProtoEntity entity in _aspect.SelectedWolves)
+            {
+                if (_aspect.DeadWolfState.Has(entity) || !_aspect.WolfVitals.Has(entity))
+                {
+                    continue;
+                }
+
+                ref WolfVitals vitals = ref _aspect.WolfVitals.Get(entity);
+                vitals.Health = Mathf.Max(0f, vitals.Health - 55f);
+                if (vitals.Health <= 0f)
+                {
+                    _despawnScratch.Add(entity);
+                }
+            }
+
+            float deathDur = _balanceService.Wolf.DeathAnimationDuration > 0.2f
+                ? _balanceService.Wolf.DeathAnimationDuration
+                : 2.0f;
+
+            for (int i = 0; i < _despawnScratch.Count; i++)
+            {
+                ProtoEntity entity = _despawnScratch[i];
+                if (_aspect.SelectedTag.Has(entity)) _aspect.SelectedTag.Del(entity);
+                if (_aspect.MovingTag.Has(entity)) _aspect.MovingTag.Del(entity);
+                if (_aspect.MoveOrderTag.Has(entity)) _aspect.MoveOrderTag.Del(entity);
+                if (_aspect.AttackTargetRef.Has(entity)) _aspect.AttackTargetRef.Del(entity);
+                if (_aspect.EatTargetRef.Has(entity)) _aspect.EatTargetRef.Del(entity);
+                if (_aspect.DuelState.Has(entity)) _aspect.DuelState.Del(entity);
+
+                ref DeadWolfState dead = ref _aspect.DeadWolfState.GetOrAdd(entity);
+                dead.DespawnTimer = deathDur;
+                dead.IsCorpseFrozen = false;
+
+                ref AmbientAnimState amb = ref _aspect.AmbientAnimState.GetOrAdd(entity);
+                amb.StateHash = GameConstants.AnimatorStates.Dead;
+                amb.CrossFadeDuration = 0.12f;
+                amb.ForceRestart = true;
+                amb.IsLyingPose = true;
+                amb.ClampHorizontalMotion = true;
+                amb.MaxHorizontalOffset = 0.0f;
+                amb.Revision++;
             }
 
             _despawnScratch.Clear();

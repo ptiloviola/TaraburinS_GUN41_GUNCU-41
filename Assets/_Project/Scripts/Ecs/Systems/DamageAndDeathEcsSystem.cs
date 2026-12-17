@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Leopotam.EcsProto;
 using Leopotam.EcsProto.QoL;
 using UnityEngine;
+using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Units;
 using WolfPack.Units.Vfx;
@@ -11,15 +12,19 @@ using WolfPack.Units.WorldTargets;
 namespace WolfPack.Ecs
 {
     /// <summary>
-    /// Resolves single-frame DamageEvent and DeathEvent entities (Stage 2, 0 GC).
-    /// Applies damage to EnemyHealth, updates HP bars, triggers PackVfxService blood bursts &amp; 3-layer death pools
-    /// (which moving blocks, rotating turnstiles, and wolf paws automatically smear across the snow!),
-    /// returns killed AttackTargetView back to ComponentPool, and clears all one-frame events.
+    /// Resolves single-frame DamageEvent, HunterShotEvent, and enemy Death animation lifecycle (Stage 2 + P0.1, 0 GC):
+    /// - Wolf bites -> EnemyHealth damage, hunter hit flinch, blood bursts; at 0 HP starts DeadEnemyState (Death anim + pool).
+    /// - Hunter shots -> WolfVitals damage, directional blood spray, physical knockback + stagger; at 0 HP starts DeadWolfState.
+    /// - Ticks DyingEnemies so hunters play their full Death.fbx animation before cleanly returning to ComponentPool!
     /// </summary>
     public sealed class DamageAndDeathEcsSystem : IProtoInitSystem, IProtoRunSystem
     {
+        private const float MaxSimDeltaTime = 0.05f;
         private const float HitBloodBurstIntensity = 1.15f;
         private const float KillBloodBurstIntensity = 1.90f;
+        private const float ShotBloodBurstIntensity = 1.55f;
+        private const float ShotStaggerSeconds = 0.22f;
+        private const float HunterFlinchSeconds = 0.24f;
 
         private readonly WolfPackAspect _aspect;
         private readonly EcsWorldState _worldState;
@@ -27,7 +32,9 @@ namespace WolfPack.Ecs
         private readonly PackVfxService _vfxService;
 
         private readonly List<ProtoEntity> _eventCleanupScratch = new List<ProtoEntity>(256);
-        private readonly List<ProtoEntity> _killedEnemiesScratch = new List<ProtoEntity>(32);
+        private readonly List<ProtoEntity> _dyingEnemiesScratch = new List<ProtoEntity>(32);
+        private readonly List<ProtoEntity> _despawnEnemiesScratch = new List<ProtoEntity>(32);
+        private readonly List<ProtoEntity> _killedWolvesScratch = new List<ProtoEntity>(32);
 
         private ProtoWorld _world;
 
@@ -50,15 +57,69 @@ namespace WolfPack.Ecs
 
         public void Run()
         {
-            if (_aspect.DamageEvent.Len() == 0 && _aspect.DeathEvent.Len() == 0)
+            float rawDt = Time.deltaTime;
+            float dt = rawDt > 0.0001f ? Mathf.Min(rawDt, MaxSimDeltaTime) : 0.016f;
+
+            // 1. Tick dying enemies playing their Death.fbx animation before returning to pool
+            if (_aspect.DeadEnemyState.Len() > 0)
+            {
+                _despawnEnemiesScratch.Clear();
+                foreach (ProtoEntity enemy in _aspect.DyingEnemies)
+                {
+                    ref DeadEnemyState dead = ref _aspect.DeadEnemyState.Get(enemy);
+                    dead.DespawnTimer -= dt;
+                    if (dead.DespawnTimer <= 0f)
+                    {
+                        _despawnEnemiesScratch.Add(enemy);
+                    }
+                }
+
+                bool keepCorpses = _balanceService.Wolf.KeepCorpsesAsObstaclesByDefault;
+                for (int i = 0; i < _despawnEnemiesScratch.Count; i++)
+                {
+                    ProtoEntity enemy = _despawnEnemiesScratch[i];
+                    AttackTargetView view = _aspect.EnemyViewRef.Has(enemy) ? _aspect.EnemyViewRef.Get(enemy).View : null;
+
+                    if (keepCorpses && view is HunterEcsView hunterView)
+                    {
+                        hunterView.FreezeAsCorpse();
+                        if (_aspect.EnemyTag.Has(enemy)) _aspect.EnemyTag.Del(enemy);
+                        if (_aspect.HunterAiState.Has(enemy)) _aspect.HunterAiState.Del(enemy);
+                        if (_aspect.DeadEnemyState.Has(enemy)) _aspect.DeadEnemyState.Del(enemy);
+                        if (_aspect.EnemyHealth.Has(enemy)) _aspect.EnemyHealth.Del(enemy);
+                        if (_aspect.InteractionRing.Has(enemy)) _aspect.InteractionRing.Del(enemy);
+                        _aspect.HunterCorpseTag.GetOrAdd(enemy);
+                    }
+                    else
+                    {
+                        if (view != null)
+                        {
+                            _worldState.AttackTargetPool.Despawn(view);
+                            _aspect.EnemyViewRef.Get(enemy).View = null;
+                        }
+
+                        _world.DelEntity(enemy);
+                    }
+                }
+
+                if (_despawnEnemiesScratch.Count > 0)
+                {
+                    _worldState.ActiveEnemies = _aspect.EnemyTag.Len() - _aspect.DeadEnemyState.Len();
+                }
+            }
+
+            if (_aspect.DamageEvent.Len() == 0 && _aspect.HunterShotEvent.Len() == 0 && _aspect.DeathEvent.Len() == 0)
             {
                 return;
             }
 
             ref readonly WolfBalanceData wolfBalance = ref _balanceService.Wolf;
+            ref readonly WorldTargetsBalanceData targetsCfg = ref _balanceService.WorldTargets;
             _eventCleanupScratch.Clear();
-            _killedEnemiesScratch.Clear();
+            _dyingEnemiesScratch.Clear();
+            _killedWolvesScratch.Clear();
 
+            // 2. Process wolf melee DamageEvents against enemies
             foreach (ProtoEntity evEntity in _aspect.DamageEvents)
             {
                 _eventCleanupScratch.Add(evEntity);
@@ -66,6 +127,7 @@ namespace WolfPack.Ecs
 
                 if (!ev.Target.TryUnpack(_world, out ProtoEntity targetEntity)
                     || !_aspect.EnemyTag.Has(targetEntity)
+                    || _aspect.DeadEnemyState.Has(targetEntity)
                     || !_aspect.EnemyHealth.Has(targetEntity))
                 {
                     continue;
@@ -105,11 +167,58 @@ namespace WolfPack.Ecs
                         }
                     }
 
-                    _killedEnemiesScratch.Add(targetEntity);
+                    _dyingEnemiesScratch.Add(targetEntity);
                 }
                 else
                 {
+                    if (_aspect.HunterAiState.Has(targetEntity))
+                    {
+                        _aspect.HunterAiState.Get(targetEntity).DamageFlinchTimer = HunterFlinchSeconds;
+                    }
+
                     _vfxService.SpawnBloodFleshBurst(ev.HitPoint, ev.SprayDirection, HitBloodBurstIntensity);
+                }
+            }
+
+            // 3. Process HunterShotEvents against wolves (blood spray + physical knockback + possible wolf death!)
+            foreach (ProtoEntity shotEnt in _aspect.HunterShotEvents)
+            {
+                _eventCleanupScratch.Add(shotEnt);
+                ref HunterShotEvent ev = ref _aspect.HunterShotEvent.Get(shotEnt);
+
+                if (!ev.TargetWolf.TryUnpack(_world, out ProtoEntity wolfEntity)
+                    || !_aspect.WolfTag.Has(wolfEntity)
+                    || _aspect.DeadWolfState.Has(wolfEntity)
+                    || !_aspect.WolfVitals.Has(wolfEntity))
+                {
+                    continue;
+                }
+
+                ref WolfVitals vitals = ref _aspect.WolfVitals.Get(wolfEntity);
+                if (vitals.Health <= 0f)
+                {
+                    continue;
+                }
+
+                vitals.Health = Mathf.Max(0f, vitals.Health - ev.Damage);
+
+                // Dramatic blood burst flying out the exit side of the wolf!
+                Vector3 sprayDir = ev.ShotDirection * 1.15f + Vector3.up * 0.55f;
+                _vfxService.SpawnBloodFleshBurst(ev.ImpactPoint, sprayDir, ShotBloodBurstIntensity);
+
+                // Physical bullet knockback via ExternalPhysics!
+                if (_aspect.ExternalPhysics.Has(wolfEntity) && ev.Knockback > 0.01f)
+                {
+                    ref ExternalPhysics phys = ref _aspect.ExternalPhysics.Get(wolfEntity);
+                    phys.ExternalVelocity += ev.ShotDirection * ev.Knockback;
+                    phys.StaggerTimer = Mathf.Max(phys.StaggerTimer, ShotStaggerSeconds);
+                }
+
+                if (vitals.Health <= 0f)
+                {
+                    Vector3 wolfPos = _aspect.Position.Get(wolfEntity).Value;
+                    _vfxService.SpawnDeathBloodPool(wolfPos);
+                    _killedWolvesScratch.Add(wolfEntity);
                 }
             }
 
@@ -118,40 +227,82 @@ namespace WolfPack.Ecs
                 _eventCleanupScratch.Add(deathEv);
             }
 
-            // Despawn killed enemies cleanly outside iteration (zero double-despawn risk)
-            for (int i = 0; i < _killedEnemiesScratch.Count; i++)
+            // 4. Transition killed hunters into DeadEnemyState (plays Death.fbx animation before pool return!)
+            float enemyDeathDur = targetsCfg.HunterDeathDuration > 0.3f ? targetsCfg.HunterDeathDuration : 2.1f;
+            for (int i = 0; i < _dyingEnemiesScratch.Count; i++)
             {
-                ProtoEntity enemy = _killedEnemiesScratch[i];
-                if (!_aspect.EnemyTag.Has(enemy))
+                ProtoEntity enemy = _dyingEnemiesScratch[i];
+                if (!_aspect.EnemyTag.Has(enemy) || _aspect.DeadEnemyState.Has(enemy))
                 {
                     continue;
                 }
 
+                ref DeadEnemyState dead = ref _aspect.DeadEnemyState.Add(enemy);
+                dead.DespawnTimer = enemyDeathDur;
+
                 if (_aspect.EnemyViewRef.Has(enemy))
                 {
-                    ref EnemyViewRef viewRef = ref _aspect.EnemyViewRef.Get(enemy);
-                    if (viewRef.View != null)
+                    AttackTargetView view = _aspect.EnemyViewRef.Get(enemy).View;
+                    if (view is HunterEcsView hunterView)
                     {
-                        _worldState.AttackTargetPool.Despawn(viewRef.View);
-                        viewRef.View = null;
+                        hunterView.SetDyingState();
+                    }
+                    else if (view != null)
+                    {
+                        // Non-animated fallback target: despawn promptly
+                        dead.DespawnTimer = 0.05f;
                     }
                 }
-
-                _world.DelEntity(enemy);
             }
 
-            if (_killedEnemiesScratch.Count > 0)
+            if (_dyingEnemiesScratch.Count > 0)
             {
-                _worldState.ActiveEnemies = _aspect.EnemyTag.Len();
+                _worldState.ActiveEnemies = _aspect.EnemyTag.Len() - _aspect.DeadEnemyState.Len();
             }
 
-            // Destroy all one-frame event entities
+            // 5. Transition shot-down wolves into DeadWolfState (plays Dead anim -> corpse/pool!)
+            float wolfDeathDur = wolfBalance.DeathAnimationDuration > 0.2f ? wolfBalance.DeathAnimationDuration : 2.0f;
+            for (int i = 0; i < _killedWolvesScratch.Count; i++)
+            {
+                ProtoEntity wolf = _killedWolvesScratch[i];
+                if (!_aspect.WolfTag.Has(wolf) || _aspect.DeadWolfState.Has(wolf))
+                {
+                    continue;
+                }
+
+                if (_aspect.SelectedTag.Has(wolf)) _aspect.SelectedTag.Del(wolf);
+                if (_aspect.MovingTag.Has(wolf)) _aspect.MovingTag.Del(wolf);
+                if (_aspect.MoveOrderTag.Has(wolf)) _aspect.MoveOrderTag.Del(wolf);
+                if (_aspect.AttackTargetRef.Has(wolf)) _aspect.AttackTargetRef.Del(wolf);
+                if (_aspect.EatTargetRef.Has(wolf)) _aspect.EatTargetRef.Del(wolf);
+                if (_aspect.AttackMoveOrder.Has(wolf)) _aspect.AttackMoveOrder.Del(wolf);
+                if (_aspect.DuelState.Has(wolf)) _aspect.DuelState.Del(wolf);
+                if (_aspect.IdleState.Has(wolf)) _aspect.IdleState.Del(wolf);
+                if (_aspect.WanderState.Has(wolf)) _aspect.WanderState.Del(wolf);
+                if (_aspect.RestState.Has(wolf)) _aspect.RestState.Del(wolf);
+
+                ref DeadWolfState dead = ref _aspect.DeadWolfState.GetOrAdd(wolf);
+                dead.DespawnTimer = wolfDeathDur;
+                dead.IsCorpseFrozen = false;
+
+                ref AmbientAnimState amb = ref _aspect.AmbientAnimState.GetOrAdd(wolf);
+                amb.StateHash = GameConstants.AnimatorStates.Dead;
+                amb.CrossFadeDuration = 0.12f;
+                amb.ForceRestart = true;
+                amb.IsLyingPose = true;
+                amb.ClampHorizontalMotion = true;
+                amb.MaxHorizontalOffset = 0.0f;
+                amb.Revision++;
+            }
+
+            // 6. Destroy all one-frame event entities
             for (int i = 0; i < _eventCleanupScratch.Count; i++)
             {
                 _world.DelEntity(_eventCleanupScratch[i]);
             }
 
-            _killedEnemiesScratch.Clear();
+            _dyingEnemiesScratch.Clear();
+            _killedWolvesScratch.Clear();
             _eventCleanupScratch.Clear();
         }
     }

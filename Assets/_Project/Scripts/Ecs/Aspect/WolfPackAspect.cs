@@ -13,6 +13,12 @@ namespace WolfPack.Ecs
         public ProtoPool<EnemyTag> EnemyTag = new ProtoPool<EnemyTag>(64);
         public ProtoPool<FoodTag> FoodTag = new ProtoPool<FoodTag>(64);
         public ProtoPool<CorpseTag> CorpseTag = new ProtoPool<CorpseTag>(256);
+        public ProtoPool<HunterCorpseTag> HunterCorpseTag = new ProtoPool<HunterCorpseTag>(64);
+        public ProtoPool<TeamId> TeamId = new ProtoPool<TeamId>(700);
+        public ProtoPool<AggroSensor> AggroSensor = new ProtoPool<AggroSensor>(600);
+        public ProtoPool<HunterAiState> HunterAiState = new ProtoPool<HunterAiState>(64);
+        public ProtoPool<DeadEnemyState> DeadEnemyState = new ProtoPool<DeadEnemyState>(64);
+        public ProtoPool<HunterShotEvent> HunterShotEvent = new ProtoPool<HunterShotEvent>(64);
         public ProtoPool<Position> Position = new ProtoPool<Position>(700);
         public ProtoPool<Heading> Heading = new ProtoPool<Heading>(600);
         public ProtoPool<Velocity> Velocity = new ProtoPool<Velocity>(600);
@@ -64,8 +70,16 @@ namespace WolfPack.Ecs
         public ProtoIt WanderingWolves = new ProtoIt(It.Inc<WolfTag, WanderState, MovingTag>());
         public ProtoIt RestingWolves = new ProtoIt(It.Inc<WolfTag, RestState, Position>());
 
-        // Stage 2, 3A & 3.5: Combat, Food/Eating, Vitals, Rivalry Duels, Death/Corpses, AutoAggro, Howl & Blood Paw Smearing
-        public ProtoIt ActiveEnemies = new ProtoIt(It.Inc<EnemyTag, Position, EnemyHealth, InteractionRing, EnemyViewRef>());
+        // Stage 2, 3A, 3.5 & P0.1: Combat, Hunters, Food/Eating, Vitals, Rivalry Duels, Death/Corpses, AutoAggro, Howl & Blood Smearing
+        public ProtoItExc ActiveEnemies = new ProtoItExc(
+            It.Inc<EnemyTag, Position, EnemyHealth, InteractionRing, EnemyViewRef>(),
+            It.Exc<DeadEnemyState>());
+        public ProtoItExc LivingHunters = new ProtoItExc(
+            It.Inc<EnemyTag, HunterAiState, Position, Heading, EnemyHealth, EnemyViewRef>(),
+            It.Exc<DeadEnemyState>());
+        public ProtoIt DyingEnemies = new ProtoIt(It.Inc<EnemyTag, DeadEnemyState, EnemyViewRef>());
+        public ProtoIt HunterCorpses = new ProtoIt(It.Inc<HunterCorpseTag, Position, Heading, EnemyViewRef>());
+        public ProtoIt HunterShotEvents = new ProtoIt(It.Inc<HunterShotEvent>());
         public ProtoIt ActiveFoods = new ProtoIt(It.Inc<FoodTag, Position, FoodAmount, InteractionRing, FoodViewRef>());
         public ProtoIt AttackingWolves = new ProtoIt(It.Inc<WolfTag, AttackTargetRef, Position, Heading>());
         public ProtoIt EatingWolves = new ProtoIt(It.Inc<WolfTag, EatTargetRef, Position, Heading>());

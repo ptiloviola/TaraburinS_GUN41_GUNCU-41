@@ -40,9 +40,10 @@ namespace WolfPack.Ecs
             _view.OnSelectAllClicked += HandleSelectAll;
             _view.OnSpawnEnemyClicked += HandleSpawnEnemy;
             _view.OnSpawnFoodClicked += HandleSpawnFood;
+            _view.OnDismissSelectedClicked += HandleDismissSelected;
 
             _view.SetHeader("WolfPack ECS (EcsProto + Tiled Flow Field)");
-            _view.SetHint("ЛКМ/Рамка: выбор | Space: всех | ПКМ: строй/атака/еда\nF: атака-ход | F1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field");
+            _view.SetHint("ЛКМ/Рамка: выбор | Space: всех | Del: распустить | K: тест урона\nПКМ: строй/атака/еда | F: атака-ход | F1-F4: оверлеи");
             RefreshUi(force: true);
         }
 
@@ -54,6 +55,7 @@ namespace WolfPack.Ecs
             _view.OnSelectAllClicked -= HandleSelectAll;
             _view.OnSpawnEnemyClicked -= HandleSpawnEnemy;
             _view.OnSpawnFoodClicked -= HandleSpawnFood;
+            _view.OnDismissSelectedClicked -= HandleDismissSelected;
         }
 
         public void Tick()
@@ -85,7 +87,7 @@ namespace WolfPack.Ecs
                 _lastFoods = foods;
                 _lastAttackMoveArmed = attackMoveArmed;
                 string modeTag = attackMoveArmed ? " | [АТАКА-ХОД (F)]" : string.Empty;
-                _view.SetStats($"Волки: {active} (пул: {pooled}) | Выбрано: {selected}\nВраги: {enemies} | Еда: {foods}{modeTag}");
+                _view.SetStats($"Волки: {active} (пул: {pooled}) | Выбрано: {selected}\nОхотники: {enemies} | Еда: {foods}{modeTag}");
             }
 
             if (force || formation != _lastFormation)
@@ -101,5 +103,6 @@ namespace WolfPack.Ecs
         private void HandleSelectAll() => _inputBuffer.EnqueueSelectAll();
         private void HandleSpawnEnemy() => _inputBuffer.EnqueueSpawnEnemy();
         private void HandleSpawnFood() => _inputBuffer.EnqueueSpawnFood();
+        private void HandleDismissSelected() => _inputBuffer.EnqueueDismissSelected();
     }
 }

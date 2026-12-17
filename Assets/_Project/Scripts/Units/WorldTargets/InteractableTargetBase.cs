@@ -8,7 +8,7 @@ namespace WolfPack.Units.WorldTargets
     {
         [SerializeField] private float _maxHealth = 100f;
         [SerializeField] private float _interactionRadius = 2.1f;
-        [SerializeField] private WorldHealthBarView _healthBarView;
+        [SerializeField] protected WorldHealthBarView _healthBarView;
 
         private float _currentHealth;
         private Color _surfaceColor = new Color(0.95f, 0.75f, 0.2f, 1f);
@@ -48,13 +48,13 @@ namespace WolfPack.Units.WorldTargets
             UpdateHealthBar();
         }
 
-        public void OnSpawned()
+        public virtual void OnSpawned()
         {
             _currentHealth = _maxHealth;
             UpdateHealthBar();
         }
 
-        public void OnDespawned()
+        public virtual void OnDespawned()
         {
             _currentHealth = 0f;
         }
