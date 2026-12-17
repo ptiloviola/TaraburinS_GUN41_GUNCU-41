@@ -101,10 +101,19 @@ namespace WolfPack.Ecs
                     if (_aspect.EatTargetRef.Has(entity)) _aspect.EatTargetRef.Del(entity);
                     if (_aspect.AttackMoveOrder.Has(entity)) _aspect.AttackMoveOrder.Del(entity);
                     if (_aspect.DuelState.Has(entity)) _aspect.DuelState.Del(entity);
+                    if (_aspect.MovingToResourceState.Has(entity)) _aspect.MovingToResourceState.Del(entity);
+                    if (_aspect.HarvestingResourceState.Has(entity)) _aspect.HarvestingResourceState.Del(entity);
+                    if (_aspect.ReturningToBaseState.Has(entity)) _aspect.ReturningToBaseState.Del(entity);
+                    if (_aspect.DepositingResourceState.Has(entity)) _aspect.DepositingResourceState.Del(entity);
+                    if (_aspect.EatCorpseRef.Has(entity)) _aspect.EatCorpseRef.Del(entity);
                     if (_aspect.WolfTag.Has(entity)) _aspect.WolfTag.Del(entity);
                     if (_aspect.DeadWolfState.Has(entity)) _aspect.DeadWolfState.Del(entity);
 
                     _aspect.CorpseTag.GetOrAdd(entity);
+                    ref CorpseMeat meat = ref _aspect.CorpseMeat.GetOrAdd(entity);
+                    meat.Current = 80f;
+                    meat.Max = 80f;
+                    meat.IsWolfCorpse = true;
                 }
                 else
                 {

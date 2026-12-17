@@ -42,7 +42,10 @@ namespace WolfPack.Ecs
         private AutoAggroEcsSystem _autoAggroSystem;
         private CombatExecutionEcsSystem _combatExecutionSystem;
         private HunterAiAndCombatEcsSystem _hunterAiSystem;
+        private SheepWanderEcsSystem _sheepWanderSystem;
+        private ResourceGatherCycleEcsSystem _resourceGatherSystem;
         private EatExecutionEcsSystem _eatExecutionSystem;
+        private CorpseEatEcsSystem _corpseEatSystem;
         private DamageAndDeathEcsSystem _damageAndDeathSystem;
         private WolfVitalsEcsSystem _vitalsSystem;
         private PackRivalryDuelEcsSystem _duelSystem;
@@ -102,7 +105,10 @@ namespace WolfPack.Ecs
             _autoAggroSystem = new AutoAggroEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
             _combatExecutionSystem = new CombatExecutionEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
             _hunterAiSystem = new HunterAiAndCombatEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache.Map);
+            _sheepWanderSystem = new SheepWanderEcsSystem(_aspect, _worldState, _flowFieldCache.Map);
+            _resourceGatherSystem = new ResourceGatherCycleEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache, _vfxService);
             _eatExecutionSystem = new EatExecutionEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
+            _corpseEatSystem = new CorpseEatEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache, _vfxService);
             _damageAndDeathSystem = new DamageAndDeathEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
             _vitalsSystem = new WolfVitalsEcsSystem(_aspect, _balanceService);
             _duelSystem = new PackRivalryDuelEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
@@ -129,7 +135,10 @@ namespace WolfPack.Ecs
                 .AddSystem(_autoAggroSystem)
                 .AddSystem(_combatExecutionSystem)
                 .AddSystem(_hunterAiSystem)
+                .AddSystem(_sheepWanderSystem)
+                .AddSystem(_resourceGatherSystem)
                 .AddSystem(_eatExecutionSystem)
+                .AddSystem(_corpseEatSystem)
                 .AddSystem(_damageAndDeathSystem)
                 .AddSystem(_vitalsSystem)
                 .AddSystem(_duelSystem)
@@ -166,7 +175,10 @@ namespace WolfPack.Ecs
             _autoAggroSystem.Run();
             _combatExecutionSystem.Run();
             _hunterAiSystem.Run();
+            _sheepWanderSystem.Run();
+            _resourceGatherSystem.Run();
             _eatExecutionSystem.Run();
+            _corpseEatSystem.Run();
             _damageAndDeathSystem.Run();
             _vitalsSystem.Run();
             _duelSystem.Run();

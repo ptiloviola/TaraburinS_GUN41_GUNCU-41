@@ -19,6 +19,9 @@ namespace WolfPack.Ecs
         private int _lastSelected = -1;
         private int _lastEnemies = -1;
         private int _lastFoods = -1;
+        private int _lastBurgers = -1;
+        private int _lastWhiteSheep = -1;
+        private int _lastGreySheep = -1;
         private bool _lastAttackMoveArmed;
         private EcsFormationType _lastFormation = (EcsFormationType)(-1);
 
@@ -40,6 +43,8 @@ namespace WolfPack.Ecs
             _view.OnSelectAllClicked += HandleSelectAll;
             _view.OnSpawnEnemyClicked += HandleSpawnEnemy;
             _view.OnSpawnFoodClicked += HandleSpawnFood;
+            _view.OnSpawnWhiteSheepClicked += HandleSpawnWhiteSheep;
+            _view.OnSpawnGreySheepClicked += HandleSpawnGreySheep;
             _view.OnDismissSelectedClicked += HandleDismissSelected;
 
             _view.SetHeader("WolfPack ECS (EcsProto + Tiled Flow Field)");
@@ -55,6 +60,8 @@ namespace WolfPack.Ecs
             _view.OnSelectAllClicked -= HandleSelectAll;
             _view.OnSpawnEnemyClicked -= HandleSpawnEnemy;
             _view.OnSpawnFoodClicked -= HandleSpawnFood;
+            _view.OnSpawnWhiteSheepClicked -= HandleSpawnWhiteSheep;
+            _view.OnSpawnGreySheepClicked -= HandleSpawnGreySheep;
             _view.OnDismissSelectedClicked -= HandleDismissSelected;
         }
 
@@ -75,19 +82,30 @@ namespace WolfPack.Ecs
             int selected = _worldState.SelectedWolves;
             int enemies = _worldState.ActiveEnemies;
             int foods = _worldState.ActiveFoods;
+            int burgers = _worldState.LairBurgers;
+            int whiteSheep = _worldState.LairWhiteSheep;
+            int greySheep = _worldState.LairGreySheep;
             bool attackMoveArmed = _worldState.IsAttackMoveArmed;
             EcsFormationType formation = _worldState.CurrentFormation;
 
-            if (force || active != _lastActive || pooled != _lastPooled || selected != _lastSelected || enemies != _lastEnemies || foods != _lastFoods || attackMoveArmed != _lastAttackMoveArmed)
+            if (force || active != _lastActive || pooled != _lastPooled || selected != _lastSelected
+                || enemies != _lastEnemies || foods != _lastFoods
+                || burgers != _lastBurgers || whiteSheep != _lastWhiteSheep || greySheep != _lastGreySheep
+                || attackMoveArmed != _lastAttackMoveArmed)
             {
                 _lastActive = active;
                 _lastPooled = pooled;
                 _lastSelected = selected;
                 _lastEnemies = enemies;
                 _lastFoods = foods;
+                _lastBurgers = burgers;
+                _lastWhiteSheep = whiteSheep;
+                _lastGreySheep = greySheep;
                 _lastAttackMoveArmed = attackMoveArmed;
                 string modeTag = attackMoveArmed ? " | [АТАКА-ХОД (F)]" : string.Empty;
-                _view.SetStats($"Волки: {active} (пул: {pooled}) | Выбрано: {selected}\nОхотники: {enemies} | Еда: {foods}{modeTag}");
+                _view.SetStats(
+                    $"Волки: {active} (пул: {pooled}) | Выбрано: {selected} | Охотники: {enemies}{modeTag}\n" +
+                    $"Логово: Бургеры: {burgers} | Белые овцы: {whiteSheep} | Серые овцы: {greySheep}");
             }
 
             if (force || formation != _lastFormation)
@@ -103,6 +121,8 @@ namespace WolfPack.Ecs
         private void HandleSelectAll() => _inputBuffer.EnqueueSelectAll();
         private void HandleSpawnEnemy() => _inputBuffer.EnqueueSpawnEnemy();
         private void HandleSpawnFood() => _inputBuffer.EnqueueSpawnFood();
+        private void HandleSpawnWhiteSheep() => _inputBuffer.EnqueueSpawnWhiteSheep();
+        private void HandleSpawnGreySheep() => _inputBuffer.EnqueueSpawnGreySheep();
         private void HandleDismissSelected() => _inputBuffer.EnqueueDismissSelected();
     }
 }

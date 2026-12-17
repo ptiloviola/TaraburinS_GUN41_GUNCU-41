@@ -34,15 +34,22 @@ namespace WolfPack.Ecs
         [SerializeField] private Transform _attackTargetPoolContainer;
         [SerializeField] private ResourcePointView _resourcePointPrefab;
         [SerializeField] private Transform _resourcePointPoolContainer;
+        [SerializeField] private SheepEcsView _whiteSheepPrefab;
+        [SerializeField] private Transform _whiteSheepPoolContainer;
+        [SerializeField] private SheepEcsView _greySheepPrefab;
+        [SerializeField] private Transform _greySheepPoolContainer;
         [SerializeField] private GroundDecalView _groundDecalPrefab;
         [SerializeField] private Transform _decalPoolContainer;
         [SerializeField] private ChunkBurstVfxView _chunkBurstVfxPrefab;
         [SerializeField] private Transform _vfxPoolContainer;
         [SerializeField] private Transform _spawnCenterTransform;
+        [SerializeField] private Transform _lairTransform;
+        [SerializeField] private LairCounterView _lairCounterView;
         [SerializeField] private Transform[] _hunterPortalTransforms;
 
         [Header("UI & Debug Views")]
         [SerializeField] private EcsHudView _ecsHudView;
+        [SerializeField] private ContextActionMenuView _contextActionMenuView;
         [SerializeField] private SelectionBoxView _selectionBoxView;
         [SerializeField] private PerformanceOverlayView _performanceOverlayView;
         [SerializeField] private RuntimeBalanceWindowView _runtimeBalanceWindowView;
@@ -65,6 +72,10 @@ namespace WolfPack.Ecs
             if (_attackTargetPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires AttackTarget Pool Container.");
             if (_resourcePointPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(ResourcePointView)} prefab.");
             if (_resourcePointPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires ResourcePoint Pool Container.");
+            if (_whiteSheepPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires White {nameof(SheepEcsView)} prefab.");
+            if (_whiteSheepPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires White Sheep Pool Container.");
+            if (_greySheepPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires Grey {nameof(SheepEcsView)} prefab.");
+            if (_greySheepPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires Grey Sheep Pool Container.");
             if (_groundDecalPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(GroundDecalView)} prefab.");
             if (_decalPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires GroundDecal Pool Container.");
             if (_chunkBurstVfxPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(ChunkBurstVfxView)} prefab.");
@@ -76,6 +87,7 @@ namespace WolfPack.Ecs
             if (_flowFieldDebugView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(FlowFieldDebugView)}.");
 
             Vector3 spawnCenter = _spawnCenterTransform != null ? _spawnCenterTransform.position : Vector3.zero;
+            Vector3 lairPosition = _lairTransform != null ? _lairTransform.position : new Vector3(0f, 0f, -44f);
             Vector3[] hunterPortalPositions;
             if (_hunterPortalTransforms != null && _hunterPortalTransforms.Length > 0)
             {
@@ -140,12 +152,29 @@ namespace WolfPack.Ecs
             // Automatically injects into scene MovingObstacle & RotatingTurnstile for 100% OOP-parity blood smearing!
             Container.BindInterfacesAndSelfTo<PackVfxService>().AsSingle();
 
+            var whiteSheepPool = new ComponentPool<SheepEcsView>(Container, _whiteSheepPrefab, _whiteSheepPoolContainer);
+            var greySheepPool = new ComponentPool<SheepEcsView>(Container, _greySheepPrefab, _greySheepPoolContainer);
+
             Container.Bind<EcsWorldState>()
-                .AsSingle()
-                .WithArguments(spawnCenter, hunterPortalPositions);
+                .FromMethod(ctx => new EcsWorldState(
+                    ctx.Container.Resolve<ComponentPool<WolfEcsView>>(),
+                    ctx.Container.Resolve<ComponentPool<OrderMarkerView>>(),
+                    ctx.Container.Resolve<ComponentPool<AttackTargetView>>(),
+                    ctx.Container.Resolve<ComponentPool<ResourcePointView>>(),
+                    whiteSheepPool,
+                    greySheepPool,
+                    spawnCenter,
+                    lairPosition,
+                    hunterPortalPositions,
+                    _lairCounterView))
+                .AsSingle();
 
             // 3. UI & Debug Views (Strict Passive MVP)
             Container.Bind<EcsHudView>().FromInstance(_ecsHudView).AsSingle();
+            if (_contextActionMenuView != null)
+            {
+                Container.Bind<ContextActionMenuView>().FromInstance(_contextActionMenuView).AsSingle();
+            }
             Container.Bind<SelectionBoxView>().FromInstance(_selectionBoxView).AsSingle();
             Container.Bind<PerformanceOverlayView>().FromInstance(_performanceOverlayView).AsSingle();
             Container.Bind<RuntimeBalanceWindowView>().FromInstance(_runtimeBalanceWindowView).AsSingle();

@@ -113,7 +113,8 @@ namespace WolfPack.Units
             _rankIndicatorView.gameObject.SetActive(false);
             if (_bodyCollider != null)
             {
-                _bodyCollider.enabled = false;
+                // Keep collider enabled so players can RMB-click corpses to eat them via context menu!
+                _bodyCollider.enabled = true;
             }
 
             // Disables Animator on static corpse -> 0.00 ms CPU cost!

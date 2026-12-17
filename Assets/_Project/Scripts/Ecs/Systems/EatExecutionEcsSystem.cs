@@ -61,6 +61,7 @@ namespace WolfPack.Ecs
         private readonly List<SatiatedRetreatItem> _toRestScratch = new List<SatiatedRetreatItem>(64);
         private readonly List<VacatedSlotEvent> _vacatedSlotsScratch = new List<VacatedSlotEvent>(32);
         private readonly List<ProtoEntity> _depletedFoodsScratch = new List<ProtoEntity>(16);
+        private readonly List<ProtoEntity> _killedSheepScratch = new List<ProtoEntity>(16);
 
         private ProtoWorld _world;
 
@@ -104,6 +105,7 @@ namespace WolfPack.Ecs
             _toRestScratch.Clear();
             _vacatedSlotsScratch.Clear();
             _depletedFoodsScratch.Clear();
+            _killedSheepScratch.Clear();
 
             foreach (ProtoEntity wolf in _aspect.EatingWolves)
             {
@@ -135,9 +137,51 @@ namespace WolfPack.Ecs
 
                 Vector3 toFood = foodPos - wolfPos;
                 toFood.y = 0f;
-                float maxContactDist = ringRadius + ContactMarginMeters;
+                bool isLivingSheep = _aspect.SheepAiState.Has(foodEntity)
+                    && _aspect.SheepAiState.Get(foodEntity).Mode != SheepAiState.ModeDead;
+                float maxContactDist = ringRadius + (isLivingSheep ? 1.25f : ContactMarginMeters);
                 bool inContactRange = toFood.sqrMagnitude <= maxContactDist * maxContactDist;
                 bool isMoving = _aspect.MovingTag.Has(wolf);
+
+                // Hunting a living sheep ("Убить"): sprint to catch it, then kill it into an edible corpse!
+                if (isLivingSheep)
+                {
+                    if (inContactRange)
+                    {
+                        ref SheepAiState sheepAi = ref _aspect.SheepAiState.Get(foodEntity);
+                        sheepAi.Mode = SheepAiState.ModeDead;
+                        sheepAi.CarrierWolf = default;
+                        _vfxService.SpawnDeathBloodPool(foodPos);
+                        _vfxService.SpawnBloodFleshBurst(foodPos + Vector3.up * 0.45f, Vector3.up, 1.55f);
+                        if (_aspect.FoodViewRef.Has(foodEntity) && _aspect.FoodViewRef.Get(foodEntity).View is SheepEcsView sheepView)
+                        {
+                            sheepView.SetDeadVisuals();
+                        }
+
+                        RotateHeadingTowards(wolf, toFood, 1.0f);
+                        SetAmbientAnim(wolf, GameConstants.AnimatorStates.AttackShort, 0.08f, true, false, true, 0.05f);
+                        _killedSheepScratch.Add(foodEntity);
+                        _finishEatScratch.Add(wolf);
+                        if (isMoving) _stopMoveScratch.Add(wolf);
+                        continue;
+                    }
+
+                    eat.RepathTimer -= dt;
+                    if (eat.RepathTimer <= 0f || !isMoving)
+                    {
+                        eat.RepathTimer = 0.18f;
+                        ref WolfIdentity hunterId = ref _aspect.WolfIdentity.Get(wolf);
+                        ref MoveIntent intent = ref _aspect.MoveIntent.Get(wolf);
+                        intent.Destination = foodPos;
+                        intent.GroupTargetCenter = foodPos;
+                        intent.DesiredSpeed = balance.SprintRunSpeed * hunterId.SpeedMultiplier;
+                        intent.IsSprint = true;
+                        intent.ClosestDistToGoal = float.MaxValue;
+                        if (!isMoving) _startMoveScratch.Add(wolf);
+                    }
+
+                    continue;
+                }
 
                 if (eat.Phase == EatTargetRef.PhaseApproaching)
                 {
@@ -165,6 +209,19 @@ namespace WolfPack.Ecs
                     {
                         eat.RepathTimer = ApproachingRepathInterval * NextRange(rng, 0.75f, 1.35f);
                         ref MoveIntent intent = ref _aspect.MoveIntent.Get(wolf);
+
+                        // If chasing a wandering sheep that moved away, refresh the assigned ring slot around its live position
+                        if (_aspect.SheepAiState.Has(foodEntity))
+                        {
+                            Vector3 movedDelta = foodPos - intent.GroupTargetCenter;
+                            movedDelta.y = 0f;
+                            if (movedDelta.sqrMagnitude > 0.85f * 0.85f)
+                            {
+                                Vector3 dirFromFood = toFood.sqrMagnitude > 0.01f ? -toFood.normalized : Vector3.forward;
+                                eat.AssignedSlot = NavMeshQueryHelper.SampleNavMeshOrFallback(foodPos + dirFromFood * ringRadius, foodPos);
+                            }
+                        }
+
                         intent.Destination = eat.AssignedSlot;
                         intent.GroupTargetCenter = foodPos;
                     }
@@ -253,17 +310,34 @@ namespace WolfPack.Ecs
 
                 // PhaseEatingLoop: consume resource, gain satiety & dominance, emit colored food chunks!
                 ref FoodAmount food = ref _aspect.FoodAmount.Get(foodEntity);
+
+                // If wolves start eating a living sheep, kill it immediately (Death pose + blood pool)
+                if (_aspect.SheepAiState.Has(foodEntity))
+                {
+                    ref SheepAiState sheepAi = ref _aspect.SheepAiState.Get(foodEntity);
+                    if (sheepAi.Mode != SheepAiState.ModeDead)
+                    {
+                        sheepAi.Mode = SheepAiState.ModeDead;
+                        sheepAi.CarrierWolf = default;
+                        _vfxService.SpawnDeathBloodPool(foodPos);
+                        _vfxService.SpawnBloodFleshBurst(foodPos + Vector3.up * 0.45f, Vector3.up, 1.45f);
+                        if (_aspect.FoodViewRef.Has(foodEntity) && _aspect.FoodViewRef.Get(foodEntity).View is SheepEcsView sheepView)
+                        {
+                            sheepView.SetDeadVisuals();
+                        }
+                    }
+                }
+
                 bool wasAvailable = food.Current > 0f;
                 float biteAmount = Mathf.Max(0.5f, balance.EatAmountPerSecond) * dt;
                 food.Current = Mathf.Max(0f, food.Current - biteAmount);
 
-                if (_aspect.FoodViewRef.Has(foodEntity))
+                ResourcePointView foodView = _aspect.FoodViewRef.Has(foodEntity)
+                    ? _aspect.FoodViewRef.Get(foodEntity).View
+                    : null;
+                if (foodView != null)
                 {
-                    ResourcePointView view = _aspect.FoodViewRef.Get(foodEntity).View;
-                    if (view != null)
-                    {
-                        view.ApplyInteraction(biteAmount);
-                    }
+                    foodView.ApplyInteraction(biteAmount);
                 }
 
                 ref WolfIdentity eaterId = ref _aspect.WolfIdentity.Get(wolf);
@@ -284,7 +358,20 @@ namespace WolfPack.Ecs
                     Vector3 away = wolfPos - foodPos;
                     away.y = 0f;
                     Vector3 flakeSpray = (away.sqrMagnitude > 0.001f ? away.normalized : Vector3.forward) * 0.6f + Vector3.up * 0.9f;
-                    _vfxService.SpawnFoodFlakesBurst(chewPoint, flakeSpray, food.SurfaceColor, 0.95f);
+
+                    if (foodView is BurgerMushroomView burgerView)
+                    {
+                        _vfxService.SpawnFoodFlakesBurst(chewPoint, flakeSpray, burgerView.NextBurgerCrumbColor(), 0.95f);
+                    }
+                    else if (food.ResourceType == ResourceType.WhiteSheep || food.ResourceType == ResourceType.GreySheep)
+                    {
+                        _vfxService.SpawnBloodFleshBurst(chewPoint, flakeSpray, 0.72f);
+                        _vfxService.SpawnFoodFlakesBurst(chewPoint, flakeSpray, food.SurfaceColor, 0.60f);
+                    }
+                    else
+                    {
+                        _vfxService.SpawnFoodFlakesBurst(chewPoint, flakeSpray, food.SurfaceColor, 0.95f);
+                    }
                 }
 
                 if (wasAvailable && food.Current <= 0f)
@@ -383,6 +470,27 @@ namespace WolfPack.Ecs
                 FinishEating(in balance, _finishEatScratch[i]);
             }
 
+            // Convert freshly killed sheep into edible corpses (RMB -> "Съесть труп")!
+            for (int i = 0; i < _killedSheepScratch.Count; i++)
+            {
+                ProtoEntity sheepEnt = _killedSheepScratch[i];
+                if (!_aspect.FoodTag.Has(sheepEnt))
+                {
+                    continue;
+                }
+
+                _aspect.FoodTag.Del(sheepEnt);
+                ref CorpseMeat meat = ref _aspect.CorpseMeat.GetOrAdd(sheepEnt);
+                meat.Current = 90f;
+                meat.Max = 90f;
+                meat.IsWolfCorpse = false;
+            }
+
+            if (_killedSheepScratch.Count > 0)
+            {
+                _worldState.ActiveFoods = _aspect.FoodTag.Len();
+            }
+
             // 3. Despawn depleted food entities cleanly
             for (int i = 0; i < _depletedFoodsScratch.Count; i++)
             {
@@ -392,12 +500,16 @@ namespace WolfPack.Ecs
                     continue;
                 }
 
+                ResourceType resType = _aspect.FoodAmount.Has(foodEnt)
+                    ? _aspect.FoodAmount.Get(foodEnt).ResourceType
+                    : ResourceType.Burger;
+
                 if (_aspect.FoodViewRef.Has(foodEnt))
                 {
                     ref FoodViewRef viewRef = ref _aspect.FoodViewRef.Get(foodEnt);
                     if (viewRef.View != null)
                     {
-                        _worldState.ResourcePointPool.Despawn(viewRef.View);
+                        _worldState.DespawnResourceView(viewRef.View, resType);
                         viewRef.View = null;
                     }
                 }

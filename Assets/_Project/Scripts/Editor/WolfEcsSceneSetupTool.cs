@@ -32,7 +32,13 @@ namespace WolfPack.Editor
         private const string HunterMuzzleMatPath = "Assets/GAMWILL/Zombie Shooter Series Farmer Cowboy/Material/Muzzle.mat";
         private const string HunterAnimatorControllerPath = "Assets/_Project/Animations/HunterAnimatorController.controller";
         private const string HunterEcsPrefabPath = "Assets/_Project/Prefabs/WorldTargets/HunterEnemyEcs.prefab";
-        private const string ResourcePointPrefabPath = "Assets/_Project/Prefabs/WorldTargets/ResourcePoint.prefab";
+        private const string BurgerMushroomPrefabPath = "Assets/_Project/Prefabs/WorldTargets/BurgerMushroom.prefab";
+        private const string SheepWhiteSourcePrefabPath = "Assets/UrsaAnimation/LOW POLY CUBIC - Goat and Sheep Pack/Prefabs_Standard/SK_Sheep_white.prefab";
+        private const string SheepGreySourcePrefabPath = "Assets/UrsaAnimation/LOW POLY CUBIC - Goat and Sheep Pack/Prefabs_Standard/SK_Sheep_dark.prefab";
+        private const string SheepAnimRoot = "Assets/UrsaAnimation/LOW POLY CUBIC - Goat and Sheep Pack/Animation/Goat&Sheep/";
+        private const string SheepAnimatorControllerPath = "Assets/_Project/Animations/SheepAnimatorController.controller";
+        private const string WhiteSheepEcsPrefabPath = "Assets/_Project/Prefabs/WorldTargets/WhiteSheepEcs.prefab";
+        private const string GreySheepEcsPrefabPath = "Assets/_Project/Prefabs/WorldTargets/GreySheepEcs.prefab";
         private const string GroundDecalPrefabPath = "Assets/_Project/Prefabs/Vfx/GroundDecal.prefab";
         private const string ChunkBurstVfxPrefabPath = "Assets/_Project/Prefabs/Vfx/ChunkBurstVfx.prefab";
         private const string EcsScenePath = "Assets/_Project/Scenes/WolfPackEcsScene.unity";
@@ -61,13 +67,18 @@ namespace WolfPack.Editor
             RtsCameraSettings cameraSettings = LoadRequiredAsset<RtsCameraSettings>(CameraSettingsPath);
             InputSettings inputSettings = LoadRequiredAsset<InputSettings>(InputSettingsPath);
             OrderMarkerView orderMarkerPrefab = LoadRequiredComponent<OrderMarkerView>(OrderMarkerPrefabPath);
-            ResourcePointView resourcePointPrefab = LoadRequiredComponent<ResourcePointView>(ResourcePointPrefabPath);
             GroundDecalView groundDecalPrefab = LoadRequiredComponent<GroundDecalView>(GroundDecalPrefabPath);
             ChunkBurstVfxView chunkBurstVfxPrefab = LoadRequiredComponent<ChunkBurstVfxView>(ChunkBurstVfxPrefabPath);
 
             WolfEcsView wolfEcsPrefab = CreateOrUpdateWolfEcsPrefab(controller);
             AnimatorController hunterController = CreateOrUpdateHunterAnimatorController();
+            AnimatorController sheepController = CreateOrUpdateSheepAnimatorController();
+            AssetDatabase.SaveAssets();
+
             HunterEcsView hunterEcsPrefab = CreateOrUpdateHunterEcsPrefab(hunterController);
+            BurgerMushroomView burgerPrefab = CreateOrUpdateBurgerMushroomPrefab();
+            SheepEcsView whiteSheepPrefab = CreateOrUpdateSheepEcsPrefab(SheepWhiteSourcePrefabPath, WhiteSheepEcsPrefabPath, "WhiteSheepEcs", ResourceType.WhiteSheep, sheepController);
+            SheepEcsView greySheepPrefab = CreateOrUpdateSheepEcsPrefab(SheepGreySourcePrefabPath, GreySheepEcsPrefabPath, "GreySheepEcs", ResourceType.GreySheep, sheepController);
 
             BuildEcsScene(
                 groupSettings,
@@ -82,7 +93,9 @@ namespace WolfPack.Editor
                 wolfEcsPrefab,
                 orderMarkerPrefab,
                 hunterEcsPrefab,
-                resourcePointPrefab,
+                burgerPrefab,
+                whiteSheepPrefab,
+                greySheepPrefab,
                 groundDecalPrefab,
                 chunkBurstVfxPrefab);
 
@@ -194,6 +207,8 @@ namespace WolfPack.Editor
             OrderMarkerView orderMarkerPrefab,
             AttackTargetView attackTargetPrefab,
             ResourcePointView resourcePointPrefab,
+            SheepEcsView whiteSheepPrefab,
+            SheepEcsView greySheepPrefab,
             GroundDecalView groundDecalPrefab,
             ChunkBurstVfxView chunkBurstVfxPrefab)
         {
@@ -231,6 +246,10 @@ namespace WolfPack.Editor
             attackTargetPoolContainer.transform.SetParent(systemsRoot.transform, false);
             GameObject resourcePointPoolContainer = new GameObject("ResourcePointPool");
             resourcePointPoolContainer.transform.SetParent(systemsRoot.transform, false);
+            GameObject whiteSheepPoolContainer = new GameObject("WhiteSheepPool");
+            whiteSheepPoolContainer.transform.SetParent(systemsRoot.transform, false);
+            GameObject greySheepPoolContainer = new GameObject("GreySheepPool");
+            greySheepPoolContainer.transform.SetParent(systemsRoot.transform, false);
             GameObject decalPoolContainer = new GameObject("GroundDecalPool");
             decalPoolContainer.transform.SetParent(systemsRoot.transform, false);
             GameObject vfxPoolContainer = new GameObject("ChunkBurstVfxPool");
@@ -252,9 +271,10 @@ namespace WolfPack.Editor
             eventSystemGo.AddComponent<EventSystem>();
             eventSystemGo.AddComponent<InputSystemUIInputModule>();
 
-            // 5. HUD Canvas (ECS HUD + SelectionBox + F2 PerformanceOverlay + F1 BalanceWindow)
+            // 5. HUD Canvas (ECS HUD + ContextActionMenu + SelectionBox + F2 PerformanceOverlay + F1 BalanceWindow)
             TMP_FontAsset uiFont = WolfProjectSetupTool.CreateOrLoadCyrillicFontAsset();
-            (EcsHudView ecsHudView, SelectionBoxView selectionBoxView, PerformanceOverlayView perfOverlayView, RuntimeBalanceWindowView balanceWindowView) = CreateEcsHudCanvas(uiFont);
+            (Transform wolfLair, LairCounterView lairCounterView) = CreateWolfLair(systemsRoot.transform, new Vector3(0f, 0f, -44f), uiFont);
+            (EcsHudView ecsHudView, ContextActionMenuView contextMenuView, SelectionBoxView selectionBoxView, PerformanceOverlayView perfOverlayView, RuntimeBalanceWindowView balanceWindowView) = CreateEcsHudCanvas(uiFont);
 
             // 6. Zenject SceneContext (InfrastructureInstaller + EcsSceneInstaller)
             GameObject contextGo = new GameObject("SceneContext");
@@ -281,13 +301,20 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_attackTargetPoolContainer", attackTargetPoolContainer.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_resourcePointPrefab", resourcePointPrefab);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_resourcePointPoolContainer", resourcePointPoolContainer.transform);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_whiteSheepPrefab", whiteSheepPrefab);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_whiteSheepPoolContainer", whiteSheepPoolContainer.transform);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_greySheepPrefab", greySheepPrefab);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_greySheepPoolContainer", greySheepPoolContainer.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_groundDecalPrefab", groundDecalPrefab);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_decalPoolContainer", decalPoolContainer.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_chunkBurstVfxPrefab", chunkBurstVfxPrefab);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_vfxPoolContainer", vfxPoolContainer.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_spawnCenterTransform", spawnCenter.transform);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_lairTransform", wolfLair);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_lairCounterView", lairCounterView);
             SetSerializedTransformArray(ecsInstaller, "_hunterPortalTransforms", hunterPortals);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_ecsHudView", ecsHudView);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_contextActionMenuView", contextMenuView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_selectionBoxView", selectionBoxView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_performanceOverlayView", perfOverlayView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_runtimeBalanceWindowView", balanceWindowView);
@@ -302,7 +329,7 @@ namespace WolfPack.Editor
             EditorSceneManager.SaveScene(scene, EcsScenePath);
         }
 
-        private static (EcsHudView, SelectionBoxView, PerformanceOverlayView, RuntimeBalanceWindowView) CreateEcsHudCanvas(TMP_FontAsset uiFont)
+        private static (EcsHudView, ContextActionMenuView, SelectionBoxView, PerformanceOverlayView, RuntimeBalanceWindowView) CreateEcsHudCanvas(TMP_FontAsset uiFont)
         {
             GameObject canvasGo = new GameObject("HUD_Canvas");
             Canvas canvas = canvasGo.AddComponent<Canvas>();
@@ -347,7 +374,11 @@ namespace WolfPack.Editor
 
             Transform targetRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
             Button btnSpawnEnemy = WolfProjectSetupTool.CreateButton(targetRow, "+ Охотник", new Color(0.72f, 0.24f, 0.18f, 1f), uiFont);
-            Button btnSpawnFood = WolfProjectSetupTool.CreateButton(targetRow, "+ Еда", new Color(0.76f, 0.54f, 0.14f, 1f), uiFont);
+            Button btnSpawnFood = WolfProjectSetupTool.CreateButton(targetRow, "+ Бургер", new Color(0.76f, 0.54f, 0.14f, 1f), uiFont);
+
+            Transform sheepRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
+            Button btnSpawnWhiteSheep = WolfProjectSetupTool.CreateButton(sheepRow, "+ Белая овца", new Color(0.56f, 0.58f, 0.62f, 1f), uiFont);
+            Button btnSpawnGreySheep = WolfProjectSetupTool.CreateButton(sheepRow, "+ Серая овца", new Color(0.32f, 0.35f, 0.40f, 1f), uiFont);
 
             Transform actionRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
             Button btnSelectAll = WolfProjectSetupTool.CreateButton(actionRow, "Всех (Space)", new Color(0.24f, 0.40f, 0.62f, 1f), uiFont);
@@ -378,13 +409,16 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(hudView, "_selectAllButton", btnSelectAll);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnEnemyButton", btnSpawnEnemy);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnFoodButton", btnSpawnFood);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnWhiteSheepButton", btnSpawnWhiteSheep);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnGreySheepButton", btnSpawnGreySheep);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_dismissSelectedButton", btnDismiss);
 
+            ContextActionMenuView contextMenuView = CreateContextActionMenu(canvasGo, uiFont);
             SelectionBoxView selectionBoxView = WolfProjectSetupTool.CreateSelectionBox(canvasGo, canvas);
             PerformanceOverlayView perfOverlayView = WolfProjectSetupTool.CreatePerformanceOverlay(canvasGo, uiFont);
             RuntimeBalanceWindowView balanceWindowView = WolfProjectSetupTool.CreateRuntimeBalanceWindow(canvasGo, uiFont);
 
-            return (hudView, selectionBoxView, perfOverlayView, balanceWindowView);
+            return (hudView, contextMenuView, selectionBoxView, perfOverlayView, balanceWindowView);
         }
 
         private static AnimatorController CreateOrUpdateHunterAnimatorController()
@@ -458,7 +492,7 @@ namespace WolfPack.Editor
 
                 animator.runtimeAnimatorController = hunterController;
                 animator.applyRootMotion = false;
-                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
                 Transform muzzleBone = FindChildRecursive(modelInstance.transform, "Muzzle_Bone");
                 GameObject muzzlePointGo = new GameObject("MuzzlePoint");
@@ -515,6 +549,286 @@ namespace WolfPack.Editor
             {
                 UnityEngine.Object.DestroyImmediate(root);
             }
+        }
+
+        private static ContextActionMenuView CreateContextActionMenu(GameObject canvasGo, TMP_FontAsset uiFont)
+        {
+            GameObject menuPanel = new GameObject("ContextActionMenu");
+            menuPanel.transform.SetParent(canvasGo.transform, false);
+
+            RectTransform rect = menuPanel.AddComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0f, 0f);
+            rect.anchorMax = new Vector2(0f, 0f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.sizeDelta = new Vector2(215f, 112f);
+
+            Image bg = menuPanel.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.08f, 0.13f, 0.94f);
+
+            VerticalLayoutGroup layout = menuPanel.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(8, 8, 8, 8);
+            layout.spacing = 6f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            ContentSizeFitter fitter = menuPanel.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            TMP_Text titleText = WolfProjectSetupTool.CreateLabel(menuPanel.transform, "Действие", 13.5f, FontStyles.Bold, new Color(0.95f, 0.85f, 0.45f, 1f), uiFont);
+            Button eatButton = WolfProjectSetupTool.CreateButton(menuPanel.transform, "Съесть", new Color(0.24f, 0.54f, 0.24f, 1f), uiFont);
+            Button carryButton = WolfProjectSetupTool.CreateButton(menuPanel.transform, "Нести в Логово", new Color(0.24f, 0.36f, 0.64f, 1f), uiFont);
+
+            ContextActionMenuView view = canvasGo.AddComponent<ContextActionMenuView>();
+            WolfProjectSetupTool.SetSerializedReference(view, "_panelRect", rect);
+            WolfProjectSetupTool.SetSerializedReference(view, "_titleText", titleText);
+            WolfProjectSetupTool.SetSerializedReference(view, "_eatButton", eatButton);
+            WolfProjectSetupTool.SetSerializedReference(view, "_eatButtonText", eatButton.GetComponentInChildren<TMP_Text>());
+            WolfProjectSetupTool.SetSerializedReference(view, "_carryButton", carryButton);
+            WolfProjectSetupTool.SetSerializedReference(view, "_carryButtonText", carryButton.GetComponentInChildren<TMP_Text>());
+
+            menuPanel.SetActive(false);
+            return view;
+        }
+
+        private static BurgerMushroomView CreateOrUpdateBurgerMushroomPrefab()
+        {
+            Material stemMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerStem.mat", new Color(0.90f, 0.85f, 0.72f, 1f));
+            Material bunMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerBun.mat", new Color(0.86f, 0.58f, 0.20f, 1f));
+            Material pattyMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerPatty.mat", new Color(0.38f, 0.17f, 0.08f, 1f));
+            Material lettuceMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerLettuce.mat", new Color(0.22f, 0.70f, 0.22f, 1f));
+            Material cheeseMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerCheese.mat", new Color(0.98f, 0.78f, 0.12f, 1f));
+            Material sesameMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerSesame.mat", new Color(0.98f, 0.94f, 0.78f, 1f));
+            Material barBgMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarBg.mat", new Color(0.12f, 0.12f, 0.14f, 1f));
+            Material barFillMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarGold.mat", new Color(0.96f, 0.76f, 0.18f, 1f));
+
+            GameObject root = new GameObject("BurgerMushroom");
+            try
+            {
+                SphereCollider collider = root.AddComponent<SphereCollider>();
+                collider.center = new Vector3(0f, 0.65f, 0f);
+                collider.radius = 0.88f;
+
+                GameObject visualRoot = new GameObject("VisualRoot");
+                visualRoot.transform.SetParent(root.transform, false);
+
+                // Mushroom stem sprouting from snow
+                CreatePrimitivePart(visualRoot.transform, "Stem", PrimitiveType.Cylinder, new Vector3(0f, 0.16f, 0f), Vector3.zero, new Vector3(0.42f, 0.16f, 0.42f), stemMat);
+                // Bottom golden bun
+                CreatePrimitivePart(visualRoot.transform, "BunBottom", PrimitiveType.Cylinder, new Vector3(0f, 0.36f, 0f), Vector3.zero, new Vector3(1.18f, 0.11f, 1.18f), bunMat);
+                // Juicy beef patty
+                CreatePrimitivePart(visualRoot.transform, "Patty", PrimitiveType.Cylinder, new Vector3(0f, 0.54f, 0f), Vector3.zero, new Vector3(1.24f, 0.10f, 1.24f), pattyMat);
+                // Crisp lettuce leaf
+                CreatePrimitivePart(visualRoot.transform, "Lettuce", PrimitiveType.Cube, new Vector3(0f, 0.67f, 0f), new Vector3(0f, 22f, 0f), new Vector3(1.14f, 0.08f, 1.14f), lettuceMat);
+                // Melted cheddar cheese slice
+                CreatePrimitivePart(visualRoot.transform, "Cheese", PrimitiveType.Cube, new Vector3(0f, 0.74f, 0f), new Vector3(0f, 67f, 0f), new Vector3(1.06f, 0.06f, 1.06f), cheeseMat);
+                // Domed top bun
+                CreatePrimitivePart(visualRoot.transform, "BunTop", PrimitiveType.Sphere, new Vector3(0f, 0.84f, 0f), Vector3.zero, new Vector3(1.22f, 0.56f, 1.22f), bunMat);
+                // Sesame seeds on top
+                CreatePrimitivePart(visualRoot.transform, "Sesame_1", PrimitiveType.Cube, new Vector3(0.22f, 1.09f, 0.16f), new Vector3(12f, 20f, -15f), new Vector3(0.10f, 0.04f, 0.06f), sesameMat);
+                CreatePrimitivePart(visualRoot.transform, "Sesame_2", PrimitiveType.Cube, new Vector3(-0.24f, 1.08f, 0.12f), new Vector3(10f, -35f, 18f), new Vector3(0.10f, 0.04f, 0.06f), sesameMat);
+                CreatePrimitivePart(visualRoot.transform, "Sesame_3", PrimitiveType.Cube, new Vector3(0.04f, 1.11f, -0.22f), new Vector3(-16f, 45f, 0f), new Vector3(0.10f, 0.04f, 0.06f), sesameMat);
+                CreatePrimitivePart(visualRoot.transform, "Sesame_4", PrimitiveType.Cube, new Vector3(-0.18f, 1.07f, -0.20f), new Vector3(-14f, -18f, 14f), new Vector3(0.10f, 0.04f, 0.06f), sesameMat);
+                CreatePrimitivePart(visualRoot.transform, "Sesame_5", PrimitiveType.Cube, new Vector3(0.26f, 1.06f, -0.14f), new Vector3(-10f, 70f, -16f), new Vector3(0.10f, 0.04f, 0.06f), sesameMat);
+
+                WorldHealthBarView healthBar = WolfProjectSetupTool.AttachWorldHealthBar(root.transform, 1.75f, barBgMat, barFillMat);
+                BurgerMushroomView view = root.AddComponent<BurgerMushroomView>();
+                WolfProjectSetupTool.SetSerializedReference(view, "_healthBarView", healthBar);
+                WolfProjectSetupTool.SetSerializedReference(view, "_visualRoot", visualRoot.transform);
+                WolfProjectSetupTool.SetSerializedReference(view, "_bodyCollider", collider);
+
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, BurgerMushroomPrefabPath);
+                return saved.GetComponent<BurgerMushroomView>();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static AnimatorController CreateOrUpdateSheepAnimatorController()
+        {
+            EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Idle.fbx", true);
+            EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Walk_Forward.fbx", true);
+            EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Eating.fbx", true);
+            EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Death.fbx", false);
+
+            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(SheepAnimatorControllerPath) != null)
+            {
+                AssetDatabase.DeleteAsset(SheepAnimatorControllerPath);
+            }
+
+            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(SheepAnimatorControllerPath);
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+            AnimatorState idle = AddHunterState(sm, "Idle", LoadFirstClipFromFbx(SheepAnimRoot + "GoatSheep_Idle.fbx"), new Vector3(240f, 60f, 0f));
+            AddHunterState(sm, "Walk", LoadFirstClipFromFbx(SheepAnimRoot + "GoatSheep_Walk_Forward.fbx"), new Vector3(240f, 130f, 0f));
+            AddHunterState(sm, "Eat", LoadFirstClipFromFbx(SheepAnimRoot + "GoatSheep_Eating.fbx"), new Vector3(240f, 200f, 0f));
+            AddHunterState(sm, "Death", LoadFirstClipFromFbx(SheepAnimRoot + "GoatSheep_Death.fbx"), new Vector3(480f, 60f, 0f));
+            sm.defaultState = idle;
+
+            EditorUtility.SetDirty(controller);
+            return controller;
+        }
+
+        private static SheepEcsView CreateOrUpdateSheepEcsPrefab(
+            string sourcePrefabPath,
+            string targetPrefabPath,
+            string prefabName,
+            ResourceType sheepType,
+            AnimatorController sheepController)
+        {
+            GameObject sourcePrefab = LoadRequiredAsset<GameObject>(sourcePrefabPath);
+            Material barBgMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarBg.mat", new Color(0.12f, 0.12f, 0.14f, 1f));
+            Material barFillMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarGold.mat", new Color(0.96f, 0.76f, 0.18f, 1f));
+
+            GameObject root = new GameObject(prefabName);
+            try
+            {
+                CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
+                collider.center = new Vector3(0f, 0.55f, 0f);
+                collider.radius = 0.62f;
+                collider.height = 1.25f;
+
+                GameObject visualRoot = new GameObject("VisualRoot");
+                visualRoot.transform.SetParent(root.transform, false);
+
+                GameObject modelInstance = (GameObject)PrefabUtility.InstantiatePrefab(sourcePrefab);
+                PrefabUtility.UnpackPrefabInstance(modelInstance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                modelInstance.name = "SheepModel";
+                modelInstance.transform.SetParent(visualRoot.transform, false);
+                modelInstance.transform.localPosition = Vector3.zero;
+                modelInstance.transform.localRotation = Quaternion.identity;
+                modelInstance.transform.localScale = Vector3.one * 1.15f;
+
+                // Strip demo MonoBehaviours from Goat&Sheep pack (e.g. UrsaAnimation.AnimationController) that hijack Animator!
+                MonoBehaviour[] packScripts = modelInstance.GetComponentsInChildren<MonoBehaviour>(true);
+                for (int s = 0; s < packScripts.Length; s++)
+                {
+                    if (packScripts[s] != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(packScripts[s]);
+                    }
+                }
+
+                Animator animator = modelInstance.GetComponent<Animator>();
+                if (animator == null)
+                {
+                    animator = modelInstance.AddComponent<Animator>();
+                }
+
+                animator.runtimeAnimatorController = sheepController;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+                WorldHealthBarView healthBar = WolfProjectSetupTool.AttachWorldHealthBar(root.transform, 1.55f, barBgMat, barFillMat);
+                healthBar.transform.localScale = new Vector3(0.68f, 0.68f, 1f);
+
+                SheepEcsView view = root.AddComponent<SheepEcsView>();
+                WolfProjectSetupTool.SetSerializedReference(view, "_healthBarView", healthBar);
+                WolfProjectSetupTool.SetSerializedReference(view, "_animator", animator);
+                WolfProjectSetupTool.SetSerializedReference(view, "_visualRoot", visualRoot.transform);
+                WolfProjectSetupTool.SetSerializedReference(view, "_bodyCollider", collider);
+
+                SerializedObject so = new SerializedObject(view);
+                SerializedProperty typeProp = so.FindProperty("_sheepType");
+                if (typeProp != null)
+                {
+                    typeProp.enumValueIndex = (int)sheepType;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, targetPrefabPath);
+                return saved.GetComponent<SheepEcsView>();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static (Transform, LairCounterView) CreateWolfLair(Transform parent, Vector3 worldPosition, TMP_FontAsset uiFont)
+        {
+            Material rockMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_LairRock.mat", new Color(0.32f, 0.35f, 0.42f, 1f));
+            Material snowCapMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_LairSnowCap.mat", new Color(0.88f, 0.94f, 0.99f, 1f));
+            Material darkInteriorMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_LairCaveDark.mat", new Color(0.08f, 0.08f, 0.11f, 1f));
+            Material emberMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_LairEmber.mat", new Color(1.0f, 0.56f, 0.14f, 1f));
+
+            GameObject lair = new GameObject("WolfLair");
+            lair.transform.SetParent(parent, false);
+            lair.transform.position = worldPosition;
+            lair.transform.rotation = Quaternion.identity;
+            lair.transform.localScale = Vector3.one * 1.55f;
+
+            // Low-poly rocky cave arch + snowy cap + cozy warm beacon fire pit (no colliders to keep NavMesh clean)
+            CreatePrimitivePart(lair.transform, "Rock_Left", PrimitiveType.Cube, new Vector3(-2.1f, 1.3f, 0.2f), new Vector3(0f, 14f, -12f), new Vector3(1.8f, 2.8f, 2.8f), rockMat);
+            CreatePrimitivePart(lair.transform, "Rock_Right", PrimitiveType.Cube, new Vector3(2.1f, 1.3f, 0.2f), new Vector3(0f, -18f, 12f), new Vector3(1.8f, 2.8f, 2.8f), rockMat);
+            CreatePrimitivePart(lair.transform, "Rock_Back", PrimitiveType.Cube, new Vector3(0f, 1.5f, -1.6f), new Vector3(8f, 0f, 0f), new Vector3(4.8f, 3.2f, 1.6f), rockMat);
+            CreatePrimitivePart(lair.transform, "Rock_Roof", PrimitiveType.Cube, new Vector3(0f, 2.85f, -0.2f), new Vector3(-6f, 0f, 0f), new Vector3(5.2f, 1.2f, 3.8f), rockMat);
+            CreatePrimitivePart(lair.transform, "SnowCap", PrimitiveType.Cube, new Vector3(0f, 3.45f, -0.2f), new Vector3(-6f, 0f, 0f), new Vector3(4.9f, 0.45f, 3.5f), snowCapMat);
+            CreatePrimitivePart(lair.transform, "CaveInterior", PrimitiveType.Cube, new Vector3(0f, 1.15f, -0.35f), Vector3.zero, new Vector3(2.9f, 2.2f, 1.8f), darkInteriorMat);
+            CreatePrimitivePart(lair.transform, "LairBeacon", PrimitiveType.Sphere, new Vector3(0f, 0.42f, 2.35f), Vector3.zero, new Vector3(0.85f, 0.45f, 0.85f), emberMat);
+
+            // Floating semi-transparent world-space resource counter above the Lair roof
+            GameObject counterRoot = new GameObject("LairCounterBillboard");
+            counterRoot.transform.SetParent(lair.transform, false);
+            counterRoot.transform.localPosition = new Vector3(0f, 5.1f, 0f);
+            counterRoot.transform.localScale = Vector3.one * 0.014f;
+
+            Canvas worldCanvas = counterRoot.AddComponent<Canvas>();
+            worldCanvas.renderMode = RenderMode.WorldSpace;
+            RectTransform canvasRect = counterRoot.GetComponent<RectTransform>();
+            canvasRect.sizeDelta = new Vector2(760f, 118f);
+
+            Image panelBg = counterRoot.AddComponent<Image>();
+            panelBg.color = new Color(0.06f, 0.09f, 0.14f, 0.58f);
+
+            GameObject textGo = new GameObject("CounterText");
+            textGo.transform.SetParent(counterRoot.transform, false);
+            RectTransform textRect = textGo.AddComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(24f, 12f);
+            textRect.offsetMax = new Vector2(-24f, -12f);
+
+            TextMeshProUGUI tmp = textGo.AddComponent<TextMeshProUGUI>();
+            tmp.font = uiFont;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 14f;
+            tmp.fontSizeMax = 25f;
+            tmp.fontSize = 24f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.enableWordWrapping = false;
+            tmp.color = new Color(1f, 0.96f, 0.80f, 1f);
+            tmp.text = "ЛОГОВО\nБургеры: 0  |  Белые овцы: 0  |  Серые овцы: 0";
+
+            LairCounterView counterView = counterRoot.AddComponent<LairCounterView>();
+            WolfProjectSetupTool.SetSerializedReference(counterView, "_counterText", tmp);
+
+            return (lair.transform, counterView);
+        }
+
+        private static void CreatePrimitivePart(
+            Transform parent,
+            string name,
+            PrimitiveType type,
+            Vector3 localPos,
+            Vector3 localEuler,
+            Vector3 localScale,
+            Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(localEuler);
+            go.transform.localScale = localScale;
+            UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
+            Renderer r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
         }
 
         private static Transform CreateHunterPortal(Transform parent, string portalName, Vector3 worldPosition)

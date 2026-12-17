@@ -19,6 +19,8 @@ namespace WolfPack.UI.Views
         [SerializeField] private Button _selectAllButton;
         [SerializeField] private Button _spawnEnemyButton;
         [SerializeField] private Button _spawnFoodButton;
+        [SerializeField] private Button _spawnWhiteSheepButton;
+        [SerializeField] private Button _spawnGreySheepButton;
         [SerializeField] private Button _dismissSelectedButton;
 
         private string _lastStatsText = string.Empty;
@@ -30,6 +32,8 @@ namespace WolfPack.UI.Views
         public event Action OnSelectAllClicked;
         public event Action OnSpawnEnemyClicked;
         public event Action OnSpawnFoodClicked;
+        public event Action OnSpawnWhiteSheepClicked;
+        public event Action OnSpawnGreySheepClicked;
         public event Action OnDismissSelectedClicked;
 
         private void OnEnable()
@@ -42,6 +46,8 @@ namespace WolfPack.UI.Views
             if (_selectAllButton != null) _selectAllButton.onClick.AddListener(HandleSelectAll);
             if (_spawnEnemyButton != null) _spawnEnemyButton.onClick.AddListener(HandleSpawnEnemy);
             if (_spawnFoodButton != null) _spawnFoodButton.onClick.AddListener(HandleSpawnFood);
+            if (_spawnWhiteSheepButton != null) _spawnWhiteSheepButton.onClick.AddListener(HandleSpawnWhiteSheep);
+            if (_spawnGreySheepButton != null) _spawnGreySheepButton.onClick.AddListener(HandleSpawnGreySheep);
             if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.AddListener(HandleDismissSelected);
         }
 
@@ -55,6 +61,8 @@ namespace WolfPack.UI.Views
             if (_selectAllButton != null) _selectAllButton.onClick.RemoveListener(HandleSelectAll);
             if (_spawnEnemyButton != null) _spawnEnemyButton.onClick.RemoveListener(HandleSpawnEnemy);
             if (_spawnFoodButton != null) _spawnFoodButton.onClick.RemoveListener(HandleSpawnFood);
+            if (_spawnWhiteSheepButton != null) _spawnWhiteSheepButton.onClick.RemoveListener(HandleSpawnWhiteSheep);
+            if (_spawnGreySheepButton != null) _spawnGreySheepButton.onClick.RemoveListener(HandleSpawnGreySheep);
             if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.RemoveListener(HandleDismissSelected);
         }
 
@@ -100,6 +108,8 @@ namespace WolfPack.UI.Views
         private void HandleSelectAll() => OnSelectAllClicked?.Invoke();
         private void HandleSpawnEnemy() => OnSpawnEnemyClicked?.Invoke();
         private void HandleSpawnFood() => OnSpawnFoodClicked?.Invoke();
+        private void HandleSpawnWhiteSheep() => OnSpawnWhiteSheepClicked?.Invoke();
+        private void HandleSpawnGreySheep() => OnSpawnGreySheepClicked?.Invoke();
         private void HandleDismissSelected() => OnDismissSelectedClicked?.Invoke();
     }
 }

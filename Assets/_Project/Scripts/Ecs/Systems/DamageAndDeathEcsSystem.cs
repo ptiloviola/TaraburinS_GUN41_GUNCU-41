@@ -89,6 +89,10 @@ namespace WolfPack.Ecs
                         if (_aspect.EnemyHealth.Has(enemy)) _aspect.EnemyHealth.Del(enemy);
                         if (_aspect.InteractionRing.Has(enemy)) _aspect.InteractionRing.Del(enemy);
                         _aspect.HunterCorpseTag.GetOrAdd(enemy);
+                        ref CorpseMeat meat = ref _aspect.CorpseMeat.GetOrAdd(enemy);
+                        meat.Current = 100f;
+                        meat.Max = 100f;
+                        meat.IsWolfCorpse = false;
                     }
                     else
                     {
@@ -280,6 +284,11 @@ namespace WolfPack.Ecs
                 if (_aspect.IdleState.Has(wolf)) _aspect.IdleState.Del(wolf);
                 if (_aspect.WanderState.Has(wolf)) _aspect.WanderState.Del(wolf);
                 if (_aspect.RestState.Has(wolf)) _aspect.RestState.Del(wolf);
+                if (_aspect.MovingToResourceState.Has(wolf)) _aspect.MovingToResourceState.Del(wolf);
+                if (_aspect.HarvestingResourceState.Has(wolf)) _aspect.HarvestingResourceState.Del(wolf);
+                if (_aspect.ReturningToBaseState.Has(wolf)) _aspect.ReturningToBaseState.Del(wolf);
+                if (_aspect.DepositingResourceState.Has(wolf)) _aspect.DepositingResourceState.Del(wolf);
+                if (_aspect.EatCorpseRef.Has(wolf)) _aspect.EatCorpseRef.Del(wolf);
 
                 ref DeadWolfState dead = ref _aspect.DeadWolfState.GetOrAdd(wolf);
                 dead.DespawnTimer = wolfDeathDur;

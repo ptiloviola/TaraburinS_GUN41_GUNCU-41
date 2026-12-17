@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Leopotam.EcsProto;
+using Leopotam.EcsProto.QoL;
 using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Infrastructure.Balance;
@@ -9,13 +10,14 @@ using WolfPack.Units.WorldTargets;
 namespace WolfPack.Ecs
 {
     /// <summary>
-    /// Spawns and pools ResourcePointView (food) entities in the ECS world (Stage 3A, 0 GC in steady state).
-    /// Reads live capacity/radius from RuntimeBalanceService.WorldTargets so F1 sliders apply immediately.
+    /// Spawns the Wolf Lair base entity and all 3 resource types (Burger-Mushrooms, White Sheep, Grey Sheep)
+    /// from their ComponentPools (P0.2, 0 GC in steady state).
+    /// Also ticks Burger-Mushroom sprout growth and billboards active resource health bars in LateRun.
     /// </summary>
     public sealed class FoodSpawnEcsSystem : IProtoInitSystem, IProtoRunSystem, IProtoDestroySystem
     {
         private const int MaxRandomPlacementAttempts = 24;
-        private const float MinDistFromSpawnCenterSqr = 64f; // 8 m clearance around pack spawn
+        private const float MinDistFromSpawnCenterSqr = 81f; // 9 m clearance around pack spawn
         private static readonly Action<InteractableTargetBase> NoOpDepletedCallback = _ => { };
 
         private readonly WolfPackAspect _aspect;
@@ -44,39 +46,105 @@ namespace WolfPack.Ecs
         public void Init(IProtoSystems systems)
         {
             _world = systems.World();
-            ref readonly WorldTargetsBalanceData cfg = ref _balanceService.WorldTargets;
-            _worldState.ResourcePointPool.Prewarm(Mathf.Max(cfg.TargetPrewarmCount, cfg.InitialResourcePoints));
 
-            for (int i = 0; i < cfg.InitialResourcePoints; i++)
-            {
-                SpawnRandomFood();
-            }
+            // 1. Create Base (Wolf Lair) ECS entity
+            _aspect.LairTag.NewEntity(out ProtoEntity lairEntity);
+            ref Position lairPos = ref _aspect.Position.Add(lairEntity);
+            lairPos.Value = _worldState.LairPosition;
+            ref LairStorage storage = ref _aspect.LairStorage.Add(lairEntity);
+            storage = default;
+
+            // 2. Prewarm & spawn initial 3 resource types (Burgers, White Sheep, Grey Sheep)
+            ref readonly WorldTargetsBalanceData cfg = ref _balanceService.WorldTargets;
+            int prewarm = Mathf.Max(6, cfg.TargetPrewarmCount);
+            _worldState.ResourcePointPool.Prewarm(prewarm);
+            _worldState.WhiteSheepPool.Prewarm(prewarm);
+            _worldState.GreySheepPool.Prewarm(prewarm);
+
+            for (int i = 0; i < 3; i++) SpawnResource(ResourceType.Burger);
+            for (int i = 0; i < 3; i++) SpawnResource(ResourceType.WhiteSheep);
+            for (int i = 0; i < 3; i++) SpawnResource(ResourceType.GreySheep);
 
             _worldState.ActiveFoods = _aspect.FoodTag.Len();
         }
 
         public void Run()
         {
-            int toSpawn = _inputBuffer.ConsumeSpawnFoodCount();
-            if (toSpawn > 0)
-            {
-                for (int i = 0; i < toSpawn; i++)
-                {
-                    SpawnRandomFood();
-                }
+            bool changed = false;
 
+            int burgers = _inputBuffer.ConsumeSpawnFoodCount();
+            for (int i = 0; i < burgers; i++)
+            {
+                SpawnResource(ResourceType.Burger);
+                changed = true;
+            }
+
+            int whiteSheep = _inputBuffer.ConsumeSpawnWhiteSheepCount();
+            for (int i = 0; i < whiteSheep; i++)
+            {
+                SpawnResource(ResourceType.WhiteSheep);
+                changed = true;
+            }
+
+            int greySheep = _inputBuffer.ConsumeSpawnGreySheepCount();
+            for (int i = 0; i < greySheep; i++)
+            {
+                SpawnResource(ResourceType.GreySheep);
+                changed = true;
+            }
+
+            if (changed)
+            {
                 _worldState.ActiveFoods = _aspect.FoodTag.Len();
+            }
+
+            // Tick sprout-from-ground growth animation & safe ground drop for Burger-Mushrooms
+            float dt = Time.deltaTime;
+            if (dt > 0.0001f && _aspect.FoodTag.Len() > 0)
+            {
+                foreach (ProtoEntity entity in _aspect.ActiveFoods)
+                {
+                    ResourcePointView view = _aspect.FoodViewRef.Get(entity).View;
+                    if (view is BurgerMushroomView burger)
+                    {
+                        if (burger.IsCarried)
+                        {
+                            if (!IsBurgerStillCarried(entity))
+                            {
+                                Vector3 dropPos = _aspect.Position.Get(entity).Value;
+                                if (NavMesh.SamplePosition(dropPos, out NavMeshHit hit, 3.0f, NavMesh.AllAreas))
+                                {
+                                    dropPos = hit.position;
+                                }
+
+                                _aspect.Position.Get(entity).Value = dropPos;
+                                burger.DropOnGround(dropPos);
+                            }
+                        }
+                        else if (!burger.IsFullyGrown)
+                        {
+                            burger.TickGrowth(dt);
+                        }
+                    }
+                }
             }
         }
 
         public void LateRun()
         {
+            Quaternion camRot = _sceneCamera.transform.rotation;
+
+            if (_worldState.LairCounterView != null)
+            {
+                _worldState.LairCounterView.SetCounts(_worldState.LairBurgers, _worldState.LairWhiteSheep, _worldState.LairGreySheep);
+                _worldState.LairCounterView.SyncBillboard(camRot);
+            }
+
             if (_aspect.FoodTag.Len() == 0)
             {
                 return;
             }
 
-            Quaternion camRot = _sceneCamera.transform.rotation;
             foreach (ProtoEntity entity in _aspect.ActiveFoods)
             {
                 ResourcePointView view = _aspect.FoodViewRef.Get(entity).View;
@@ -106,11 +174,11 @@ namespace WolfPack.Ecs
                 if (_aspect.FoodViewRef.Has(entity))
                 {
                     ref FoodViewRef viewRef = ref _aspect.FoodViewRef.Get(entity);
-                    if (viewRef.View != null)
-                    {
-                        _worldState.ResourcePointPool.Despawn(viewRef.View);
-                        viewRef.View = null;
-                    }
+                    ResourceType type = _aspect.FoodAmount.Has(entity)
+                        ? _aspect.FoodAmount.Get(entity).ResourceType
+                        : ResourceType.Burger;
+                    _worldState.DespawnResourceView(viewRef.View, type);
+                    viewRef.View = null;
                 }
 
                 _world.DelEntity(entity);
@@ -120,14 +188,34 @@ namespace WolfPack.Ecs
             _worldState.ActiveFoods = 0;
         }
 
-        private void SpawnRandomFood()
+        private void SpawnResource(ResourceType type)
         {
             ref readonly WorldTargetsBalanceData cfg = ref _balanceService.WorldTargets;
             Vector3 spawnPos = FindValidRandomNavMeshPosition(cfg.SpawnAreaHalfExtents);
-            float maxFood = Mathf.Max(20f, cfg.ResourcePointMaxHealth);
-            float radius = Mathf.Max(1.0f, cfg.ResourcePointInteractionRadius);
+            float maxFood = type == ResourceType.Burger
+                ? Mathf.Max(40f, cfg.ResourcePointMaxHealth)
+                : Mathf.Max(60f, cfg.ResourcePointMaxHealth * 0.45f);
+            float radius = type == ResourceType.Burger
+                ? Mathf.Max(1.2f, cfg.ResourcePointInteractionRadius)
+                : 1.85f;
 
-            ResourcePointView view = _worldState.ResourcePointPool.Spawn(spawnPos, Quaternion.identity);
+            float yawDeg = (float)(_worldState.Rng.NextDouble() * 360.0);
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+
+            ResourcePointView view;
+            if (type == ResourceType.WhiteSheep)
+            {
+                view = _worldState.WhiteSheepPool.Spawn(spawnPos, rot);
+            }
+            else if (type == ResourceType.GreySheep)
+            {
+                view = _worldState.GreySheepPool.Spawn(spawnPos, rot);
+            }
+            else
+            {
+                view = _worldState.ResourcePointPool.Spawn(spawnPos, rot);
+            }
+
             view.Initialize(_sceneCamera, maxFood, radius, NoOpDepletedCallback);
 
             _aspect.FoodTag.NewEntity(out ProtoEntity entity);
@@ -138,13 +226,61 @@ namespace WolfPack.Ecs
             ref FoodAmount food = ref _aspect.FoodAmount.Add(entity);
             food.Max = maxFood;
             food.Current = maxFood;
-            food.SurfaceColor = view.SurfaceColor;
+            food.SurfaceColor = type == ResourceType.Burger
+                ? new Color(0.88f, 0.64f, 0.24f, 1f)
+                : new Color(0.76f, 0.08f, 0.08f, 1f);
+            food.ResourceType = type;
+            food.IsCarriableWhole = true;
 
             ref InteractionRing ring = ref _aspect.InteractionRing.Add(entity);
             ring.Radius = radius;
 
             ref FoodViewRef viewRef = ref _aspect.FoodViewRef.Add(entity);
             viewRef.View = view;
+
+            if (type == ResourceType.WhiteSheep || type == ResourceType.GreySheep)
+            {
+                ref Heading heading = ref _aspect.Heading.Add(entity);
+                float rad = yawDeg * Mathf.Deg2Rad;
+                heading.YawDeg = yawDeg;
+                heading.Forward = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+
+                ref SheepAiState sheepAi = ref _aspect.SheepAiState.Add(entity);
+                sheepAi.Mode = SheepAiState.ModeIdle;
+                sheepAi.MoveTarget = spawnPos;
+                sheepAi.StateTimer = 1.2f + (float)_worldState.Rng.NextDouble() * 3.0f;
+                sheepAi.AnimHash = SheepEcsView.AnimIdle;
+                sheepAi.AnimRevision = 1;
+            }
+        }
+
+        private bool IsBurgerStillCarried(ProtoEntity burgerEntity)
+        {
+            foreach (ProtoEntity wolf in _aspect.WorkersReturningToBase)
+            {
+                ref ReturningToBaseState ret = ref _aspect.ReturningToBaseState.Get(wolf);
+                if (ret.HasCarriedSheep
+                    && ret.CarriedType == ResourceType.Burger
+                    && ret.CarriedSheepEntity.TryUnpack(_world, out ProtoEntity carried)
+                    && carried == burgerEntity)
+                {
+                    return true;
+                }
+            }
+
+            foreach (ProtoEntity wolf in _aspect.WorkersDepositing)
+            {
+                ref DepositingResourceState dep = ref _aspect.DepositingResourceState.Get(wolf);
+                if (dep.HasCarriedSheep
+                    && dep.CarriedType == ResourceType.Burger
+                    && dep.CarriedSheepEntity.TryUnpack(_world, out ProtoEntity carried)
+                    && carried == burgerEntity)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private Vector3 FindValidRandomNavMeshPosition(Vector2 halfExtents)
@@ -171,7 +307,7 @@ namespace WolfPack.Ecs
                 }
             }
 
-            return NavMesh.SamplePosition(spawnCenter + new Vector3(-12f, 0f, 12f), out NavMeshHit fallback, 6f, NavMesh.AllAreas)
+            return NavMesh.SamplePosition(spawnCenter + new Vector3(-14f, 0f, 14f), out NavMeshHit fallback, 6f, NavMesh.AllAreas)
                 ? fallback.position
                 : Vector3.zero;
         }

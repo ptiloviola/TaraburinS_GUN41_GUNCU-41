@@ -14,8 +14,12 @@ namespace WolfPack.Ecs
         public ComponentPool<OrderMarkerView> OrderMarkerPool { get; }
         public ComponentPool<AttackTargetView> AttackTargetPool { get; }
         public ComponentPool<ResourcePointView> ResourcePointPool { get; }
+        public ComponentPool<SheepEcsView> WhiteSheepPool { get; }
+        public ComponentPool<SheepEcsView> GreySheepPool { get; }
         public System.Random Rng { get; }
         public Vector3 SpawnCenter { get; }
+        public Vector3 LairPosition { get; }
+        public LairCounterView LairCounterView { get; }
         public Vector3[] HunterPortalPositions { get; }
 
         public WolfPackAspect ActiveAspect { get; set; }
@@ -24,6 +28,9 @@ namespace WolfPack.Ecs
         public int SelectedWolves { get; set; }
         public int ActiveEnemies { get; set; }
         public int ActiveFoods { get; set; }
+        public int LairBurgers { get; set; }
+        public int LairWhiteSheep { get; set; }
+        public int LairGreySheep { get; set; }
         public bool IsAttackMoveArmed { get; set; }
         public int NextGroupId { get; set; } = 1;
 
@@ -32,18 +39,48 @@ namespace WolfPack.Ecs
             ComponentPool<OrderMarkerView> orderMarkerPool,
             ComponentPool<AttackTargetView> attackTargetPool,
             ComponentPool<ResourcePointView> resourcePointPool,
+            ComponentPool<SheepEcsView> whiteSheepPool,
+            ComponentPool<SheepEcsView> greySheepPool,
             Vector3 spawnCenter,
-            Vector3[] hunterPortalPositions)
+            Vector3 lairPosition,
+            Vector3[] hunterPortalPositions,
+            LairCounterView lairCounterView = null)
         {
             WolfViewPool = wolfViewPool ?? throw new ArgumentNullException(nameof(wolfViewPool));
             OrderMarkerPool = orderMarkerPool ?? throw new ArgumentNullException(nameof(orderMarkerPool));
             AttackTargetPool = attackTargetPool ?? throw new ArgumentNullException(nameof(attackTargetPool));
             ResourcePointPool = resourcePointPool ?? throw new ArgumentNullException(nameof(resourcePointPool));
+            WhiteSheepPool = whiteSheepPool ?? throw new ArgumentNullException(nameof(whiteSheepPool));
+            GreySheepPool = greySheepPool ?? throw new ArgumentNullException(nameof(greySheepPool));
             SpawnCenter = spawnCenter;
+            LairPosition = lairPosition;
+            LairCounterView = lairCounterView;
             HunterPortalPositions = hunterPortalPositions != null && hunterPortalPositions.Length > 0
                 ? hunterPortalPositions
                 : new[] { new Vector3(36f, 0f, 44f) };
             Rng = new System.Random(DefaultDeterministicSeed);
+        }
+
+        public void DespawnResourceView(ResourcePointView view, ResourceType type)
+        {
+            if (view == null)
+            {
+                return;
+            }
+
+            if (type == ResourceType.WhiteSheep && view is SheepEcsView whiteSheep)
+            {
+                WhiteSheepPool.Despawn(whiteSheep);
+                return;
+            }
+
+            if (type == ResourceType.GreySheep && view is SheepEcsView greySheep)
+            {
+                GreySheepPool.Despawn(greySheep);
+                return;
+            }
+
+            ResourcePointPool.Despawn(view);
         }
 
         public void SpawnOrderMarker(Vector3 worldPosition)

@@ -1,6 +1,7 @@
 using Leopotam.EcsProto.QoL;
 using UnityEngine;
 using WolfPack.Units;
+using WolfPack.Units.WorldTargets;
 
 namespace WolfPack.Ecs
 {
@@ -73,12 +74,90 @@ namespace WolfPack.Ecs
         public float Knockback;
     }
 
+    public struct LairTag { }
+
+    public struct LairStorage
+    {
+        public int Burgers;
+        public int WhiteSheep;
+        public int GreySheep;
+    }
+
+    public struct CorpseMeat
+    {
+        public float Current;
+        public float Max;
+        public bool IsWolfCorpse;
+    }
+
+    public struct SheepAiState
+    {
+        public const byte ModeIdle = 0;
+        public const byte ModeWander = 1;
+        public const byte ModeGrazing = 2;
+        public const byte ModeCarried = 3;
+        public const byte ModeDead = 4;
+
+        public Vector3 MoveTarget;
+        public ProtoPackedEntity CarrierWolf;
+        public float StateTimer;
+        public int AnimHash;
+        public uint AnimRevision;
+        public byte Mode;
+    }
+
+    // Strict TZ 4-stage worker resource cycle: each stage is its own ECS component!
+    public struct MovingToResourceState
+    {
+        public ProtoPackedEntity TargetResource;
+        public ResourceType DesiredType;
+        public float RepathTimer;
+    }
+
+    public struct HarvestingResourceState
+    {
+        public ProtoPackedEntity TargetResource;
+        public ResourceType DesiredType;
+        public float HarvestTimer;
+    }
+
+    public struct ReturningToBaseState
+    {
+        public ResourceType CarriedType;
+        public ProtoPackedEntity CarriedSheepEntity;
+        public bool HasCarriedSheep;
+    }
+
+    public struct DepositingResourceState
+    {
+        public ResourceType CarriedType;
+        public ProtoPackedEntity CarriedSheepEntity;
+        public bool HasCarriedSheep;
+        public float DepositTimer;
+    }
+
+    public struct EatCorpseRef
+    {
+        public const byte PhaseApproaching = 0;
+        public const byte PhaseStarting = 1;
+        public const byte PhaseEating = 2;
+
+        public ProtoPackedEntity CorpseEntity;
+        public Vector3 AssignedSlot;
+        public float PhaseTimer;
+        public float BiteVfxTimer;
+        public byte Phase;
+    }
+
     public struct WolfVitals
     {
         public float Health;
         public float MaxHealth;
         public float Satiety;
         public float DuelCooldown;
+        // Socio-psychological hooks for future pack psychology / Utility AI
+        public int CannibalismCount;
+        public float DarkStress;
     }
 
     public struct EnemyHealth
@@ -102,6 +181,8 @@ namespace WolfPack.Ecs
         public float Current;
         public float Max;
         public Color SurfaceColor;
+        public ResourceType ResourceType;
+        public bool IsCarriableWhole;
     }
 
     public struct FoodViewRef

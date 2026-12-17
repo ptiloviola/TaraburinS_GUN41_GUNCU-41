@@ -267,7 +267,8 @@ namespace WolfPack.Units.WorldTargets
 
             if (_bodyCollider != null)
             {
-                _bodyCollider.enabled = false;
+                // Keep collider enabled so players can RMB-click dead hunters to eat them via context menu!
+                _bodyCollider.enabled = true;
             }
 
             if (_animator != null)

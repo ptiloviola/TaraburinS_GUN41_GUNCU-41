@@ -192,6 +192,11 @@ namespace WolfPack.Ecs
                 if (_aspect.DuelState.Has(entity)) _aspect.DuelState.Del(entity);
                 if (_aspect.AttackMoveOrder.Has(entity)) _aspect.AttackMoveOrder.Del(entity);
                 if (_aspect.HowlState.Has(entity)) _aspect.HowlState.Del(entity);
+                if (_aspect.MovingToResourceState.Has(entity)) _aspect.MovingToResourceState.Del(entity);
+                if (_aspect.HarvestingResourceState.Has(entity)) _aspect.HarvestingResourceState.Del(entity);
+                if (_aspect.ReturningToBaseState.Has(entity)) _aspect.ReturningToBaseState.Del(entity);
+                if (_aspect.DepositingResourceState.Has(entity)) _aspect.DepositingResourceState.Del(entity);
+                if (_aspect.EatCorpseRef.Has(entity)) _aspect.EatCorpseRef.Del(entity);
 
                 if (_aspect.AmbientAnimState.Has(entity))
                 {
