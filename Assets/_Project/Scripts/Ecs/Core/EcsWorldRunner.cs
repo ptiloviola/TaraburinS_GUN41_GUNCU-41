@@ -8,6 +8,7 @@ using WolfPack.Input;
 using WolfPack.Movement;
 using WolfPack.UI.Views;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 using Zenject;
 
 namespace WolfPack.Ecs
@@ -20,6 +21,7 @@ namespace WolfPack.Ecs
         private readonly EcsWorldState _worldState;
         private readonly RuntimeBalanceService _balanceService;
         private readonly PackSpawnSettings _spawnSettings;
+        private readonly PackVfxService _vfxService;
         private readonly PerformanceTelemetryService _telemetryService;
         private readonly FlowFieldCache _flowFieldCache;
         private readonly DynamicObstacleRegistry _obstacleRegistry;
@@ -32,8 +34,16 @@ namespace WolfPack.Ecs
         private ProtoSystems _systems;
 
         private WolfSpawnDespawnEcsSystem _spawnSystem;
+        private EnemySpawnEcsSystem _enemySpawnSystem;
+        private FoodSpawnEcsSystem _foodSpawnSystem;
         private SelectionEcsSystem _selectionSystem;
         private FormationOrderEcsSystem _formationOrderSystem;
+        private CombatOrderEcsSystem _combatOrderSystem;
+        private AutoAggroEcsSystem _autoAggroSystem;
+        private CombatExecutionEcsSystem _combatExecutionSystem;
+        private EatExecutionEcsSystem _eatExecutionSystem;
+        private DamageAndDeathEcsSystem _damageAndDeathSystem;
+        private WolfVitalsEcsSystem _vitalsSystem;
         private IdleObstacleDodgeEcsSystem _idleObstacleDodgeSystem;
         private WolfIdleWanderEcsSystem _idleWanderSystem;
         private WolfRestEcsSystem _restSystem;
@@ -42,6 +52,7 @@ namespace WolfPack.Ecs
         private CrowdSteeringEcsSystem _crowdSteeringSystem;
         private WolfLocomotionEcsSystem _locomotionSystem;
         private ObstacleCollisionEcsSystem _obstacleCollisionSystem;
+        private WolfBloodSmearEcsSystem _bloodSmearSystem;
         private WolfViewSyncEcsSystem _viewSyncSystem;
 
         private bool _isInitialized;
@@ -51,6 +62,7 @@ namespace WolfPack.Ecs
             EcsWorldState worldState,
             RuntimeBalanceService balanceService,
             PackSpawnSettings spawnSettings,
+            PackVfxService vfxService,
             PerformanceTelemetryService telemetryService,
             FlowFieldCache flowFieldCache,
             DynamicObstacleRegistry obstacleRegistry,
@@ -62,6 +74,7 @@ namespace WolfPack.Ecs
             _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _spawnSettings = spawnSettings != null ? spawnSettings : throw new ArgumentNullException(nameof(spawnSettings));
+            _vfxService = vfxService ?? throw new ArgumentNullException(nameof(vfxService));
             _telemetryService = telemetryService ?? throw new ArgumentNullException(nameof(telemetryService));
             _flowFieldCache = flowFieldCache ?? throw new ArgumentNullException(nameof(flowFieldCache));
             _obstacleRegistry = obstacleRegistry ?? throw new ArgumentNullException(nameof(obstacleRegistry));
@@ -78,23 +91,40 @@ namespace WolfPack.Ecs
             _systems = new ProtoSystems(_world);
 
             _spawnSystem = new WolfSpawnDespawnEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _spawnSettings);
+            _enemySpawnSystem = new EnemySpawnEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _sceneCamera);
+            _foodSpawnSystem = new FoodSpawnEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _sceneCamera);
             _selectionSystem = new SelectionEcsSystem(_aspect, _inputBuffer, _worldState, _sceneCamera);
             _formationOrderSystem = new FormationOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
+            _combatOrderSystem = new CombatOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
+            _autoAggroSystem = new AutoAggroEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
+            _combatExecutionSystem = new CombatExecutionEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
+            _eatExecutionSystem = new EatExecutionEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
+            _damageAndDeathSystem = new DamageAndDeathEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
+            _vitalsSystem = new WolfVitalsEcsSystem(_aspect, _balanceService);
             _idleObstacleDodgeSystem = new IdleObstacleDodgeEcsSystem(_aspect, _obstacleRegistry, _balanceService);
             _idleWanderSystem = new WolfIdleWanderEcsSystem(_aspect, _worldState, _balanceService);
             _restSystem = new WolfRestEcsSystem(_aspect, _worldState, _balanceService);
             _flowFieldSystem = new FlowFieldEcsSystem(_aspect, _flowFieldCache, _obstacleRegistry, _inputService, _flowFieldDebugView);
             _pathDirectionSystem = new PathDirectionEcsSystem(_aspect, _flowFieldCache, _balanceService);
             _crowdSteeringSystem = new CrowdSteeringEcsSystem(_aspect, _balanceService, _obstacleRegistry);
-            _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _balanceService);
-            _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(_aspect, _obstacleRegistry);
+            _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _balanceService, _flowFieldCache.Map);
+            _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(_aspect, _obstacleRegistry, _flowFieldCache.Map);
+            _bloodSmearSystem = new WolfBloodSmearEcsSystem(_aspect, _vfxService, _balanceService);
             _viewSyncSystem = new WolfViewSyncEcsSystem(_aspect, _balanceService, _sceneCamera);
 
             _systems
                 .AddSystem(_flowFieldSystem)
                 .AddSystem(_spawnSystem)
+                .AddSystem(_enemySpawnSystem)
+                .AddSystem(_foodSpawnSystem)
                 .AddSystem(_selectionSystem)
                 .AddSystem(_formationOrderSystem)
+                .AddSystem(_combatOrderSystem)
+                .AddSystem(_autoAggroSystem)
+                .AddSystem(_combatExecutionSystem)
+                .AddSystem(_eatExecutionSystem)
+                .AddSystem(_damageAndDeathSystem)
+                .AddSystem(_vitalsSystem)
                 .AddSystem(_idleObstacleDodgeSystem)
                 .AddSystem(_idleWanderSystem)
                 .AddSystem(_restSystem)
@@ -102,6 +132,7 @@ namespace WolfPack.Ecs
                 .AddSystem(_crowdSteeringSystem)
                 .AddSystem(_locomotionSystem)
                 .AddSystem(_obstacleCollisionSystem)
+                .AddSystem(_bloodSmearSystem)
                 .AddSystem(_viewSyncSystem)
                 .Init();
 
@@ -115,11 +146,19 @@ namespace WolfPack.Ecs
                 return;
             }
 
-            // Phase 1: Spawn/Despawn, Selection, Formation Orders & Autonomous Behavior (Pure ECS Composition)
+            // Phase 1: Spawn/Despawn, Selection, Orders, Combat, Eating, Vitals & Autonomous Behavior (Pure ECS)
             long tOrders = PerformanceTelemetryService.BeginSample();
             _spawnSystem.Run();
+            _enemySpawnSystem.Run();
+            _foodSpawnSystem.Run();
             _selectionSystem.Run();
             _formationOrderSystem.Run();
+            _combatOrderSystem.Run();
+            _autoAggroSystem.Run();
+            _combatExecutionSystem.Run();
+            _eatExecutionSystem.Run();
+            _damageAndDeathSystem.Run();
+            _vitalsSystem.Run();
             _idleObstacleDodgeSystem.Run();
             _idleWanderSystem.Run();
             _restSystem.Run();
@@ -136,10 +175,11 @@ namespace WolfPack.Ecs
             _crowdSteeringSystem.Run();
             _telemetryService.RecordCrowdSteeringMs(PerformanceTelemetryService.EndSampleMs(tSteer));
 
-            // Phase 4: Non-Holonomic Locomotion + OBB Dynamic Obstacle & Turnstile Collision
+            // Phase 4: Non-Holonomic Locomotion, OBB Collision & Bloody Paw Trails
             long tLoco = PerformanceTelemetryService.BeginSample();
             _locomotionSystem.Run();
             _obstacleCollisionSystem.Run();
+            _bloodSmearSystem.Run();
             _telemetryService.RecordMoveAgentLateMs(flowMs + PerformanceTelemetryService.EndSampleMs(tLoco));
 
             // Phase 5: View & Animator Push Sync
@@ -147,7 +187,7 @@ namespace WolfPack.Ecs
             _viewSyncSystem.Run();
             _telemetryService.RecordAnimatorSyncMs(PerformanceTelemetryService.EndSampleMs(tView));
 
-            _telemetryService.RecordEntityCounts(_worldState.ActiveWolves, 0);
+            _telemetryService.RecordEntityCounts(_worldState.ActiveWolves, _worldState.ActiveEnemies + _worldState.ActiveFoods);
         }
 
         public void LateTick()
@@ -159,6 +199,8 @@ namespace WolfPack.Ecs
 
             long tLate = PerformanceTelemetryService.BeginSample();
             _viewSyncSystem.LateRun();
+            _enemySpawnSystem.LateRun();
+            _foodSpawnSystem.LateRun();
             _telemetryService.RecordBillboardsMs(PerformanceTelemetryService.EndSampleMs(tLate));
         }
 

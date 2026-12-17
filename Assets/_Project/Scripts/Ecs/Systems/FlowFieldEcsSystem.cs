@@ -11,16 +11,16 @@ namespace WolfPack.Ecs
 {
     public sealed class FlowFieldEcsSystem : IProtoInitSystem, IProtoRunSystem, IProtoDestroySystem
     {
-        private static readonly bool EnableDynamicJamRebuild = true; // Layer 3.2: traffic-density alternate-path routing
-        private const float DynamicStampRebuildIntervalSeconds = 0.50f;
+        private static readonly bool EnableDynamicJamRebuild = true; // Gentle traffic-density routing without corridor back-flips
+        private const float DynamicStampRebuildIntervalSeconds = 0.60f;
         private const float DebugRefreshIntervalSeconds = 0.12f;
-        private const float CrowdedWolfForwardSpeedThreshold = 3.40f;
-        private const float CrowdedWolfMaxSteerAngle = 50f;
-        private const int MinCrowdedWolves3x3Neighborhood = 3; // 3+ slow/stopped wolves across a 3x3 (4.5x4.5m) patch
-        private const int FullPatchSeal3x3Threshold = 4; // 4+ wolves in 3x3 seals adjacent lane cells in narrow corridors
-        private const byte CrowdedWolfExtraCost = 8;
-        private const byte CrowdDynamicCostCap = 42;
-        private const byte StoppedBlockStampCost = 48; // Strictly above CrowdDynamicCostCap so F4 colors blocks red & jams orange
+        private const float CrowdedWolfForwardSpeedThreshold = 1.45f; // Normal 2.5-2.8 m/s corridor streams NEVER stamp jam heat!
+        private const float CrowdedWolfMaxSteerAngle = 45f;
+        private const int MinCrowdedWolves3x3Neighborhood = 3; // 3+ truly slowed/stopped wolves across a 3x3 (4.5x4.5m) patch
+        private const int FullPatchSeal3x3Threshold = 5; // Only genuinely dense bottlenecks seal adjacent lane cells
+        private const byte CrowdedWolfExtraCost = 4;
+        private const byte CrowdDynamicCostCap = 16; // Gentle detour preference without creating +420 cost walls inside corridors
+        private const byte StoppedBlockStampCost = 24; // Strictly above CrowdDynamicCostCap so F4 colors blocks red & jams orange
         private const float StoppedBlockSpeedSqrThreshold = 0.09f; // < 0.3 m/s = stationary barricade/gate
         private const float MovingBlockStampPadding = 0.65f;
         private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);

@@ -89,7 +89,13 @@ namespace WolfPack.Ecs
                         activeWolfCount = SnapshotAllWolfPositions();
                     }
 
-                    Vector3 retreatPoint = ChooseQuietRetreatPoint(selfPos, activeWolfCount, in balance, rng);
+                    Vector3 retreatPoint = ChooseQuietRetreatPoint(
+                        selfPos,
+                        rest.HasRetreatFromPos,
+                        rest.RetreatFromPos,
+                        activeWolfCount,
+                        in balance,
+                        rng);
                     rest.RetreatPoint = retreatPoint;
 
                     float walkSpeed = Mathf.Max(1.0f, balance.PatrolWalkSpeed);
@@ -227,19 +233,37 @@ namespace WolfPack.Ecs
 
         private Vector3 ChooseQuietRetreatPoint(
             Vector3 selfPos,
+            bool hasRetreatFromPos,
+            Vector3 retreatFromPos,
             int wolfCount,
             in WolfBalanceData balance,
             System.Random rng)
         {
             float baseDistance = Mathf.Max(4.0f, balance.RestRetreatDistance);
-            float baseAngle = (float)(rng.NextDouble() * Math.PI * 2.0);
+            float baseAngle;
+            if (hasRetreatFromPos)
+            {
+                Vector3 away = selfPos - retreatFromPos;
+                away.y = 0f;
+                baseAngle = away.sqrMagnitude > 0.01f
+                    ? Mathf.Atan2(away.z, away.x)
+                    : (float)(rng.NextDouble() * Math.PI * 2.0);
+            }
+            else
+            {
+                baseAngle = (float)(rng.NextDouble() * Math.PI * 2.0);
+            }
+
             Vector3 bestPoint = selfPos;
             float bestScore = float.NegativeInfinity;
 
             for (int i = 0; i < RetreatCandidateSamples; i++)
             {
-                float angle = baseAngle + (Mathf.PI * 2f * i) / RetreatCandidateSamples + NextRange(rng, -0.35f, 0.35f);
-                float dist = baseDistance * NextRange(rng, 0.85f, 1.30f);
+                // When retreating from food/combat, bias samples into the outward 150-deg cone away from the target!
+                float angle = hasRetreatFromPos
+                    ? baseAngle + NextRange(rng, -1.25f, 1.25f)
+                    : baseAngle + (Mathf.PI * 2f * i) / RetreatCandidateSamples + NextRange(rng, -0.35f, 0.35f);
+                float dist = baseDistance * NextRange(rng, 0.85f, 1.35f);
                 Vector3 desired = selfPos + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
 
                 if (!NavMesh.SamplePosition(desired, out NavMeshHit hit, 3.5f, NavMesh.AllAreas))

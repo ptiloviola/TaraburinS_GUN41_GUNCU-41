@@ -162,6 +162,14 @@ namespace WolfPack.Ecs
                 identity.PersonalSpaceScale = 1.0f;
                 identity.YieldResistance = isAlpha ? 0.35f : 0.0f;
 
+                ref WolfVitals vitals = ref _aspect.WolfVitals.Add(entity);
+                vitals.MaxHealth = Mathf.Max(10f, wolfBalance.MaxHealth);
+                vitals.Health = vitals.MaxHealth;
+                vitals.Satiety = Mathf.Lerp(62f, 82f, (float)rng.NextDouble());
+
+                ref BloodPawSmear bloodSmear = ref _aspect.BloodPawSmear.Add(entity);
+                bloodSmear = default;
+
                 ref HomeAnchor home = ref _aspect.HomeAnchor.Add(entity);
                 home.Origin = spawnPos;
 
@@ -170,6 +178,8 @@ namespace WolfPack.Ecs
                 ambAnim.CrossFadeDuration = wolfBalance.DefaultCrossFadeDuration;
                 ambAnim.ForceRestart = false;
                 ambAnim.IsLyingPose = false;
+                ambAnim.ClampHorizontalMotion = false;
+                ambAnim.MaxHorizontalOffset = wolfBalance.MaxAttackLungeDistance;
                 ambAnim.Revision = 1;
 
                 float idleMin = Mathf.Max(0.8f, wolfBalance.IdleMinDuration);

@@ -7,6 +7,7 @@ using WolfPack.Movement;
 using WolfPack.UI.Views;
 using WolfPack.Units;
 using WolfPack.Units.Vfx;
+using WolfPack.Units.WorldTargets;
 using Zenject;
 
 namespace WolfPack.UI.Presenters
@@ -287,8 +288,18 @@ namespace WolfPack.UI.Presenters
                 b => b.HungerDecayPerSecond, (ref WolfBalanceData b, float v) => b.HungerDecayPerSecond = v, true);
             AddWolfSlider(2, "Базовый урон по целям", 2f, 40f, "0.0", "",
                 b => b.AttackDamagePerHit, (ref WolfBalanceData b, float v) => b.AttackDamagePerHit = v, true);
+            AddWorldTargetsSlider(2, "HP врага (новые враги)", 50f, 2000f, "0", " HP",
+                b => b.AttackTargetMaxHealth, (ref WorldTargetsBalanceData b, float v) => b.AttackTargetMaxHealth = v, true);
+            AddWorldTargetsSlider(2, "Запас еды (новая еда)", 50f, 3000f, "0", "",
+                b => b.ResourcePointMaxHealth, (ref WorldTargetsBalanceData b, float v) => b.ResourcePointMaxHealth = v, true);
 
-            _windowView.CreateSectionHeader(2, "ТОНКИЕ: ДУЭЛИ, ЕДА И ОТДЫХ", false);
+            _windowView.CreateSectionHeader(2, "ТОНКИЕ: ДУЭЛИ, ЕДА, ЦЕЛИ И ОТДЫХ", false);
+            AddWorldTargetsSlider(2, "Радиус кольца врага", 1.5f, 4.5f, "0.00", " м",
+                b => b.AttackTargetInteractionRadius, (ref WorldTargetsBalanceData b, float v) => b.AttackTargetInteractionRadius = v);
+            AddWorldTargetsSlider(2, "Радиус кольца еды", 1.5f, 4.5f, "0.00", " м",
+                b => b.ResourcePointInteractionRadius, (ref WorldTargetsBalanceData b, float v) => b.ResourcePointInteractionRadius = v);
+            AddWolfSlider(2, "Шанс победного воя", 0f, 1f, "0.00", "",
+                b => b.VictoryHowlChance, (ref WolfBalanceData b, float v) => b.VictoryHowlChance = v);
             AddWolfSlider(2, "Урон победителю в дуэли", 0f, 40f, "0.0", "",
                 b => b.DuelWinnerDamage, (ref WolfBalanceData b, float v) => b.DuelWinnerDamage = v);
             AddWolfSlider(2, "Влияние силы на исход дуэли", 0f, 1f, "0.00", "",
@@ -419,6 +430,7 @@ namespace WolfPack.UI.Presenters
         private delegate void GroupMutator(ref GroupMovementBalanceData data, float value);
         private delegate void EnvironmentMutator(ref EnvironmentBalanceData data, float value);
         private delegate void VfxMutator(ref PackVfxBalanceData data, float value);
+        private delegate void WorldTargetsMutator(ref WorldTargetsBalanceData data, float value);
 
         private void AddWolfSlider(
             int tabIndex,
@@ -553,6 +565,33 @@ namespace WolfPack.UI.Presenters
 
             rowView.OnValueChanged += handler;
             _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.Vfx)));
+        }
+
+        private void AddWorldTargetsSlider(
+            int tabIndex,
+            string label,
+            float min,
+            float max,
+            string format,
+            string suffix,
+            Func<WorldTargetsBalanceData, float> getter,
+            WorldTargetsMutator mutator,
+            bool isPrimary = false)
+        {
+            RuntimeBalanceSliderRowView rowView = _windowView.CreateSliderRow(tabIndex);
+            float initial = getter(_balanceService.WorldTargets);
+            rowView.Configure(label, min, max, initial, format, suffix, isPrimary);
+
+            Action<float> handler = value =>
+            {
+                WorldTargetsBalanceData copy = _balanceService.WorldTargets;
+                mutator(ref copy, value);
+                _balanceService.UpdateWorldTargetsBalance(in copy);
+                _windowView.SetStatusMessage("Изменено в реальном времени (не сохранено в SO)", WarningColor);
+            };
+
+            rowView.OnValueChanged += handler;
+            _rows.Add(new BoundSliderRow(rowView, handler, svc => getter(svc.WorldTargets)));
         }
 
         private readonly struct BoundSliderRow

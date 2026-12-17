@@ -12,6 +12,8 @@ namespace WolfPack.Ecs
 
         public ComponentPool<WolfEcsView> WolfViewPool { get; }
         public ComponentPool<OrderMarkerView> OrderMarkerPool { get; }
+        public ComponentPool<AttackTargetView> AttackTargetPool { get; }
+        public ComponentPool<ResourcePointView> ResourcePointPool { get; }
         public System.Random Rng { get; }
         public Vector3 SpawnCenter { get; }
 
@@ -19,15 +21,22 @@ namespace WolfPack.Ecs
         public EcsFormationType CurrentFormation { get; set; } = EcsFormationType.Swarm;
         public int ActiveWolves { get; set; }
         public int SelectedWolves { get; set; }
+        public int ActiveEnemies { get; set; }
+        public int ActiveFoods { get; set; }
+        public bool IsAttackMoveArmed { get; set; }
         public int NextGroupId { get; set; } = 1;
 
         public EcsWorldState(
             ComponentPool<WolfEcsView> wolfViewPool,
             ComponentPool<OrderMarkerView> orderMarkerPool,
+            ComponentPool<AttackTargetView> attackTargetPool,
+            ComponentPool<ResourcePointView> resourcePointPool,
             Vector3 spawnCenter)
         {
             WolfViewPool = wolfViewPool ?? throw new ArgumentNullException(nameof(wolfViewPool));
             OrderMarkerPool = orderMarkerPool ?? throw new ArgumentNullException(nameof(orderMarkerPool));
+            AttackTargetPool = attackTargetPool ?? throw new ArgumentNullException(nameof(attackTargetPool));
+            ResourcePointPool = resourcePointPool ?? throw new ArgumentNullException(nameof(resourcePointPool));
             SpawnCenter = spawnCenter;
             Rng = new System.Random(DefaultDeterministicSeed);
         }

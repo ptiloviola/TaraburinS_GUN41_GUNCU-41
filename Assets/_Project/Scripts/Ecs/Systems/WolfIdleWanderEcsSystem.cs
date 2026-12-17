@@ -159,6 +159,7 @@ namespace WolfPack.Ecs
         {
             bool wasMoveOrder = _aspect.MoveOrderTag.Has(entity);
             if (wasMoveOrder) _aspect.MoveOrderTag.Del(entity);
+            if (_aspect.AttackMoveOrder.Has(entity)) _aspect.AttackMoveOrder.Del(entity);
             if (_aspect.WanderState.Has(entity)) _aspect.WanderState.Del(entity);
             if (_aspect.ObstacleDodgeTag.Has(entity)) _aspect.ObstacleDodgeTag.Del(entity);
 
@@ -347,6 +348,7 @@ namespace WolfPack.Ecs
             amb.CrossFadeDuration = fadeDuration;
             amb.ForceRestart = forceRestart;
             amb.IsLyingPose = isLyingPose;
+            amb.ClampHorizontalMotion = false;
             amb.Revision++;
         }
 

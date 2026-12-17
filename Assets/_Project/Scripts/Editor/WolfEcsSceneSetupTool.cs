@@ -26,6 +26,10 @@ namespace WolfPack.Editor
         private const string AnimatorControllerPath = "Assets/_Project/Animations/WolfAnimatorController.controller";
         private const string WolfEcsPrefabPath = "Assets/_Project/Prefabs/Units/WolfUnitEcs.prefab";
         private const string OrderMarkerPrefabPath = "Assets/_Project/Prefabs/WorldTargets/OrderMarker.prefab";
+        private const string AttackTargetPrefabPath = "Assets/_Project/Prefabs/WorldTargets/AttackTarget.prefab";
+        private const string ResourcePointPrefabPath = "Assets/_Project/Prefabs/WorldTargets/ResourcePoint.prefab";
+        private const string GroundDecalPrefabPath = "Assets/_Project/Prefabs/Vfx/GroundDecal.prefab";
+        private const string ChunkBurstVfxPrefabPath = "Assets/_Project/Prefabs/Vfx/ChunkBurstVfx.prefab";
         private const string EcsScenePath = "Assets/_Project/Scenes/WolfPackEcsScene.unity";
 
         private const string GroupSettingsPath = "Assets/_Project/Settings/Movement/GroupMovementSettings.asset";
@@ -34,6 +38,7 @@ namespace WolfPack.Editor
         private const string WolfSettingsPath = "Assets/_Project/Settings/Units/WolfUnitSettings.asset";
         private const string PackSpawnSettingsPath = "Assets/_Project/Settings/Spawning/PackSpawnSettings.asset";
         private const string PackVfxSettingsPath = "Assets/_Project/Settings/Vfx/PackVfxSettings.asset";
+        private const string WorldTargetsSettingsPath = "Assets/_Project/Settings/World/WorldTargetsSettings.asset";
         private const string CameraSettingsPath = "Assets/_Project/Settings/Camera/RtsCameraSettings.asset";
         private const string InputSettingsPath = "Assets/_Project/Settings/Input/InputSettings.asset";
 
@@ -47,9 +52,14 @@ namespace WolfPack.Editor
             WolfUnitConfig wolfSettings = LoadRequiredAsset<WolfUnitConfig>(WolfSettingsPath);
             PackSpawnSettings packSpawnSettings = LoadRequiredAsset<PackSpawnSettings>(PackSpawnSettingsPath);
             PackVfxSettings packVfxSettings = LoadRequiredAsset<PackVfxSettings>(PackVfxSettingsPath);
+            WorldTargetsSettings worldTargetsSettings = LoadRequiredAsset<WorldTargetsSettings>(WorldTargetsSettingsPath);
             RtsCameraSettings cameraSettings = LoadRequiredAsset<RtsCameraSettings>(CameraSettingsPath);
             InputSettings inputSettings = LoadRequiredAsset<InputSettings>(InputSettingsPath);
             OrderMarkerView orderMarkerPrefab = LoadRequiredComponent<OrderMarkerView>(OrderMarkerPrefabPath);
+            AttackTargetView attackTargetPrefab = LoadRequiredComponent<AttackTargetView>(AttackTargetPrefabPath);
+            ResourcePointView resourcePointPrefab = LoadRequiredComponent<ResourcePointView>(ResourcePointPrefabPath);
+            GroundDecalView groundDecalPrefab = LoadRequiredComponent<GroundDecalView>(GroundDecalPrefabPath);
+            ChunkBurstVfxView chunkBurstVfxPrefab = LoadRequiredComponent<ChunkBurstVfxView>(ChunkBurstVfxPrefabPath);
 
             WolfEcsView wolfEcsPrefab = CreateOrUpdateWolfEcsPrefab(controller);
 
@@ -60,10 +70,15 @@ namespace WolfPack.Editor
                 wolfSettings,
                 packSpawnSettings,
                 packVfxSettings,
+                worldTargetsSettings,
                 cameraSettings,
                 inputSettings,
                 wolfEcsPrefab,
-                orderMarkerPrefab);
+                orderMarkerPrefab,
+                attackTargetPrefab,
+                resourcePointPrefab,
+                groundDecalPrefab,
+                chunkBurstVfxPrefab);
 
             EnsureSceneInBuildSettings(EcsScenePath);
 
@@ -166,10 +181,15 @@ namespace WolfPack.Editor
             WolfUnitConfig wolfSettings,
             PackSpawnSettings packSpawnSettings,
             PackVfxSettings packVfxSettings,
+            WorldTargetsSettings worldTargetsSettings,
             RtsCameraSettings cameraSettings,
             InputSettings inputSettings,
             WolfEcsView wolfEcsPrefab,
-            OrderMarkerView orderMarkerPrefab)
+            OrderMarkerView orderMarkerPrefab,
+            AttackTargetView attackTargetPrefab,
+            ResourcePointView resourcePointPrefab,
+            GroundDecalView groundDecalPrefab,
+            ChunkBurstVfxView chunkBurstVfxPrefab)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
@@ -201,6 +221,14 @@ namespace WolfPack.Editor
             wolfPoolContainer.transform.SetParent(systemsRoot.transform, false);
             GameObject markerPoolContainer = new GameObject("OrderMarkerPool");
             markerPoolContainer.transform.SetParent(systemsRoot.transform, false);
+            GameObject attackTargetPoolContainer = new GameObject("AttackTargetPool");
+            attackTargetPoolContainer.transform.SetParent(systemsRoot.transform, false);
+            GameObject resourcePointPoolContainer = new GameObject("ResourcePointPool");
+            resourcePointPoolContainer.transform.SetParent(systemsRoot.transform, false);
+            GameObject decalPoolContainer = new GameObject("GroundDecalPool");
+            decalPoolContainer.transform.SetParent(systemsRoot.transform, false);
+            GameObject vfxPoolContainer = new GameObject("ChunkBurstVfxPool");
+            vfxPoolContainer.transform.SetParent(systemsRoot.transform, false);
             GameObject spawnCenter = new GameObject("SpawnCenter");
             spawnCenter.transform.SetParent(systemsRoot.transform, false);
             spawnCenter.transform.position = new Vector3(0f, 0f, -4f);
@@ -230,10 +258,19 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_environmentSettings", environmentSettings);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_packVfxSettings", packVfxSettings);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_packSpawnSettings", packSpawnSettings);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_worldTargetsSettings", worldTargetsSettings);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_wolfEcsPrefab", wolfEcsPrefab);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_wolfPoolContainer", wolfPoolContainer.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_orderMarkerPrefab", orderMarkerPrefab);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_markerPoolContainer", markerPoolContainer.transform);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_attackTargetPrefab", attackTargetPrefab);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_attackTargetPoolContainer", attackTargetPoolContainer.transform);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_resourcePointPrefab", resourcePointPrefab);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_resourcePointPoolContainer", resourcePointPoolContainer.transform);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_groundDecalPrefab", groundDecalPrefab);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_decalPoolContainer", decalPoolContainer.transform);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_chunkBurstVfxPrefab", chunkBurstVfxPrefab);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_vfxPoolContainer", vfxPoolContainer.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_spawnCenterTransform", spawnCenter.transform);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_ecsHudView", ecsHudView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_selectionBoxView", selectionBoxView);
@@ -293,16 +330,20 @@ namespace WolfPack.Editor
             Button btnSpawn5 = WolfProjectSetupTool.CreateButton(spawnRow, "+5 Волков", new Color(0.16f, 0.48f, 0.38f, 1f), uiFont);
             Button btnSpawn50 = WolfProjectSetupTool.CreateButton(spawnRow, "+50 Волков", new Color(0.14f, 0.42f, 0.56f, 1f), uiFont);
 
+            Transform targetRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
+            Button btnSpawnEnemy = WolfProjectSetupTool.CreateButton(targetRow, "+ Враг", new Color(0.72f, 0.24f, 0.18f, 1f), uiFont);
+            Button btnSpawnFood = WolfProjectSetupTool.CreateButton(targetRow, "+ Еда", new Color(0.76f, 0.54f, 0.14f, 1f), uiFont);
+
             Transform actionRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
             Button btnSelectAll = WolfProjectSetupTool.CreateButton(actionRow, "Выбрать всех (Space)", new Color(0.24f, 0.40f, 0.62f, 1f), uiFont);
-            Button btnReset = WolfProjectSetupTool.CreateButton(actionRow, "Сбросить стаю", new Color(0.62f, 0.22f, 0.22f, 1f), uiFont);
+            Button btnReset = WolfProjectSetupTool.CreateButton(actionRow, "Сбросить стаю", new Color(0.52f, 0.18f, 0.22f, 1f), uiFont);
 
             Button btnFormation = WolfProjectSetupTool.CreateButton(panelGo.transform, "Строй: Рой (Swarm)", new Color(0.32f, 0.28f, 0.56f, 1f), uiFont);
             TMP_Text formationBtnText = btnFormation.GetComponentInChildren<TMP_Text>();
 
             TMP_Text hintText = WolfProjectSetupTool.CreateLabel(
                 panelGo.transform,
-                "ЛКМ/Рамка: выбор | Shift: доб. | Space: всех | ПКМ: строй\nF1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field",
+                "ЛКМ/Рамка: выбор | Space: всех | ПКМ: строй/атака/еда | F: атака-ход\nF1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field",
                 11.5f,
                 FontStyles.Italic,
                 new Color(0.75f, 0.82f, 0.90f, 1f),
@@ -319,6 +360,8 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(hudView, "_resetPackButton", btnReset);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_cycleFormationButton", btnFormation);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_selectAllButton", btnSelectAll);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnEnemyButton", btnSpawnEnemy);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnFoodButton", btnSpawnFood);
 
             SelectionBoxView selectionBoxView = WolfProjectSetupTool.CreateSelectionBox(canvasGo, canvas);
             PerformanceOverlayView perfOverlayView = WolfProjectSetupTool.CreatePerformanceOverlay(canvasGo, uiFont);

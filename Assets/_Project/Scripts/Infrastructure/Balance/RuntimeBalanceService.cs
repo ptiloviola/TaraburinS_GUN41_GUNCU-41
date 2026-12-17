@@ -3,6 +3,8 @@ using UnityEngine;
 using WolfPack.Movement;
 using WolfPack.Units;
 using WolfPack.Units.Vfx;
+using WolfPack.Units.WorldTargets;
+using Zenject;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -16,12 +18,14 @@ namespace WolfPack.Infrastructure.Balance
         private readonly GroupMovementConfig _groupBlueprint;
         private readonly EnvironmentSettings _environmentBlueprint;
         private readonly PackVfxSettings _vfxBlueprint;
+        private readonly WorldTargetsSettings _worldTargetsBlueprint;
 
         private WolfBalanceData _wolfBalance;
         private CrowdSteeringBalanceData _steeringBalance;
         private GroupMovementBalanceData _groupBalance;
         private EnvironmentBalanceData _environmentBalance;
         private PackVfxBalanceData _vfxBalance;
+        private WorldTargetsBalanceData _worldTargetsBalance;
 
         public event Action OnBalanceChanged;
 
@@ -30,6 +34,7 @@ namespace WolfPack.Infrastructure.Balance
         public ref readonly GroupMovementBalanceData Group => ref _groupBalance;
         public ref readonly EnvironmentBalanceData Environment => ref _environmentBalance;
         public ref readonly PackVfxBalanceData Vfx => ref _vfxBalance;
+        public ref readonly WorldTargetsBalanceData WorldTargets => ref _worldTargetsBalance;
 
         public bool CanSaveToAssets
         {
@@ -48,13 +53,15 @@ namespace WolfPack.Infrastructure.Balance
             CrowdSteeringSettings steeringBlueprint,
             GroupMovementConfig groupBlueprint,
             EnvironmentSettings environmentBlueprint,
-            PackVfxSettings vfxBlueprint)
+            PackVfxSettings vfxBlueprint,
+            [Inject(Optional = true)] WorldTargetsSettings worldTargetsBlueprint = null)
         {
             _wolfBlueprint = wolfBlueprint != null ? wolfBlueprint : throw new ArgumentNullException(nameof(wolfBlueprint));
             _steeringBlueprint = steeringBlueprint != null ? steeringBlueprint : throw new ArgumentNullException(nameof(steeringBlueprint));
             _groupBlueprint = groupBlueprint != null ? groupBlueprint : throw new ArgumentNullException(nameof(groupBlueprint));
             _environmentBlueprint = environmentBlueprint != null ? environmentBlueprint : throw new ArgumentNullException(nameof(environmentBlueprint));
             _vfxBlueprint = vfxBlueprint != null ? vfxBlueprint : throw new ArgumentNullException(nameof(vfxBlueprint));
+            _worldTargetsBlueprint = worldTargetsBlueprint;
 
             ResetToBlueprints();
         }
@@ -75,6 +82,20 @@ namespace WolfPack.Infrastructure.Balance
             _environmentBalance = _environmentBlueprint.Balance;
             _vfxBalance = _vfxBlueprint.Balance;
             ValidateVfxBalance(in _vfxBalance);
+
+            _worldTargetsBalance = _worldTargetsBlueprint != null
+                ? _worldTargetsBlueprint.Balance
+                : new WorldTargetsBalanceData
+                {
+                    SpawnAreaHalfExtents = new Vector2(48f, 48f),
+                    InitialAttackTargets = 4,
+                    InitialResourcePoints = 4,
+                    TargetPrewarmCount = 10,
+                    AttackTargetMaxHealth = 500f,
+                    AttackTargetInteractionRadius = 2.4f,
+                    ResourcePointMaxHealth = 650f,
+                    ResourcePointInteractionRadius = 2.55f
+                };
 
             OnBalanceChanged?.Invoke();
         }
@@ -182,6 +203,12 @@ namespace WolfPack.Infrastructure.Balance
             OnBalanceChanged?.Invoke();
         }
 
+        public void UpdateWorldTargetsBalance(in WorldTargetsBalanceData updated)
+        {
+            _worldTargetsBalance = updated;
+            OnBalanceChanged?.Invoke();
+        }
+
         public bool SaveToScriptableObjects()
         {
 #if UNITY_EDITOR
@@ -190,6 +217,10 @@ namespace WolfPack.Infrastructure.Balance
             WriteJsonToAsset(_groupBlueprint, JsonUtility.ToJson(new GroupBalanceWrapper { _balance = _groupBalance }));
             WriteJsonToAsset(_environmentBlueprint, JsonUtility.ToJson(new EnvironmentBalanceWrapper { _balance = _environmentBalance }));
             WriteJsonToAsset(_vfxBlueprint, JsonUtility.ToJson(new VfxBalanceWrapper { _balance = _vfxBalance }));
+            if (_worldTargetsBlueprint != null)
+            {
+                WriteJsonToAsset(_worldTargetsBlueprint, JsonUtility.ToJson(new WorldTargetsBalanceWrapper { _balance = _worldTargetsBalance }));
+            }
             AssetDatabase.SaveAssets();
             return true;
 #else
@@ -238,6 +269,12 @@ namespace WolfPack.Infrastructure.Balance
         private struct VfxBalanceWrapper
         {
             public PackVfxBalanceData _balance;
+        }
+
+        [Serializable]
+        private struct WorldTargetsBalanceWrapper
+        {
+            public WorldTargetsBalanceData _balance;
         }
 #endif
     }

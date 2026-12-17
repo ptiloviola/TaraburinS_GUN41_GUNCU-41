@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Leopotam.EcsProto;
 using UnityEngine;
 using UnityEngine.AI;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Units;
 
@@ -140,7 +141,7 @@ namespace WolfPack.Ecs
         private const float OvershootRecedeEpsilon = 0.05f;
         private const float OvershootMaxAngleDeg = 120f;
         private const float OvershootMinSpeed = 0.25f;
-        private const float CrowdedFinishMarginMeters = 2.2f;
+        private const float CrowdedFinishMarginMeters = 4.5f;
         private const float CrowdedFinishMaxFwdSpeed = 0.35f;
         private const float CrowdedFinishSettleSeconds = 0.85f;
 
@@ -162,14 +163,17 @@ namespace WolfPack.Ecs
 
         private readonly WolfPackAspect _aspect;
         private readonly RuntimeBalanceService _balanceService;
+        private readonly FlowFieldWorldMap _worldMap;
         private readonly List<ProtoEntity> _arrivedScratch = new List<ProtoEntity>(128);
 
         public WolfLocomotionEcsSystem(
             WolfPackAspect aspect,
-            RuntimeBalanceService balanceService)
+            RuntimeBalanceService balanceService,
+            FlowFieldWorldMap worldMap)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _worldMap = worldMap ?? throw new ArgumentNullException(nameof(worldMap));
         }
 
         public void Run()
@@ -611,7 +615,7 @@ namespace WolfPack.Ecs
             return cap;
         }
 
-        private static void StepIdleOrStaggered(
+        private void StepIdleOrStaggered(
             float dt,
             float groundSpeedExpT,
             float idleDecayExpT,
@@ -691,9 +695,18 @@ namespace WolfPack.Ecs
             }
         }
 
-        private static Vector3 ResolveGroundedNavMeshMove(Vector3 prevPos, Vector3 candidatePos, out bool hitWall)
+        private Vector3 ResolveGroundedNavMeshMove(Vector3 prevPos, Vector3 candidatePos, out bool hitWall)
         {
             hitWall = false;
+
+            // Hint Y from the top walkable surface (0 raycasts on flat ground; exact continuous slope Y on Hill_*)
+            // so NavMesh.SamplePosition never snaps to the floor buried underneath a tilted hill cube!
+            float topY = _worldMap.SampleExactWalkableTopY(candidatePos, prevPos.y);
+            bool climbableStep = (topY - prevPos.y) <= 0.65f;
+            if (climbableStep)
+            {
+                candidatePos.y = topY;
+            }
 
             if (NavMesh.Raycast(prevPos, candidatePos, out NavMeshHit wallHit, NavMesh.AllAreas))
             {
@@ -708,22 +721,55 @@ namespace WolfPack.Ecs
                     normal.Normalize();
                     Vector3 tangent = move - normal * Vector3.Dot(move, normal);
                     Vector3 slidTarget = wallHit.position + normal * WallSlideOffset + tangent * WallSlideTangentScale;
+                    float slidTopY = _worldMap.SampleExactWalkableTopY(slidTarget, prevPos.y);
+                    if (slidTopY - prevPos.y <= 0.65f)
+                    {
+                        slidTarget.y = slidTopY;
+                    }
+
                     if (!NavMesh.Raycast(prevPos, slidTarget, out _, NavMesh.AllAreas)
                         && NavMesh.SamplePosition(slidTarget, out NavMeshHit slidGround, NavSampleRadius, NavMesh.AllAreas))
                     {
-                        return slidGround.position;
+                        Vector3 slidPos = slidGround.position;
+                        if (slidTopY - prevPos.y <= 0.65f && slidPos.y < slidTopY)
+                        {
+                            slidPos.y = slidTopY;
+                        }
+
+                        return slidPos;
                     }
                 }
 
                 Vector3 clamped = wallHit.position + normal * WallSlideOffset;
-                return NavMesh.SamplePosition(clamped, out NavMeshHit wallGround, NavSampleRadius, NavMesh.AllAreas)
-                    ? wallGround.position
-                    : clamped;
+                float clampTopY = _worldMap.SampleExactWalkableTopY(clamped, prevPos.y);
+                if (clampTopY - prevPos.y <= 0.65f)
+                {
+                    clamped.y = clampTopY;
+                }
+
+                if (NavMesh.SamplePosition(clamped, out NavMeshHit wallGround, NavSampleRadius, NavMesh.AllAreas))
+                {
+                    Vector3 wallPos = wallGround.position;
+                    if (clampTopY - prevPos.y <= 0.65f && wallPos.y < clampTopY)
+                    {
+                        wallPos.y = clampTopY;
+                    }
+
+                    return wallPos;
+                }
+
+                return clamped;
             }
 
             if (NavMesh.SamplePosition(candidatePos, out NavMeshHit groundHit, NavSampleRadius, NavMesh.AllAreas))
             {
-                return groundHit.position;
+                Vector3 groundPos = groundHit.position;
+                if (climbableStep && groundPos.y < topY)
+                {
+                    groundPos.y = topY;
+                }
+
+                return groundPos;
             }
 
             if (NavMesh.SamplePosition(prevPos, out NavMeshHit recoverHit, OffNavRecoveryRadius, NavMesh.AllAreas))

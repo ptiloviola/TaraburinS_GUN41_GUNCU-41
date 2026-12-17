@@ -39,6 +39,9 @@ namespace WolfPack.Ecs
 
                 bool isMoving = aspect.MovingTag.Has(entity);
                 bool hasMoveOrder = aspect.MoveOrderTag.Has(entity);
+                bool isAttacking = aspect.AttackTargetRef.Has(entity);
+                bool isEating = aspect.EatTargetRef.Has(entity);
+                bool isHowling = aspect.HowlState.Has(entity);
                 bool isResting = aspect.RestState.Has(entity);
                 bool isWandering = aspect.WanderState.Has(entity);
                 bool isDodging = aspect.ObstacleDodgeTag.Has(entity);
@@ -51,9 +54,29 @@ namespace WolfPack.Ecs
                 string pathFlag = !isMoving ? "-" : (hasField ? "FF" : "DIRECT");
 
                 string stateLabel;
-                if (hasMoveOrder && isMoving)
+                if (isAttacking)
                 {
-                    stateLabel = "Приказ (ECS)";
+                    byte phase = aspect.AttackTargetRef.Get(entity).Phase;
+                    stateLabel = phase == AttackTargetRef.PhaseWaitingForOpening
+                        ? "Очередь (Бой)"
+                        : (isMoving ? "Атака-Бег" : "Атака");
+                }
+                else if (isEating)
+                {
+                    byte phase = aspect.EatTargetRef.Get(entity).Phase;
+                    stateLabel = phase == EatTargetRef.PhaseWaitingForOpening
+                        ? "Очередь (Еда)"
+                        : (phase == EatTargetRef.PhaseSnarling
+                            ? "Рычит (Еда)"
+                            : (isMoving ? "К еде" : "Ест"));
+                }
+                else if (isHowling)
+                {
+                    stateLabel = "Вой";
+                }
+                else if (hasMoveOrder && isMoving)
+                {
+                    stateLabel = aspect.AttackMoveOrder.Has(entity) ? "Атака-Ход" : "Приказ (ECS)";
                 }
                 else if (isDodging && isMoving)
                 {

@@ -182,11 +182,22 @@ namespace WolfPack.Ecs
                     steer.GaitHoldTimer = 0f;
                 }
 
-                // Pure ECS state transition: player order overrides Idle / Wander / Rest / Dodge
+                // Pure ECS state transition: explicit ground order overrides Idle / Wander / Rest / Dodge / Combat / Howl
                 if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
                 if (_aspect.WanderState.Has(entity)) _aspect.WanderState.Del(entity);
                 if (_aspect.RestState.Has(entity)) _aspect.RestState.Del(entity);
                 if (_aspect.ObstacleDodgeTag.Has(entity)) _aspect.ObstacleDodgeTag.Del(entity);
+                if (_aspect.AttackTargetRef.Has(entity)) _aspect.AttackTargetRef.Del(entity);
+                if (_aspect.EatTargetRef.Has(entity)) _aspect.EatTargetRef.Del(entity);
+                if (_aspect.AttackMoveOrder.Has(entity)) _aspect.AttackMoveOrder.Del(entity);
+                if (_aspect.HowlState.Has(entity)) _aspect.HowlState.Del(entity);
+
+                if (_aspect.AmbientAnimState.Has(entity))
+                {
+                    ref AmbientAnimState amb = ref _aspect.AmbientAnimState.Get(entity);
+                    amb.IsLyingPose = false;
+                    amb.ClampHorizontalMotion = false;
+                }
 
                 identity.PersonalSpaceScale = 1.0f;
                 identity.YieldResistance = identity.IsAlpha ? 0.35f : 0.0f;

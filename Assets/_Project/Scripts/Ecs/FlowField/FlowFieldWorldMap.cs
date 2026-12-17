@@ -2,6 +2,8 @@ using System;
 using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Movement;
+using WolfPack.Units;
+using WolfPack.Units.WorldTargets;
 
 namespace WolfPack.Ecs.FlowField
 {
@@ -352,6 +354,68 @@ namespace WolfPack.Ecs.FlowField
         {
             WorldToCellClamped(worldPos, out int cx, out int cz);
             return SurfaceHeight[CellIndex(cx, cz)];
+        }
+
+        /// <summary>
+        /// Zero-cost on flat ground (returns 0 without raycasts); on elevated hills (Hill_*),
+        /// casts a single non-alloc downward ray to get the exact continuous slope height so wolves never sink inside hills.
+        /// </summary>
+        public float SampleExactWalkableTopY(Vector3 worldPos, float currentY)
+        {
+            if (!IsBaked)
+            {
+                return currentY;
+            }
+
+            float cellY = SampleSurfaceHeight(worldPos);
+            if (cellY <= 0.04f && currentY <= 0.04f)
+            {
+                return 0f;
+            }
+
+            float probeTop = Mathf.Max(cellY, currentY) + 2.5f;
+            int hitCount = Physics.RaycastNonAlloc(
+                new Vector3(worldPos.x, probeTop, worldPos.z),
+                Vector3.down,
+                _bakeProbeHits,
+                6.5f,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            float bestY = cellY;
+            bool found = false;
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = _bakeProbeHits[i].collider;
+                if (col == null)
+                {
+                    continue;
+                }
+
+                // Skip dynamic units, moving obstacles, turnstiles, and interactable targets
+                if (col.GetComponentInParent<WolfEcsView>() != null
+                    || col.GetComponentInParent<InteractableTargetBase>() != null
+                    || col.GetComponentInParent<MovingObstacle>() != null
+                    || col.GetComponentInParent<RotatingTurnstile>() != null)
+                {
+                    continue;
+                }
+
+                // Only accept walkable surfaces (horizontal/sloped terrain, not vertical walls)
+                if (_bakeProbeHits[i].normal.y < 0.65f)
+                {
+                    continue;
+                }
+
+                float hitY = _bakeProbeHits[i].point.y;
+                if (hitY <= 2.2f && (!found || hitY > bestY))
+                {
+                    bestY = hitY;
+                    found = true;
+                }
+            }
+
+            return found ? bestY : cellY;
         }
     }
 }

@@ -39,9 +39,8 @@ namespace WolfPack.Ecs
         private const float DepenetrationSpeedPerMeter = 10.5f;
         private const float MaxDepenetrationSpeed = 4.5f;
         private const float DepenetrationSmoothRate = 20.0f;
-        private const float ForwardRamPenetrationThreshold = 0.04f;
-        private const float DeepRamPenetrationThreshold = 0.14f;
-        private const float MinRamContactSpeedCap = 0.10f;
+        private const float ForwardRamPenetrationThreshold = 0.05f;
+        private const float MinRamContactSpeedCap = 0.60f;
 
         // Asymmetric social-rank yielding (Alpha / high Dominance hold lane; lower rank yields)
         private const float BaseYieldFactor = 0.50f;
@@ -307,22 +306,22 @@ namespace WolfPack.Ecs
                                 depenVelAccum += pushDir * (effectivePen * DepenetrationSpeedPerMeter * yieldFactor);
                             }
 
-                            // Hard forward-ram prevention: when our snout/body actually penetrates a neighbor
-                            // ahead of us, match or stop below their forward speed so trailing wolves cannot
-                            // squeeze straight through the hindquarters of front wolves!
+                            // Traffic-matched forward contact cap: match a slower neighbor's forward speed (1.0x,
+                            // NEVER exponential 0.85x decay and NEVER hard-freezing to 0.10 m/s while the leader moves!)
                             if (isMoving && pen > ForwardRamPenetrationThreshold && Vector3.Dot(c2 - wolfPos, wolfFwd) > 0.15f)
                             {
                                 float otherFwdAlongMe = Mathf.Max(0f, Vector3.Dot(_vel[j], wolfFwd));
-                                float ramCap = pen > DeepRamPenetrationThreshold
-                                    ? Mathf.Min(otherFwdAlongMe * 0.65f, MinRamContactSpeedCap)
-                                    : Mathf.Max(MinRamContactSpeedCap, otherFwdAlongMe * 0.85f);
-                                if (ramCap < forwardContactSpeedCap)
+                                if (!_isMoving[j] || otherFwdAlongMe < _speed[i])
                                 {
-                                    forwardContactSpeedCap = ramCap;
-                                    hasForwardContact = true;
-                                }
+                                    float ramCap = Mathf.Max(MinRamContactSpeedCap, otherFwdAlongMe);
+                                    if (ramCap < forwardContactSpeedCap)
+                                    {
+                                        forwardContactSpeedCap = ramCap;
+                                        hasForwardContact = true;
+                                    }
 
-                                hasLaneBlocker = true;
+                                    hasLaneBlocker = true;
+                                }
                             }
                         }
 

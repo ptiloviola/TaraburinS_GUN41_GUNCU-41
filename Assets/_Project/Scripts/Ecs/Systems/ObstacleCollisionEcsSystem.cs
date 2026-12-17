@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Leopotam.EcsProto;
 using UnityEngine;
 using UnityEngine.AI;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Movement;
 
 namespace WolfPack.Ecs
@@ -26,25 +27,32 @@ namespace WolfPack.Ecs
         private const float EscapeManeuverDistance = 2.4f;
         private const float ReverseStepPushSpeedThreshold = 0.55f;
         private const float ReverseStepBackwardDotThreshold = -0.35f;
+        private const float EnemyBodyRadius = 0.80f;
+        private const float FoodBodyRadius = 0.86f;
+        private const float TargetSnoutClearanceMargin = 0.34f;
         private static readonly Vector3 UnitCubeHalfExtents = new Vector3(0.5f, 0.5f, 0.5f);
 
         private readonly WolfPackAspect _aspect;
         private readonly DynamicObstacleRegistry _obstacleRegistry;
+        private readonly FlowFieldWorldMap _worldMap;
 
         public ObstacleCollisionEcsSystem(
             WolfPackAspect aspect,
-            DynamicObstacleRegistry obstacleRegistry)
+            DynamicObstacleRegistry obstacleRegistry,
+            FlowFieldWorldMap worldMap)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _obstacleRegistry = obstacleRegistry ?? throw new ArgumentNullException(nameof(obstacleRegistry));
+            _worldMap = worldMap ?? throw new ArgumentNullException(nameof(worldMap));
         }
 
         public void Run()
         {
             IReadOnlyList<MovingObstacle> blocks = _obstacleRegistry.MovingObstacles;
             IReadOnlyList<RotatingTurnstile> turnstiles = _obstacleRegistry.Turnstiles;
+            bool hasTargets = _aspect.EnemyTag.Len() > 0 || _aspect.FoodTag.Len() > 0;
 
-            if (blocks.Count == 0 && turnstiles.Count == 0)
+            if (blocks.Count == 0 && turnstiles.Count == 0 && !hasTargets)
             {
                 return;
             }
@@ -215,6 +223,89 @@ namespace WolfPack.Ecs
                     }
                 }
             }
+
+            // 3. Solid circular depenetration around active Enemies & Food targets (keeps wolf snouts outside bodies!)
+            if (_aspect.EnemyTag.Len() > 0)
+            {
+                foreach (ProtoEntity enemy in _aspect.ActiveEnemies)
+                {
+                    Vector3 targetPos = _aspect.Position.Get(enemy).Value;
+                    PushWolvesOutOfTargetCircle(targetPos, EnemyBodyRadius);
+                }
+            }
+
+            if (_aspect.FoodTag.Len() > 0)
+            {
+                foreach (ProtoEntity food in _aspect.ActiveFoods)
+                {
+                    Vector3 targetPos = _aspect.Position.Get(food).Value;
+                    PushWolvesOutOfTargetCircle(targetPos, FoodBodyRadius);
+                }
+            }
+        }
+
+        private void PushWolvesOutOfTargetCircle(Vector3 targetPos, float targetRadius)
+        {
+            float broadR = targetRadius + WolfSpineBroadphaseRadius + 0.35f;
+            float broadRSqr = broadR * broadR;
+
+            foreach (ProtoEntity entity in _aspect.AllWolves)
+            {
+                ref Position pos = ref _aspect.Position.Get(entity);
+                float dx = pos.Value.x - targetPos.x;
+                float dz = pos.Value.z - targetPos.z;
+                if (dx * dx + dz * dz > broadRSqr)
+                {
+                    continue;
+                }
+
+                ref Heading heading = ref _aspect.Heading.Get(entity);
+                ref BodyCapsule cap = ref _aspect.BodyCapsule.Get(entity);
+                float bodyR = cap.Radius > 0.05f ? cap.Radius : DefaultBodyRadius;
+                float lenFront = cap.LengthFront > 0.05f ? cap.LengthFront : DefaultLengthFront;
+
+                // Check both body center AND protruding snout point against target cylinder
+                Vector3 bestPush = Vector3.zero;
+                float bestPushSqr = 0f;
+
+                float centerMinDist = targetRadius + bodyR + CenterRadiusMargin;
+                float cDistSqr = dx * dx + dz * dz;
+                if (cDistSqr < centerMinDist * centerMinDist)
+                {
+                    float cDist = Mathf.Sqrt(cDistSqr);
+                    Vector3 dir = cDist > 0.001f ? new Vector3(dx / cDist, 0f, dz / cDist) : -heading.Forward;
+                    Vector3 push = dir * (centerMinDist - cDist);
+                    float pSqr = push.sqrMagnitude;
+                    if (pSqr > bestPushSqr)
+                    {
+                        bestPushSqr = pSqr;
+                        bestPush = push;
+                    }
+                }
+
+                Vector3 snoutPos = pos.Value + heading.Forward * lenFront;
+                float sdx = snoutPos.x - targetPos.x;
+                float sdz = snoutPos.z - targetPos.z;
+                float snoutMinDist = targetRadius + bodyR + TargetSnoutClearanceMargin;
+                float sDistSqr = sdx * sdx + sdz * sdz;
+                if (sDistSqr < snoutMinDist * snoutMinDist)
+                {
+                    float sDist = Mathf.Sqrt(sDistSqr);
+                    Vector3 dir = sDist > 0.001f ? new Vector3(sdx / sDist, 0f, sdz / sDist) : -heading.Forward;
+                    Vector3 push = dir * (snoutMinDist - sDist);
+                    float pSqr = push.sqrMagnitude;
+                    if (pSqr > bestPushSqr)
+                    {
+                        bestPushSqr = pSqr;
+                        bestPush = push;
+                    }
+                }
+
+                if (bestPushSqr > 0.000001f)
+                {
+                    ApplyNavClampedPositionPush(ref pos, bestPush);
+                }
+            }
         }
 
         private static bool TryPushWolfSpineOutOfObbXZ(
@@ -286,7 +377,7 @@ namespace WolfPack.Ecs
             return bestSqr > 0.000001f;
         }
 
-        private static void ApplyNavClampedPositionPush(ref Position pos, Vector3 push)
+        private void ApplyNavClampedPositionPush(ref Position pos, Vector3 push)
         {
             push.y = 0f;
             float magSqr = push.sqrMagnitude;
@@ -301,9 +392,21 @@ namespace WolfPack.Ecs
             }
 
             Vector3 nextPos = pos.Value + push;
+            float topY = _worldMap.SampleExactWalkableTopY(nextPos, pos.Value.y);
+            if (topY - pos.Value.y <= 0.65f)
+            {
+                nextPos.y = topY;
+            }
+
             if (NavMesh.SamplePosition(nextPos, out NavMeshHit hit, 2.2f, NavMesh.AllAreas))
             {
-                pos.Value = hit.position;
+                Vector3 resolved = hit.position;
+                if (topY - pos.Value.y <= 0.65f && resolved.y < topY)
+                {
+                    resolved.y = topY;
+                }
+
+                pos.Value = resolved;
             }
             else
             {

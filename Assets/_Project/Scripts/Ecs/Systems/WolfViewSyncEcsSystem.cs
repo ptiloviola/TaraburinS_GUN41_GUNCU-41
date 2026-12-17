@@ -48,6 +48,8 @@ namespace WolfPack.Ecs
                 float ambientFade = balance.DefaultCrossFadeDuration;
                 bool ambientForceRestart = false;
                 bool isLyingPose = false;
+                bool clampHorizontal = false;
+                float maxHorizontalOffset = balance.MaxAttackLungeDistance;
                 uint ambientRevision = 0;
                 if (_aspect.AmbientAnimState.Has(entity))
                 {
@@ -56,7 +58,18 @@ namespace WolfPack.Ecs
                     ambientFade = amb.CrossFadeDuration;
                     ambientForceRestart = amb.ForceRestart;
                     isLyingPose = amb.IsLyingPose;
+                    clampHorizontal = amb.ClampHorizontalMotion;
+                    maxHorizontalOffset = amb.MaxHorizontalOffset;
                     ambientRevision = amb.Revision;
+                }
+
+                view.SetClampHorizontalMotion(clampHorizontal, maxHorizontalOffset);
+
+                if (_aspect.WolfVitals.Has(entity))
+                {
+                    ref WolfVitals vitals = ref _aspect.WolfVitals.Get(entity);
+                    float hpNorm = vitals.MaxHealth > 0.01f ? Mathf.Clamp01(vitals.Health / vitals.MaxHealth) : 1f;
+                    view.SetHealthNormalized(hpNorm);
                 }
 
                 view.SyncLocomotionAnimation(
@@ -95,12 +108,22 @@ namespace WolfPack.Ecs
 
                 ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
                 float normalizedDominance = Mathf.Clamp01(identity.Dominance / 100f);
+                float satietyNorm = 1f;
+                bool isDesperate = false;
+                if (_aspect.WolfVitals.Has(entity))
+                {
+                    float satiety = _aspect.WolfVitals.Get(entity).Satiety;
+                    satietyNorm = Mathf.Clamp01(satiety / 100f);
+                    isDesperate = satiety <= _balanceService.Wolf.DesperateHungerThreshold;
+                }
 
                 view.ApplyPostAnimatorAndBillboards(
                     dt,
                     cameraRot,
                     normalizedDominance,
-                    identity.IsAlpha);
+                    identity.IsAlpha,
+                    satietyNorm,
+                    isDesperate);
             }
         }
     }

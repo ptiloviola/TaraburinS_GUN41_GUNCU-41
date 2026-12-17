@@ -23,12 +23,21 @@ namespace WolfPack.Ecs
         [SerializeField] private EnvironmentSettings _environmentSettings;
         [SerializeField] private PackVfxSettings _packVfxSettings;
         [SerializeField] private PackSpawnSettings _packSpawnSettings;
+        [SerializeField] private WorldTargetsSettings _worldTargetsSettings;
 
         [Header("ECS Prefabs & Pool Containers")]
         [SerializeField] private WolfEcsView _wolfEcsPrefab;
         [SerializeField] private Transform _wolfPoolContainer;
         [SerializeField] private OrderMarkerView _orderMarkerPrefab;
         [SerializeField] private Transform _markerPoolContainer;
+        [SerializeField] private AttackTargetView _attackTargetPrefab;
+        [SerializeField] private Transform _attackTargetPoolContainer;
+        [SerializeField] private ResourcePointView _resourcePointPrefab;
+        [SerializeField] private Transform _resourcePointPoolContainer;
+        [SerializeField] private GroundDecalView _groundDecalPrefab;
+        [SerializeField] private Transform _decalPoolContainer;
+        [SerializeField] private ChunkBurstVfxView _chunkBurstVfxPrefab;
+        [SerializeField] private Transform _vfxPoolContainer;
         [SerializeField] private Transform _spawnCenterTransform;
 
         [Header("UI & Debug Views")]
@@ -46,10 +55,19 @@ namespace WolfPack.Ecs
             if (_environmentSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(EnvironmentSettings)}.");
             if (_packVfxSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(PackVfxSettings)}.");
             if (_packSpawnSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(PackSpawnSettings)}.");
+            if (_worldTargetsSettings == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(WorldTargetsSettings)}.");
             if (_wolfEcsPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(WolfEcsView)} prefab.");
             if (_wolfPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires Wolf Pool Container.");
             if (_orderMarkerPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(OrderMarkerView)} prefab.");
             if (_markerPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires Marker Pool Container.");
+            if (_attackTargetPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(AttackTargetView)} prefab.");
+            if (_attackTargetPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires AttackTarget Pool Container.");
+            if (_resourcePointPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(ResourcePointView)} prefab.");
+            if (_resourcePointPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires ResourcePoint Pool Container.");
+            if (_groundDecalPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(GroundDecalView)} prefab.");
+            if (_decalPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires GroundDecal Pool Container.");
+            if (_chunkBurstVfxPrefab == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(ChunkBurstVfxView)} prefab.");
+            if (_vfxPoolContainer == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires ChunkBurstVfx Pool Container.");
             if (_ecsHudView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(EcsHudView)}.");
             if (_selectionBoxView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(SelectionBoxView)}.");
             if (_performanceOverlayView == null) throw new InvalidOperationException($"{nameof(EcsSceneInstaller)} requires {nameof(PerformanceOverlayView)}.");
@@ -65,9 +83,10 @@ namespace WolfPack.Ecs
             Container.Bind<EnvironmentSettings>().FromInstance(_environmentSettings).AsSingle();
             Container.Bind<PackVfxSettings>().FromInstance(_packVfxSettings).AsSingle();
             Container.Bind<PackSpawnSettings>().FromInstance(_packSpawnSettings).AsSingle();
+            Container.Bind<WorldTargetsSettings>().FromInstance(_worldTargetsSettings).AsSingle();
             Container.BindInterfacesAndSelfTo<RuntimeBalanceService>().AsSingle();
 
-            // 2. Pooling, Dynamic Obstacles & Tiled Flow Field Engine
+            // 2. Pooling, VFX & Blood Smearing, Dynamic Obstacles & Tiled Flow Field Engine
             Container.Bind<DynamicObstacleRegistry>().AsSingle();
             Container.Bind<FlowFieldWorldMap>().AsSingle();
             Container.Bind<FlowFieldCache>().AsSingle();
@@ -79,6 +98,26 @@ namespace WolfPack.Ecs
             Container.Bind<ComponentPool<OrderMarkerView>>()
                 .AsSingle()
                 .WithArguments(_orderMarkerPrefab, _markerPoolContainer);
+
+            Container.Bind<ComponentPool<AttackTargetView>>()
+                .AsSingle()
+                .WithArguments(_attackTargetPrefab, _attackTargetPoolContainer);
+
+            Container.Bind<ComponentPool<ResourcePointView>>()
+                .AsSingle()
+                .WithArguments(_resourcePointPrefab, _resourcePointPoolContainer);
+
+            Container.Bind<ComponentPool<GroundDecalView>>()
+                .AsSingle()
+                .WithArguments(_groundDecalPrefab, _decalPoolContainer);
+
+            Container.Bind<ComponentPool<ChunkBurstVfxView>>()
+                .AsSingle()
+                .WithArguments(_chunkBurstVfxPrefab, _vfxPoolContainer);
+
+            Container.Bind<GroundDecalService>().AsSingle();
+            // Automatically injects into scene MovingObstacle & RotatingTurnstile for 100% OOP-parity blood smearing!
+            Container.BindInterfacesAndSelfTo<PackVfxService>().AsSingle();
 
             Container.Bind<EcsWorldState>()
                 .AsSingle()

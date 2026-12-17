@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using WolfPack.Input;
 using WolfPack.UI.Views;
+using WolfPack.Units.WorldTargets;
 using Zenject;
 
 namespace WolfPack.Ecs
@@ -56,6 +57,42 @@ namespace WolfPack.Ecs
         }
     }
 
+    public readonly struct EcsAttackOrderRequest
+    {
+        public readonly AttackTargetView TargetView;
+        public readonly bool IsSprint;
+
+        public EcsAttackOrderRequest(AttackTargetView targetView, bool isSprint)
+        {
+            TargetView = targetView;
+            IsSprint = isSprint;
+        }
+    }
+
+    public readonly struct EcsAttackMoveOrderRequest
+    {
+        public readonly Vector3 TargetWorldPosition;
+        public readonly bool IsSprint;
+
+        public EcsAttackMoveOrderRequest(Vector3 targetWorldPosition, bool isSprint)
+        {
+            TargetWorldPosition = targetWorldPosition;
+            IsSprint = isSprint;
+        }
+    }
+
+    public readonly struct EcsEatOrderRequest
+    {
+        public readonly ResourcePointView TargetView;
+        public readonly bool IsSprint;
+
+        public EcsEatOrderRequest(ResourcePointView targetView, bool isSprint)
+        {
+            TargetView = targetView;
+            IsSprint = isSprint;
+        }
+    }
+
     public sealed class EcsInputRequestBuffer : IInitializable, ITickable, IDisposable
     {
         private const float DragBoxThresholdPx = 12f;
@@ -67,12 +104,15 @@ namespace WolfPack.Ecs
         private readonly IInputService _inputService;
         private readonly Camera _sceneCamera;
         private readonly SelectionBoxView _selectionBoxView;
+        private readonly EcsWorldState _worldState;
         private readonly float _doubleClickWindowSeconds;
 
         private bool _isDraggingSelectionBox;
         private Vector2 _selectionDragStart;
         private bool _isDraggingMoveOrder;
         private Vector3 _moveOrderStartWorld;
+        private AttackTargetView _pendingRmbEnemyTarget;
+        private ResourcePointView _pendingRmbFoodTarget;
         private float _lastMoveCommandTime = ResetDoubleClickTimestamp;
 
         private bool _hasClickSelect;
@@ -86,7 +126,18 @@ namespace WolfPack.Ecs
         private bool _hasMoveOrder;
         private EcsMoveOrderRequest _moveOrderRequest;
 
+        private bool _hasAttackOrder;
+        private EcsAttackOrderRequest _attackOrderRequest;
+
+        private bool _hasAttackMoveOrder;
+        private EcsAttackMoveOrderRequest _attackMoveOrderRequest;
+
+        private bool _hasEatOrder;
+        private EcsEatOrderRequest _eatOrderRequest;
+
         private int _pendingSpawnCount;
+        private int _pendingSpawnEnemyCount;
+        private int _pendingSpawnFoodCount;
         private bool _pendingResetPack;
         private bool _pendingCycleFormation;
 
@@ -94,11 +145,13 @@ namespace WolfPack.Ecs
             IInputService inputService,
             Camera sceneCamera,
             SelectionBoxView selectionBoxView,
+            EcsWorldState worldState,
             [Inject(Optional = true)] InputSettings inputSettings = null)
         {
             _inputService = inputService ?? throw new ArgumentNullException(nameof(inputService));
             _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
             _selectionBoxView = selectionBoxView != null ? selectionBoxView : throw new ArgumentNullException(nameof(selectionBoxView));
+            _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
             _doubleClickWindowSeconds = inputSettings != null && inputSettings.Balance.DoubleClickWindowSeconds > 0.05f
                 ? inputSettings.Balance.DoubleClickWindowSeconds
                 : DefaultDoubleClickWindowSeconds;
@@ -111,6 +164,7 @@ namespace WolfPack.Ecs
             _inputService.OnSecondaryPointerDown += HandleSecondaryDown;
             _inputService.OnSecondaryPointerUp += HandleSecondaryUp;
             _inputService.OnSelectAllHotkeyPressed += EnqueueSelectAll;
+            _inputService.OnAttackMoveHotkeyPressed += HandleAttackMoveHotkey;
         }
 
         public void Dispose()
@@ -120,6 +174,7 @@ namespace WolfPack.Ecs
             _inputService.OnSecondaryPointerDown -= HandleSecondaryDown;
             _inputService.OnSecondaryPointerUp -= HandleSecondaryUp;
             _inputService.OnSelectAllHotkeyPressed -= EnqueueSelectAll;
+            _inputService.OnAttackMoveHotkeyPressed -= HandleAttackMoveHotkey;
         }
 
         public void Tick()
@@ -146,6 +201,30 @@ namespace WolfPack.Ecs
             {
                 _pendingSpawnCount += count;
             }
+        }
+
+        public void EnqueueSpawnEnemy()
+        {
+            _pendingSpawnEnemyCount++;
+        }
+
+        public int ConsumeSpawnEnemyCount()
+        {
+            int count = _pendingSpawnEnemyCount;
+            _pendingSpawnEnemyCount = 0;
+            return count;
+        }
+
+        public void EnqueueSpawnFood()
+        {
+            _pendingSpawnFoodCount++;
+        }
+
+        public int ConsumeSpawnFoodCount()
+        {
+            int count = _pendingSpawnFoodCount;
+            _pendingSpawnFoodCount = 0;
+            return count;
         }
 
         public void EnqueueResetPack()
@@ -255,11 +334,74 @@ namespace WolfPack.Ecs
             return true;
         }
 
+        public bool TryConsumeAttackOrder(out EcsAttackOrderRequest request)
+        {
+            if (!_hasAttackOrder)
+            {
+                request = default;
+                return false;
+            }
+
+            _hasAttackOrder = false;
+            request = _attackOrderRequest;
+            return true;
+        }
+
+        public bool TryConsumeAttackMoveOrder(out EcsAttackMoveOrderRequest request)
+        {
+            if (!_hasAttackMoveOrder)
+            {
+                request = default;
+                return false;
+            }
+
+            _hasAttackMoveOrder = false;
+            request = _attackMoveOrderRequest;
+            return true;
+        }
+
+        public bool TryConsumeEatOrder(out EcsEatOrderRequest request)
+        {
+            if (!_hasEatOrder)
+            {
+                request = default;
+                return false;
+            }
+
+            _hasEatOrder = false;
+            request = _eatOrderRequest;
+            return true;
+        }
+
+        private void HandleAttackMoveHotkey()
+        {
+            _worldState.IsAttackMoveArmed = !_worldState.IsAttackMoveArmed;
+        }
+
         private void HandlePrimaryDown(Vector2 screenPos)
         {
             if (_inputService.IsPointerOverUi)
             {
                 return;
+            }
+
+            // Standard RTS feel: when Attack-Move (F) is armed, LMB issues Attack-Move immediately!
+            if (_worldState.IsAttackMoveArmed)
+            {
+                _worldState.IsAttackMoveArmed = false;
+                if (TryRaycastEnemy(screenPos, out AttackTargetView enemyTarget))
+                {
+                    _hasAttackOrder = true;
+                    _attackOrderRequest = new EcsAttackOrderRequest(enemyTarget, isSprint: true);
+                    return;
+                }
+
+                if (TryRaycastGround(screenPos, out Vector3 groundPoint))
+                {
+                    _hasAttackMoveOrder = true;
+                    _attackMoveOrderRequest = new EcsAttackMoveOrderRequest(groundPoint, isSprint: true);
+                    return;
+                }
             }
 
             _isDraggingSelectionBox = true;
@@ -296,6 +438,24 @@ namespace WolfPack.Ecs
                 return;
             }
 
+            _pendingRmbEnemyTarget = null;
+            _pendingRmbFoodTarget = null;
+            if (TryRaycastEnemy(screenPos, out AttackTargetView enemyTarget))
+            {
+                _pendingRmbEnemyTarget = enemyTarget;
+                _isDraggingMoveOrder = true;
+                _moveOrderStartWorld = enemyTarget.Position;
+                return;
+            }
+
+            if (TryRaycastFood(screenPos, out ResourcePointView foodTarget))
+            {
+                _pendingRmbFoodTarget = foodTarget;
+                _isDraggingMoveOrder = true;
+                _moveOrderStartWorld = foodTarget.Position;
+                return;
+            }
+
             if (TryRaycastGround(screenPos, out Vector3 hitPoint))
             {
                 _isDraggingMoveOrder = true;
@@ -311,6 +471,36 @@ namespace WolfPack.Ecs
             }
 
             _isDraggingMoveOrder = false;
+
+            if (_pendingRmbEnemyTarget != null && !_pendingRmbEnemyTarget.IsDepleted)
+            {
+                float nowEnemy = Time.unscaledTime;
+                bool enemySprint = (nowEnemy - _lastMoveCommandTime) <= _doubleClickWindowSeconds;
+                _lastMoveCommandTime = enemySprint ? ResetDoubleClickTimestamp : nowEnemy;
+                _worldState.IsAttackMoveArmed = false;
+
+                _hasAttackOrder = true;
+                _attackOrderRequest = new EcsAttackOrderRequest(_pendingRmbEnemyTarget, enemySprint);
+                _pendingRmbEnemyTarget = null;
+                return;
+            }
+
+            _pendingRmbEnemyTarget = null;
+
+            if (_pendingRmbFoodTarget != null && !_pendingRmbFoodTarget.IsDepleted)
+            {
+                float nowFood = Time.unscaledTime;
+                bool foodSprint = (nowFood - _lastMoveCommandTime) <= _doubleClickWindowSeconds;
+                _lastMoveCommandTime = foodSprint ? ResetDoubleClickTimestamp : nowFood;
+                _worldState.IsAttackMoveArmed = false;
+
+                _hasEatOrder = true;
+                _eatOrderRequest = new EcsEatOrderRequest(_pendingRmbFoodTarget, foodSprint);
+                _pendingRmbFoodTarget = null;
+                return;
+            }
+
+            _pendingRmbFoodTarget = null;
 
             bool hasCustomForward = false;
             Vector3 customForward = Vector3.forward;
@@ -340,6 +530,14 @@ namespace WolfPack.Ecs
                 _lastMoveCommandTime = ResetDoubleClickTimestamp;
             }
 
+            if (_worldState.IsAttackMoveArmed)
+            {
+                _worldState.IsAttackMoveArmed = false;
+                _hasAttackMoveOrder = true;
+                _attackMoveOrderRequest = new EcsAttackMoveOrderRequest(_moveOrderStartWorld, isSprint);
+                return;
+            }
+
             _hasMoveOrder = true;
             _moveOrderRequest = new EcsMoveOrderRequest(
                 _moveOrderStartWorld,
@@ -348,6 +546,40 @@ namespace WolfPack.Ecs
                 isSprint: isSprint,
                 applyToAllWolves: false,
                 spawnVisualMarker: true);
+        }
+
+        private bool TryRaycastEnemy(Vector2 screenPos, out AttackTargetView enemy)
+        {
+            enemy = null;
+            Ray ray = _sceneCamera.ScreenPointToRay(screenPos);
+            if (Physics.Raycast(ray, out RaycastHit hit, MaxGroundRayDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            {
+                AttackTargetView found = hit.collider.GetComponentInParent<AttackTargetView>();
+                if (found != null && !found.IsDepleted)
+                {
+                    enemy = found;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryRaycastFood(Vector2 screenPos, out ResourcePointView food)
+        {
+            food = null;
+            Ray ray = _sceneCamera.ScreenPointToRay(screenPos);
+            if (Physics.Raycast(ray, out RaycastHit hit, MaxGroundRayDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            {
+                ResourcePointView found = hit.collider.GetComponentInParent<ResourcePointView>();
+                if (found != null && !found.IsDepleted)
+                {
+                    food = found;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private bool TryRaycastGround(Vector2 screenPos, out Vector3 hitPoint)

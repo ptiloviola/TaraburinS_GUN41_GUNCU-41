@@ -1,3 +1,4 @@
+using Leopotam.EcsProto.QoL;
 using UnityEngine;
 using WolfPack.Units;
 
@@ -12,6 +13,121 @@ namespace WolfPack.Ecs
     public struct MoveOrderTag { }
 
     public struct ObstacleDodgeTag { }
+
+    public struct EnemyTag { }
+
+    public struct FoodTag { }
+
+    public struct WolfVitals
+    {
+        public float Health;
+        public float MaxHealth;
+        public float Satiety;
+    }
+
+    public struct EnemyHealth
+    {
+        public float Current;
+        public float Max;
+    }
+
+    public struct InteractionRing
+    {
+        public float Radius;
+    }
+
+    public struct EnemyViewRef
+    {
+        public WolfPack.Units.WorldTargets.AttackTargetView View;
+    }
+
+    public struct FoodAmount
+    {
+        public float Current;
+        public float Max;
+        public Color SurfaceColor;
+    }
+
+    public struct FoodViewRef
+    {
+        public WolfPack.Units.WorldTargets.ResourcePointView View;
+    }
+
+    public struct AttackTargetRef
+    {
+        public const byte PhaseApproaching = 0;
+        public const byte PhaseWaitingForOpening = 1;
+        public const byte PhaseWindUp = 2;
+        public const byte PhaseStriking = 3;
+
+        public ProtoPackedEntity TargetEntity;
+        public Vector3 AssignedSlot;
+        public float PhaseTimer;
+        public float RepathTimer;
+        public byte Phase;
+        public bool IsSprint;
+        public bool UseLongNext;
+    }
+
+    public struct EatTargetRef
+    {
+        public const byte PhaseApproaching = 0;
+        public const byte PhaseWaitingForOpening = 1;
+        public const byte PhaseStarting = 2;
+        public const byte PhaseEatingLoop = 3;
+        public const byte PhaseSnarling = 4;
+
+        public ProtoPackedEntity TargetEntity;
+        public Vector3 AssignedSlot;
+        public Vector3 SnarlLookPos;
+        public float PhaseTimer;
+        public float RepathTimer;
+        public float EatFlakeTimer;
+        public float SnarlCheckTimer;
+        public float SnarlCooldownTimer;
+        public byte Phase;
+        public bool IsSprint;
+    }
+
+    public struct AttackMoveOrder
+    {
+        public Vector3 Destination;
+        public bool IsSprint;
+    }
+
+    public struct HowlState
+    {
+        public float RemainingTimer;
+    }
+
+    public struct DeadWolfState
+    {
+        public float DespawnTimer;
+    }
+
+    public struct BloodPawSmear
+    {
+        public float Charge;
+        public float StepAccum;
+        public float PickupTimer;
+        public Color PaintColor;
+    }
+
+    public struct DamageEvent
+    {
+        public ProtoPackedEntity Attacker;
+        public ProtoPackedEntity Target;
+        public float Amount;
+        public Vector3 HitPoint;
+        public Vector3 SprayDirection;
+    }
+
+    public struct DeathEvent
+    {
+        public ProtoPackedEntity Entity;
+        public Vector3 Position;
+        public bool IsWolf;
+    }
 
     public struct HomeAnchor
     {
@@ -46,10 +162,12 @@ namespace WolfPack.Ecs
         public const byte PhaseResting = 3;
 
         public Vector3 RetreatPoint;
+        public Vector3 RetreatFromPos;
         public float PhaseTimer;
         public float RestTimer;
         public byte Phase;
         public bool IsLyingDown;
+        public bool HasRetreatFromPos;
     }
 
     public struct AmbientAnimState
@@ -58,6 +176,8 @@ namespace WolfPack.Ecs
         public float CrossFadeDuration;
         public bool ForceRestart;
         public bool IsLyingPose;
+        public bool ClampHorizontalMotion;
+        public float MaxHorizontalOffset;
         public uint Revision;
     }
 

@@ -17,6 +17,9 @@ namespace WolfPack.Ecs
         private int _lastActive = -1;
         private int _lastPooled = -1;
         private int _lastSelected = -1;
+        private int _lastEnemies = -1;
+        private int _lastFoods = -1;
+        private bool _lastAttackMoveArmed;
         private EcsFormationType _lastFormation = (EcsFormationType)(-1);
 
         public EcsHudPresenter(
@@ -35,9 +38,11 @@ namespace WolfPack.Ecs
             _view.OnResetPackClicked += HandleResetClicked;
             _view.OnCycleFormationClicked += HandleCycleFormation;
             _view.OnSelectAllClicked += HandleSelectAll;
+            _view.OnSpawnEnemyClicked += HandleSpawnEnemy;
+            _view.OnSpawnFoodClicked += HandleSpawnFood;
 
             _view.SetHeader("WolfPack ECS (EcsProto + Tiled Flow Field)");
-            _view.SetHint("ЛКМ/Рамка: выбор | Shift: доб. | Space: всех | ПКМ: строй\nF1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field");
+            _view.SetHint("ЛКМ/Рамка: выбор | Space: всех | ПКМ: строй/атака/еда\nF: атака-ход | F1: баланс | F2: FPS | F3: телем. 6с | F4: Flow Field");
             RefreshUi(force: true);
         }
 
@@ -47,6 +52,8 @@ namespace WolfPack.Ecs
             _view.OnResetPackClicked -= HandleResetClicked;
             _view.OnCycleFormationClicked -= HandleCycleFormation;
             _view.OnSelectAllClicked -= HandleSelectAll;
+            _view.OnSpawnEnemyClicked -= HandleSpawnEnemy;
+            _view.OnSpawnFoodClicked -= HandleSpawnFood;
         }
 
         public void Tick()
@@ -64,14 +71,21 @@ namespace WolfPack.Ecs
             int active = _worldState.ActiveWolves;
             int pooled = _worldState.WolfViewPool.PooledCount;
             int selected = _worldState.SelectedWolves;
+            int enemies = _worldState.ActiveEnemies;
+            int foods = _worldState.ActiveFoods;
+            bool attackMoveArmed = _worldState.IsAttackMoveArmed;
             EcsFormationType formation = _worldState.CurrentFormation;
 
-            if (force || active != _lastActive || pooled != _lastPooled || selected != _lastSelected)
+            if (force || active != _lastActive || pooled != _lastPooled || selected != _lastSelected || enemies != _lastEnemies || foods != _lastFoods || attackMoveArmed != _lastAttackMoveArmed)
             {
                 _lastActive = active;
                 _lastPooled = pooled;
                 _lastSelected = selected;
-                _view.SetStats($"Волки: {active} (в пуле: {pooled}) | Выбрано: {selected}");
+                _lastEnemies = enemies;
+                _lastFoods = foods;
+                _lastAttackMoveArmed = attackMoveArmed;
+                string modeTag = attackMoveArmed ? " | [АТАКА-ХОД (F)]" : string.Empty;
+                _view.SetStats($"Волки: {active} (пул: {pooled}) | Выбрано: {selected}\nВраги: {enemies} | Еда: {foods}{modeTag}");
             }
 
             if (force || formation != _lastFormation)
@@ -85,5 +99,7 @@ namespace WolfPack.Ecs
         private void HandleResetClicked() => _inputBuffer.EnqueueResetPack();
         private void HandleCycleFormation() => _inputBuffer.EnqueueCycleFormation();
         private void HandleSelectAll() => _inputBuffer.EnqueueSelectAll();
+        private void HandleSpawnEnemy() => _inputBuffer.EnqueueSpawnEnemy();
+        private void HandleSpawnFood() => _inputBuffer.EnqueueSpawnFood();
     }
 }

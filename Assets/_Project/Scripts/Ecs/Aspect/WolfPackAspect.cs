@@ -10,16 +10,25 @@ namespace WolfPack.Ecs
         public ProtoPool<MovingTag> MovingTag = new ProtoPool<MovingTag>(600);
         public ProtoPool<MoveOrderTag> MoveOrderTag = new ProtoPool<MoveOrderTag>(600);
         public ProtoPool<ObstacleDodgeTag> ObstacleDodgeTag = new ProtoPool<ObstacleDodgeTag>(600);
-        public ProtoPool<Position> Position = new ProtoPool<Position>(600);
+        public ProtoPool<EnemyTag> EnemyTag = new ProtoPool<EnemyTag>(64);
+        public ProtoPool<FoodTag> FoodTag = new ProtoPool<FoodTag>(64);
+        public ProtoPool<Position> Position = new ProtoPool<Position>(700);
         public ProtoPool<Heading> Heading = new ProtoPool<Heading>(600);
         public ProtoPool<Velocity> Velocity = new ProtoPool<Velocity>(600);
         public ProtoPool<ExternalPhysics> ExternalPhysics = new ProtoPool<ExternalPhysics>(600);
         public ProtoPool<BodyCapsule> BodyCapsule = new ProtoPool<BodyCapsule>(600);
         public ProtoPool<WolfIdentity> WolfIdentity = new ProtoPool<WolfIdentity>(600);
+        public ProtoPool<WolfVitals> WolfVitals = new ProtoPool<WolfVitals>(600);
         public ProtoPool<HomeAnchor> HomeAnchor = new ProtoPool<HomeAnchor>(600);
         public ProtoPool<IdleState> IdleState = new ProtoPool<IdleState>(600);
         public ProtoPool<WanderState> WanderState = new ProtoPool<WanderState>(600);
         public ProtoPool<RestState> RestState = new ProtoPool<RestState>(600);
+        public ProtoPool<HowlState> HowlState = new ProtoPool<HowlState>(128);
+        public ProtoPool<DeadWolfState> DeadWolfState = new ProtoPool<DeadWolfState>(128);
+        public ProtoPool<AttackTargetRef> AttackTargetRef = new ProtoPool<AttackTargetRef>(600);
+        public ProtoPool<EatTargetRef> EatTargetRef = new ProtoPool<EatTargetRef>(600);
+        public ProtoPool<AttackMoveOrder> AttackMoveOrder = new ProtoPool<AttackMoveOrder>(600);
+        public ProtoPool<BloodPawSmear> BloodPawSmear = new ProtoPool<BloodPawSmear>(600);
         public ProtoPool<AmbientAnimState> AmbientAnimState = new ProtoPool<AmbientAnimState>(600);
         public ProtoPool<MoveIntent> MoveIntent = new ProtoPool<MoveIntent>(600);
         public ProtoPool<PathGuidance> PathGuidance = new ProtoPool<PathGuidance>(600);
@@ -27,16 +36,49 @@ namespace WolfPack.Ecs
         public ProtoPool<SteeringOutput> SteeringOutput = new ProtoPool<SteeringOutput>(600);
         public ProtoPool<WolfViewRef> WolfViewRef = new ProtoPool<WolfViewRef>(600);
 
+        public ProtoPool<EnemyHealth> EnemyHealth = new ProtoPool<EnemyHealth>(64);
+        public ProtoPool<InteractionRing> InteractionRing = new ProtoPool<InteractionRing>(128);
+        public ProtoPool<EnemyViewRef> EnemyViewRef = new ProtoPool<EnemyViewRef>(64);
+        public ProtoPool<FoodAmount> FoodAmount = new ProtoPool<FoodAmount>(64);
+        public ProtoPool<FoodViewRef> FoodViewRef = new ProtoPool<FoodViewRef>(64);
+        public ProtoPool<DamageEvent> DamageEvent = new ProtoPool<DamageEvent>(256);
+        public ProtoPool<DeathEvent> DeathEvent = new ProtoPool<DeathEvent>(64);
+
         public ProtoIt AllWolves = new ProtoIt(It.Inc<WolfTag, Position, Heading, Velocity, BodyCapsule>());
         public ProtoIt SelectedWolves = new ProtoIt(It.Inc<WolfTag, SelectedTag, Position>());
         public ProtoIt MovingWolves = new ProtoIt(It.Inc<WolfTag, MovingTag, Position, MoveIntent>());
         public ProtoIt WolvesWithView = new ProtoIt(It.Inc<WolfTag, Position, Heading, Velocity, WolfViewRef>());
 
         // Pure idiomatic ECS behavioral filters (zero wasted iterations on unrelated entities!)
-        public ProtoItExc StationaryUnorderedWolves = new ProtoItExc(It.Inc<WolfTag, Position>(), It.Exc<MoveOrderTag, MovingTag>());
-        public ProtoItExc NewlyStoppedWolves = new ProtoItExc(It.Inc<WolfTag, Position>(), It.Exc<MovingTag, IdleState, RestState>());
-        public ProtoItExc IdleWolves = new ProtoItExc(It.Inc<WolfTag, IdleState, Position>(), It.Exc<MovingTag>());
+        public ProtoItExc StationaryUnorderedWolves = new ProtoItExc(
+            It.Inc<WolfTag, Position>(),
+            new[] { typeof(MoveOrderTag), typeof(MovingTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(DeadWolfState) });
+        public ProtoItExc NewlyStoppedWolves = new ProtoItExc(
+            It.Inc<WolfTag, Position>(),
+            new[] { typeof(MovingTag), typeof(IdleState), typeof(RestState), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(HowlState), typeof(DeadWolfState) });
+        public ProtoItExc IdleWolves = new ProtoItExc(
+            It.Inc<WolfTag, IdleState, Position>(),
+            new[] { typeof(MovingTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(DeadWolfState) });
         public ProtoIt WanderingWolves = new ProtoIt(It.Inc<WolfTag, WanderState, MovingTag>());
         public ProtoIt RestingWolves = new ProtoIt(It.Inc<WolfTag, RestState, Position>());
+
+        // Stage 2 & 3A: Combat, Food/Eating, Vitals, AutoAggro, Howl & Blood Paw Smearing
+        public ProtoIt ActiveEnemies = new ProtoIt(It.Inc<EnemyTag, Position, EnemyHealth, InteractionRing, EnemyViewRef>());
+        public ProtoIt ActiveFoods = new ProtoIt(It.Inc<FoodTag, Position, FoodAmount, InteractionRing, FoodViewRef>());
+        public ProtoIt AttackingWolves = new ProtoIt(It.Inc<WolfTag, AttackTargetRef, Position, Heading>());
+        public ProtoIt EatingWolves = new ProtoIt(It.Inc<WolfTag, EatTargetRef, Position, Heading>());
+        public ProtoItExc WolvesWithVitals = new ProtoItExc(
+            It.Inc<WolfTag, WolfVitals, WolfIdentity>(),
+            It.Exc<DeadWolfState>());
+        public ProtoItExc AttackMoveWolves = new ProtoItExc(
+            It.Inc<WolfTag, AttackMoveOrder, Position>(),
+            new[] { typeof(AttackTargetRef), typeof(DeadWolfState) });
+        public ProtoItExc AutoAggroIdleWolves = new ProtoItExc(
+            It.Inc<WolfTag, Position>(),
+            new[] { typeof(MoveOrderTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(RestState), typeof(HowlState), typeof(DeadWolfState) });
+        public ProtoIt HowlingWolves = new ProtoIt(It.Inc<WolfTag, HowlState>());
+        public ProtoIt MovingBloodSmearWolves = new ProtoIt(It.Inc<WolfTag, MovingTag, Position, Heading, BloodPawSmear>());
+        public ProtoIt DamageEvents = new ProtoIt(It.Inc<DamageEvent>());
+        public ProtoIt DeathEvents = new ProtoIt(It.Inc<DeathEvent>());
     }
 }

@@ -23,10 +23,10 @@ MonoBehaviour:
     DeathPoolSpreadSeconds: 10.41641
     FoodStainScale: 1.65
     StainDensityMultiplier: 1.6
-    StainScatterRadius: 1.85
+    StainScatterRadius: 2.1618774
     BloodColorDepth: 0.88
     StainOpacity: 0.94
-    StainLifetimeSeconds: 150
+    StainLifetimeSeconds: 439.34866
     MaxActiveGroundDecals: 360
     ObstacleSmearStrength: 1
     ObstacleSmearDistanceMeters: 7.5

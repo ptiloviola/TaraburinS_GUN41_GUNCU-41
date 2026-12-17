@@ -20,6 +20,7 @@ namespace WolfPack.Units
         private int _boundEntityId = UnboundEntityId;
         private bool _isInLocomotionState;
         private bool _lastSelected;
+        private bool _isClampHorizontalMotion;
         private uint _lastAmbientRevision;
 
         public Transform CachedTransform => _cachedTransform != null ? _cachedTransform : (_cachedTransform = transform);
@@ -42,7 +43,9 @@ namespace WolfPack.Units
             _animatorView.ResetAnimator();
             _isInLocomotionState = false;
             _lastSelected = false;
+            _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
+            _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             _healthBarView.SetNormalizedValue(1f);
             if (_bodyCollider != null)
@@ -55,7 +58,9 @@ namespace WolfPack.Units
         {
             _isInLocomotionState = false;
             _lastSelected = false;
+            _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
+            _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_bodyCollider != null)
             {
@@ -68,7 +73,9 @@ namespace WolfPack.Units
             _boundEntityId = UnboundEntityId;
             _isInLocomotionState = false;
             _lastSelected = false;
+            _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
+            _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
         }
 
@@ -81,6 +88,12 @@ namespace WolfPack.Units
 
             _lastSelected = isSelected;
             _selectionVisual.SetSelected(isSelected);
+        }
+
+        public void SetClampHorizontalMotion(bool enabled, float maxOffset)
+        {
+            _isClampHorizontalMotion = enabled;
+            _animatorView.SetClampHorizontalMotion(enabled, maxOffset);
         }
 
         public void SetHealthNormalized(float normalized)
@@ -122,8 +135,8 @@ namespace WolfPack.Units
                 ? Mathf.Lerp(effectiveGround, Mathf.Max(effectiveGround, forwardSpeed * 0.92f), 0.25f)
                 : effectiveGround;
 
-            // Lying/sleeping wolves ignore tiny micro-nudges (< 0.45 m/s) so their rest pose stays calm
-            float wakeSpeedThreshold = isLyingPose ? 0.45f : 0.14f;
+            // Lying/sleeping and melee-striking wolves ignore tiny crowd jostling so their pose/bite isn't interrupted
+            float wakeSpeedThreshold = (isLyingPose || _isClampHorizontalMotion) ? 0.55f : 0.14f;
             bool shouldPlayLocomotion = isMoving || visualSpeed > wakeSpeedThreshold || isPivotingInPlace || reverseStepIntensity > 0.06f;
             if (shouldPlayLocomotion != _isInLocomotionState)
             {
@@ -166,15 +179,17 @@ namespace WolfPack.Units
             float deltaTime,
             Quaternion cameraRotation,
             float normalizedDominance,
-            bool isAlpha)
+            bool isAlpha,
+            float satietyNormalized = 1f,
+            bool isDesperatelyHungry = false)
         {
             _animatorView.ApplyPostAnimatorCorrections(deltaTime);
             _healthBarView.SyncBillboard(cameraRotation);
             _rankIndicatorView.UpdateVisual(
                 normalizedDominance,
                 isAlpha,
-                satietyNormalized: 1f,
-                isDesperatelyHungry: false,
+                satietyNormalized,
+                isDesperatelyHungry,
                 deltaTime);
         }
     }

@@ -17,6 +17,8 @@ namespace WolfPack.UI.Views
         [SerializeField] private Button _resetPackButton;
         [SerializeField] private Button _cycleFormationButton;
         [SerializeField] private Button _selectAllButton;
+        [SerializeField] private Button _spawnEnemyButton;
+        [SerializeField] private Button _spawnFoodButton;
 
         private string _lastStatsText = string.Empty;
         private string _lastFormationText = string.Empty;
@@ -25,6 +27,8 @@ namespace WolfPack.UI.Views
         public event Action OnResetPackClicked;
         public event Action OnCycleFormationClicked;
         public event Action OnSelectAllClicked;
+        public event Action OnSpawnEnemyClicked;
+        public event Action OnSpawnFoodClicked;
 
         private void OnEnable()
         {
@@ -34,6 +38,8 @@ namespace WolfPack.UI.Views
             if (_resetPackButton != null) _resetPackButton.onClick.AddListener(HandleResetPack);
             if (_cycleFormationButton != null) _cycleFormationButton.onClick.AddListener(HandleCycleFormation);
             if (_selectAllButton != null) _selectAllButton.onClick.AddListener(HandleSelectAll);
+            if (_spawnEnemyButton != null) _spawnEnemyButton.onClick.AddListener(HandleSpawnEnemy);
+            if (_spawnFoodButton != null) _spawnFoodButton.onClick.AddListener(HandleSpawnFood);
         }
 
         private void OnDisable()
@@ -44,6 +50,8 @@ namespace WolfPack.UI.Views
             if (_resetPackButton != null) _resetPackButton.onClick.RemoveListener(HandleResetPack);
             if (_cycleFormationButton != null) _cycleFormationButton.onClick.RemoveListener(HandleCycleFormation);
             if (_selectAllButton != null) _selectAllButton.onClick.RemoveListener(HandleSelectAll);
+            if (_spawnEnemyButton != null) _spawnEnemyButton.onClick.RemoveListener(HandleSpawnEnemy);
+            if (_spawnFoodButton != null) _spawnFoodButton.onClick.RemoveListener(HandleSpawnFood);
         }
 
         public void SetHeader(string text)
@@ -86,5 +94,7 @@ namespace WolfPack.UI.Views
         private void HandleResetPack() => OnResetPackClicked?.Invoke();
         private void HandleCycleFormation() => OnCycleFormationClicked?.Invoke();
         private void HandleSelectAll() => OnSelectAllClicked?.Invoke();
+        private void HandleSpawnEnemy() => OnSpawnEnemyClicked?.Invoke();
+        private void HandleSpawnFood() => OnSpawnFoodClicked?.Invoke();
     }
 }
