@@ -43,7 +43,8 @@ namespace WolfPack.Ecs
                 view.SyncTransform(pos.Value, Quaternion.Euler(0f, heading.YawDeg, 0f));
                 view.SetSelected(_aspect.SelectedTag.Has(entity));
 
-                bool isMoving = _aspect.MovingTag.Has(entity);
+                bool isDying = _aspect.DeadWolfState.Has(entity);
+                bool isMoving = !isDying && _aspect.MovingTag.Has(entity);
                 int ambientHash = 0;
                 float ambientFade = balance.DefaultCrossFadeDuration;
                 bool ambientForceRestart = false;
@@ -74,15 +75,15 @@ namespace WolfPack.Ecs
 
                 view.SyncLocomotionAnimation(
                     isMoving,
-                    vel.ForwardSpeed,
-                    vel.SignedForwardGroundSpeed,
-                    vel.RealWorldSpeed,
-                    vel.AngularVelocity,
-                    vel.TurnNormalized,
-                    vel.TurnSharpness,
-                    steer.IsPivotingInPlace,
-                    vel.ReverseStepIntensity,
-                    vel.BackwardPushSpeed,
+                    isDying ? 0f : vel.ForwardSpeed,
+                    isDying ? 0f : vel.SignedForwardGroundSpeed,
+                    isDying ? 0f : vel.RealWorldSpeed,
+                    isDying ? 0f : vel.AngularVelocity,
+                    isDying ? 0f : vel.TurnNormalized,
+                    isDying ? 0f : vel.TurnSharpness,
+                    !isDying && steer.IsPivotingInPlace,
+                    isDying ? 0f : vel.ReverseStepIntensity,
+                    isDying ? 0f : vel.BackwardPushSpeed,
                     ambientHash,
                     ambientFade,
                     ambientForceRestart,

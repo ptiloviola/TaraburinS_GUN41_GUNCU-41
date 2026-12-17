@@ -76,8 +76,8 @@ MonoBehaviour:
     RankDamageBonusMax: 1.1
     SatietyDamageBonusMax: 0.29540676
     DuelPowerInfluence: 1
-    MaxHealth: 199.9412
-    DuelLoserDamage: 73.832016
+    MaxHealth: 114.59636
+    DuelLoserDamage: 80
     DuelWinnerDamage: 10
     HealthRegenWhenSatiatedPerSec: 5.9479737
     DeathAnimationDuration: 2

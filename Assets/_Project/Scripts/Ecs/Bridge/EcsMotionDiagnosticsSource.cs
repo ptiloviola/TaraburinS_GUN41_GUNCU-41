@@ -41,6 +41,8 @@ namespace WolfPack.Ecs
                 bool hasMoveOrder = aspect.MoveOrderTag.Has(entity);
                 bool isAttacking = aspect.AttackTargetRef.Has(entity);
                 bool isEating = aspect.EatTargetRef.Has(entity);
+                bool isDueling = aspect.DuelState.Has(entity);
+                bool isDead = aspect.DeadWolfState.Has(entity);
                 bool isHowling = aspect.HowlState.Has(entity);
                 bool isResting = aspect.RestState.Has(entity);
                 bool isWandering = aspect.WanderState.Has(entity);
@@ -54,7 +56,15 @@ namespace WolfPack.Ecs
                 string pathFlag = !isMoving ? "-" : (hasField ? "FF" : "DIRECT");
 
                 string stateLabel;
-                if (isAttacking)
+                if (isDead)
+                {
+                    stateLabel = "Смерть";
+                }
+                else if (isDueling)
+                {
+                    stateLabel = "Дуэль";
+                }
+                else if (isAttacking)
                 {
                     byte phase = aspect.AttackTargetRef.Get(entity).Phase;
                     stateLabel = phase == AttackTargetRef.PhaseWaitingForOpening

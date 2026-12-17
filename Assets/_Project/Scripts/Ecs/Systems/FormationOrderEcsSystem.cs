@@ -189,6 +189,7 @@ namespace WolfPack.Ecs
                 if (_aspect.ObstacleDodgeTag.Has(entity)) _aspect.ObstacleDodgeTag.Del(entity);
                 if (_aspect.AttackTargetRef.Has(entity)) _aspect.AttackTargetRef.Del(entity);
                 if (_aspect.EatTargetRef.Has(entity)) _aspect.EatTargetRef.Del(entity);
+                if (_aspect.DuelState.Has(entity)) _aspect.DuelState.Del(entity);
                 if (_aspect.AttackMoveOrder.Has(entity)) _aspect.AttackMoveOrder.Del(entity);
                 if (_aspect.HowlState.Has(entity)) _aspect.HowlState.Del(entity);
 

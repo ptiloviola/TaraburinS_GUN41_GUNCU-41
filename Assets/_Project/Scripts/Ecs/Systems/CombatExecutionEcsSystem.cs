@@ -106,6 +106,11 @@ namespace WolfPack.Ecs
 
             foreach (ProtoEntity wolf in _aspect.AttackingWolves)
             {
+                if (_aspect.DuelState.Has(wolf))
+                {
+                    continue;
+                }
+
                 ref AttackTargetRef atk = ref _aspect.AttackTargetRef.Get(wolf);
 
                 // Check if target enemy is still alive using generational ProtoPackedEntity (0 exceptions, ABA-safe!)

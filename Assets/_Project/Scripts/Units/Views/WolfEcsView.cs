@@ -47,7 +47,9 @@ namespace WolfPack.Units
             _lastAmbientRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
+            _healthBarView.gameObject.SetActive(true);
             _healthBarView.SetNormalizedValue(1f);
+            _rankIndicatorView.gameObject.SetActive(true);
             if (_bodyCollider != null)
             {
                 _bodyCollider.enabled = true;
@@ -62,6 +64,8 @@ namespace WolfPack.Units
             _lastAmbientRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
+            _healthBarView.gameObject.SetActive(true);
+            _rankIndicatorView.gameObject.SetActive(true);
             if (_bodyCollider != null)
             {
                 _bodyCollider.enabled = true;
@@ -99,6 +103,21 @@ namespace WolfPack.Units
         public void SetHealthNormalized(float normalized)
         {
             _healthBarView.SetNormalizedValue(normalized);
+        }
+
+        public void FreezeAsCorpse()
+        {
+            _lastSelected = false;
+            _selectionVisual.SetSelected(false);
+            _healthBarView.gameObject.SetActive(false);
+            _rankIndicatorView.gameObject.SetActive(false);
+            if (_bodyCollider != null)
+            {
+                _bodyCollider.enabled = false;
+            }
+
+            // Disables Animator on static corpse -> 0.00 ms CPU cost!
+            _animatorView.FreezeCorpsePose();
         }
 
         public void SyncTransform(Vector3 position, Quaternion rotation)

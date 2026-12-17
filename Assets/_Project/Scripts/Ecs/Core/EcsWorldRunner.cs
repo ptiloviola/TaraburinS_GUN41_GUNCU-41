@@ -44,6 +44,8 @@ namespace WolfPack.Ecs
         private EatExecutionEcsSystem _eatExecutionSystem;
         private DamageAndDeathEcsSystem _damageAndDeathSystem;
         private WolfVitalsEcsSystem _vitalsSystem;
+        private PackRivalryDuelEcsSystem _duelSystem;
+        private WolfDeathAndCorpseEcsSystem _deathAndCorpseSystem;
         private IdleObstacleDodgeEcsSystem _idleObstacleDodgeSystem;
         private WolfIdleWanderEcsSystem _idleWanderSystem;
         private WolfRestEcsSystem _restSystem;
@@ -101,6 +103,8 @@ namespace WolfPack.Ecs
             _eatExecutionSystem = new EatExecutionEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
             _damageAndDeathSystem = new DamageAndDeathEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
             _vitalsSystem = new WolfVitalsEcsSystem(_aspect, _balanceService);
+            _duelSystem = new PackRivalryDuelEcsSystem(_aspect, _worldState, _balanceService, _vfxService);
+            _deathAndCorpseSystem = new WolfDeathAndCorpseEcsSystem(_aspect, _worldState, _balanceService);
             _idleObstacleDodgeSystem = new IdleObstacleDodgeEcsSystem(_aspect, _obstacleRegistry, _balanceService);
             _idleWanderSystem = new WolfIdleWanderEcsSystem(_aspect, _worldState, _balanceService);
             _restSystem = new WolfRestEcsSystem(_aspect, _worldState, _balanceService);
@@ -108,7 +112,7 @@ namespace WolfPack.Ecs
             _pathDirectionSystem = new PathDirectionEcsSystem(_aspect, _flowFieldCache, _balanceService);
             _crowdSteeringSystem = new CrowdSteeringEcsSystem(_aspect, _balanceService, _obstacleRegistry);
             _locomotionSystem = new WolfLocomotionEcsSystem(_aspect, _balanceService, _flowFieldCache.Map);
-            _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(_aspect, _obstacleRegistry, _flowFieldCache.Map);
+            _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(_aspect, _obstacleRegistry, _flowFieldCache.Map, _vfxService);
             _bloodSmearSystem = new WolfBloodSmearEcsSystem(_aspect, _vfxService, _balanceService);
             _viewSyncSystem = new WolfViewSyncEcsSystem(_aspect, _balanceService, _sceneCamera);
 
@@ -125,6 +129,8 @@ namespace WolfPack.Ecs
                 .AddSystem(_eatExecutionSystem)
                 .AddSystem(_damageAndDeathSystem)
                 .AddSystem(_vitalsSystem)
+                .AddSystem(_duelSystem)
+                .AddSystem(_deathAndCorpseSystem)
                 .AddSystem(_idleObstacleDodgeSystem)
                 .AddSystem(_idleWanderSystem)
                 .AddSystem(_restSystem)
@@ -159,6 +165,8 @@ namespace WolfPack.Ecs
             _eatExecutionSystem.Run();
             _damageAndDeathSystem.Run();
             _vitalsSystem.Run();
+            _duelSystem.Run();
+            _deathAndCorpseSystem.Run();
             _idleObstacleDodgeSystem.Run();
             _idleWanderSystem.Run();
             _restSystem.Run();

@@ -338,6 +338,7 @@ namespace WolfPack.Ecs
             if (_aspect.RestState.Has(wolf)) _aspect.RestState.Del(wolf);
             if (_aspect.ObstacleDodgeTag.Has(wolf)) _aspect.ObstacleDodgeTag.Del(wolf);
             if (_aspect.HowlState.Has(wolf)) _aspect.HowlState.Del(wolf);
+            if (_aspect.DuelState.Has(wolf)) _aspect.DuelState.Del(wolf);
 
             if (_aspect.AmbientAnimState.Has(wolf))
             {

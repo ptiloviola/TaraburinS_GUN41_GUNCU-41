@@ -402,6 +402,33 @@ namespace WolfPack.Ecs
                     }
                 }
 
+                // Proactive lateral steering around resting corpses (0 cost when no corpses exist!)
+                if (isMoving && _aspect.CorpseTag.Len() > 0)
+                {
+                    const float corpseAvoidRadius = 2.15f;
+                    const float corpseAvoidRadiusSqr = corpseAvoidRadius * corpseAvoidRadius;
+                    foreach (ProtoEntity corpse in _aspect.Corpses)
+                    {
+                        Vector3 toCorpse = _aspect.Position.Get(corpse).Value - wolfPos;
+                        toCorpse.y = 0f;
+                        float dSqr = toCorpse.sqrMagnitude;
+                        if (dSqr > corpseAvoidRadiusSqr || dSqr < 0.0004f)
+                        {
+                            continue;
+                        }
+
+                        float d = Mathf.Sqrt(dSqr);
+                        Vector3 toCorpseDir = toCorpse / d;
+                        if (Vector3.Dot(toCorpseDir, baseDir) > -0.15f)
+                        {
+                            float lat = Vector3.Dot(toCorpse, rightOfBase);
+                            float sideSign = lat >= 0f ? -1f : 1f;
+                            float prox = 1f - Mathf.Clamp01(d / corpseAvoidRadius);
+                            sepSteerAccum += rightOfBase * (sideSign * prox * 2.8f) - toCorpseDir * (prox * 1.1f);
+                        }
+                    }
+                }
+
                 // Clamp & exponentially smooth depenetration velocity, then integrate by dt -> ZERO TREMOR!
                 float depenVelSqr = depenVelAccum.sqrMagnitude;
                 if (depenVelSqr > MaxDepenetrationSpeed * MaxDepenetrationSpeed)

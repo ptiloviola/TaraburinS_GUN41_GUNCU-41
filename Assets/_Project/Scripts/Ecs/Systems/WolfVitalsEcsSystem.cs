@@ -48,7 +48,12 @@ namespace WolfPack.Ecs
                 ref WolfVitals vitals = ref _aspect.WolfVitals.Get(wolf);
                 ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(wolf);
 
-                bool isBusy = _aspect.EatTargetRef.Has(wolf) || _aspect.AttackTargetRef.Has(wolf);
+                if (vitals.DuelCooldown > 0f)
+                {
+                    vitals.DuelCooldown = Mathf.Max(0f, vitals.DuelCooldown - dt);
+                }
+
+                bool isBusy = _aspect.EatTargetRef.Has(wolf) || _aspect.AttackTargetRef.Has(wolf) || _aspect.DuelState.Has(wolf);
                 if (!isBusy && hungerDecay > 0f)
                 {
                     vitals.Satiety = Mathf.Max(0f, vitals.Satiety - hungerDecay);

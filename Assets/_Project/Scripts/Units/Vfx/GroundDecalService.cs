@@ -395,8 +395,9 @@ namespace WolfPack.Units.Vfx
                     continue;
                 }
 
-                // Always pass straight through wolves (even though they carry a disabled _corpseObstacle) and world targets
+                // Always pass straight through wolves (OOP & ECS, even with corpse obstacle) and world targets
                 if (col.GetComponentInParent<WolfUnitFacade>() != null
+                    || col.GetComponentInParent<WolfEcsView>() != null
                     || col.GetComponentInParent<InteractableTargetBase>() != null)
                 {
                     continue;

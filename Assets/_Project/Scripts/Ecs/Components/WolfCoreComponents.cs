@@ -18,11 +18,14 @@ namespace WolfPack.Ecs
 
     public struct FoodTag { }
 
+    public struct CorpseTag { }
+
     public struct WolfVitals
     {
         public float Health;
         public float MaxHealth;
         public float Satiety;
+        public float DuelCooldown;
     }
 
     public struct EnemyHealth
@@ -100,9 +103,24 @@ namespace WolfPack.Ecs
         public float RemainingTimer;
     }
 
+    public struct DuelState
+    {
+        public const byte PhaseStandoff = 0;
+        public const byte PhaseLunge = 1;
+        public const byte PhaseGrapple = 2;
+        public const byte PhaseResolve = 3;
+
+        public ProtoPackedEntity Opponent;
+        public float PhaseTimer;
+        public float SideSign;
+        public byte Phase;
+        public bool IsWinner;
+    }
+
     public struct DeadWolfState
     {
         public float DespawnTimer;
+        public bool IsCorpseFrozen;
     }
 
     public struct BloodPawSmear

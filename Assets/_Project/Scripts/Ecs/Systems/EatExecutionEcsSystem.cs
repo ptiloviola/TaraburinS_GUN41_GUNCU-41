@@ -107,6 +107,11 @@ namespace WolfPack.Ecs
 
             foreach (ProtoEntity wolf in _aspect.EatingWolves)
             {
+                if (_aspect.DuelState.Has(wolf))
+                {
+                    continue;
+                }
+
                 ref EatTargetRef eat = ref _aspect.EatTargetRef.Get(wolf);
 
                 // Safe generational unpack (zero exceptions if food was just depleted & destroyed!)

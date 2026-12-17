@@ -166,6 +166,7 @@ namespace WolfPack.Ecs
                 vitals.MaxHealth = Mathf.Max(10f, wolfBalance.MaxHealth);
                 vitals.Health = vitals.MaxHealth;
                 vitals.Satiety = Mathf.Lerp(62f, 82f, (float)rng.NextDouble());
+                vitals.DuelCooldown = 0f;
 
                 ref BloodPawSmear bloodSmear = ref _aspect.BloodPawSmear.Add(entity);
                 bloodSmear = default;
@@ -234,6 +235,11 @@ namespace WolfPack.Ecs
             foreach (ProtoEntity entity in _aspect.AllWolves)
             {
                 _despawnScratch.Add(entity);
+            }
+
+            foreach (ProtoEntity corpse in _aspect.Corpses)
+            {
+                _despawnScratch.Add(corpse);
             }
 
             for (int i = 0; i < _despawnScratch.Count; i++)
