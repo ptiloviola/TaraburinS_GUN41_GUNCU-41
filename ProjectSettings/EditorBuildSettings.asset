@@ -6,9 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/_Project/Scenes/WolfPackTestScene.unity
-    guid: 87170c7e55644274780850e6b1a7adb8
-  - enabled: 1
     path: Assets/_Project/Scenes/WolfPackEcsScene.unity
     guid: 9c2ec33a3a9356b46b13e3f0be4d54f5
+  - enabled: 1
+    path: Assets/_Project/Scenes/WolfPackTestScene.unity
+    guid: 87170c7e55644274780850e6b1a7adb8
   m_configObjects: {}
