@@ -21,6 +21,8 @@ namespace WolfPack.Ecs
         public Vector3 LairPosition { get; }
         public LairCounterView LairCounterView { get; }
         public Vector3[] HunterPortalPositions { get; }
+        public Vector3[] PatrolWaypoints { get; }
+        public int PatrolWaypointsRevision { get; set; } = 1;
 
         public WolfPackAspect ActiveAspect { get; set; }
         public EcsFormationType CurrentFormation { get; set; } = EcsFormationType.Swarm;
@@ -44,6 +46,7 @@ namespace WolfPack.Ecs
             Vector3 spawnCenter,
             Vector3 lairPosition,
             Vector3[] hunterPortalPositions,
+            Vector3[] patrolWaypoints = null,
             LairCounterView lairCounterView = null)
         {
             WolfViewPool = wolfViewPool ?? throw new ArgumentNullException(nameof(wolfViewPool));
@@ -58,6 +61,16 @@ namespace WolfPack.Ecs
             HunterPortalPositions = hunterPortalPositions != null && hunterPortalPositions.Length > 0
                 ? hunterPortalPositions
                 : new[] { new Vector3(36f, 0f, 44f) };
+            PatrolWaypoints = patrolWaypoints != null && patrolWaypoints.Length > 0
+                ? patrolWaypoints
+                : new[]
+                {
+                    new Vector3(-34f, 0f, -26f),
+                    new Vector3(-38f, 0f, 34f),
+                    new Vector3(0f, 0f, 42f),
+                    new Vector3(38f, 0f, 20f),
+                    new Vector3(34f, 0f, -34f)
+                };
             Rng = new System.Random(DefaultDeterministicSeed);
         }
 

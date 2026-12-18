@@ -10,6 +10,7 @@ namespace WolfPack.Input
         event Action<Vector2> OnSecondaryPointerDown;
         event Action<Vector2> OnSecondaryPointerUp;
         event Action OnPatrolHotkeyPressed;
+        event Action OnCancelPatrolHotkeyPressed;
         event Action OnSelectAllHotkeyPressed;
         event Action OnAttackMoveHotkeyPressed;
         event Action OnBalanceWindowHotkeyPressed;

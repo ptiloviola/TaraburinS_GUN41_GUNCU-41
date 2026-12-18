@@ -26,6 +26,7 @@ namespace WolfPack.Input
         private InputAction _flowFieldDebugHotkeyAction;
         private InputAction _dismissSelectedHotkeyAction;
         private InputAction _testDamageSelectedHotkeyAction;
+        private InputAction _cancelPatrolHotkeyAction;
         private InputAction _group1Action;
         private InputAction _group2Action;
         private InputAction _group3Action;
@@ -35,6 +36,7 @@ namespace WolfPack.Input
         public event Action<Vector2> OnSecondaryPointerDown;
         public event Action<Vector2> OnSecondaryPointerUp;
         public event Action OnPatrolHotkeyPressed;
+        public event Action OnCancelPatrolHotkeyPressed;
         public event Action OnSelectAllHotkeyPressed;
         public event Action OnAttackMoveHotkeyPressed;
         public event Action OnBalanceWindowHotkeyPressed;
@@ -122,6 +124,9 @@ namespace WolfPack.Input
             _testDamageSelectedHotkeyAction = new InputAction("TestDamageSelectedHotkey", InputActionType.Button, "<Keyboard>/k");
             _testDamageSelectedHotkeyAction.performed += HandleTestDamageSelectedHotkey;
 
+            _cancelPatrolHotkeyAction = new InputAction("CancelPatrolHotkey", InputActionType.Button, "<Keyboard>/u");
+            _cancelPatrolHotkeyAction.performed += HandleCancelPatrolHotkey;
+
             _group1Action = new InputAction("ControlGroup1", InputActionType.Button, "<Keyboard>/1");
             _group1Action.performed += HandleGroup1;
             _group2Action = new InputAction("ControlGroup2", InputActionType.Button, "<Keyboard>/2");
@@ -154,6 +159,7 @@ namespace WolfPack.Input
             if (_flowFieldDebugHotkeyAction != null) _flowFieldDebugHotkeyAction.performed -= HandleFlowFieldDebugHotkey;
             if (_dismissSelectedHotkeyAction != null) _dismissSelectedHotkeyAction.performed -= HandleDismissSelectedHotkey;
             if (_testDamageSelectedHotkeyAction != null) _testDamageSelectedHotkeyAction.performed -= HandleTestDamageSelectedHotkey;
+            if (_cancelPatrolHotkeyAction != null) _cancelPatrolHotkeyAction.performed -= HandleCancelPatrolHotkey;
             if (_group1Action != null) _group1Action.performed -= HandleGroup1;
             if (_group2Action != null) _group2Action.performed -= HandleGroup2;
             if (_group3Action != null) _group3Action.performed -= HandleGroup3;
@@ -176,6 +182,7 @@ namespace WolfPack.Input
             DisposeAction(ref _flowFieldDebugHotkeyAction);
             DisposeAction(ref _dismissSelectedHotkeyAction);
             DisposeAction(ref _testDamageSelectedHotkeyAction);
+            DisposeAction(ref _cancelPatrolHotkeyAction);
             DisposeAction(ref _group1Action);
             DisposeAction(ref _group2Action);
             DisposeAction(ref _group3Action);
@@ -204,6 +211,7 @@ namespace WolfPack.Input
         }
 
         private void HandlePatrolHotkey(InputAction.CallbackContext _) => OnPatrolHotkeyPressed?.Invoke();
+        private void HandleCancelPatrolHotkey(InputAction.CallbackContext _) => OnCancelPatrolHotkeyPressed?.Invoke();
         private void HandleSelectAllHotkey(InputAction.CallbackContext _) => OnSelectAllHotkeyPressed?.Invoke();
         private void HandleAttackMoveHotkey(InputAction.CallbackContext _) => OnAttackMoveHotkeyPressed?.Invoke();
         private void HandleBalanceWindowHotkey(InputAction.CallbackContext _) => OnBalanceWindowHotkeyPressed?.Invoke();
@@ -241,6 +249,7 @@ namespace WolfPack.Input
             _flowFieldDebugHotkeyAction.Enable();
             _dismissSelectedHotkeyAction.Enable();
             _testDamageSelectedHotkeyAction.Enable();
+            _cancelPatrolHotkeyAction.Enable();
             _group1Action.Enable();
             _group2Action.Enable();
             _group3Action.Enable();

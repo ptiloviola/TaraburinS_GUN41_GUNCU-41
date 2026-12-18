@@ -42,6 +42,7 @@ namespace WolfPack.Ecs
 
                 view.SyncTransform(pos.Value, Quaternion.Euler(0f, heading.YawDeg, 0f));
                 view.SetSelected(_aspect.SelectedTag.Has(entity));
+                view.SetPatrolling(_aspect.PatrolRouteState.Has(entity));
 
                 bool isDying = _aspect.DeadWolfState.Has(entity);
                 bool isMoving = !isDying && _aspect.MovingTag.Has(entity);

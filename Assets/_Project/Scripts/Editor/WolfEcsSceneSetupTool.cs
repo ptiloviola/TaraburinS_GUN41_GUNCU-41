@@ -178,11 +178,28 @@ namespace WolfPack.Editor
                 WorldHealthBarView wolfHealthBar = WolfProjectSetupTool.AttachWorldHealthBar(root.transform, 1.65f, barBgMat, wolfHpFillMat);
                 wolfHealthBar.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
 
+                // Mini red Patrol Flag icon floating above patrolling scouts (hidden by default, no shadows!)
+                Material flagPoleMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_PatrolFlagPole.mat", new Color(0.82f, 0.85f, 0.90f, 1f));
+                Material flagClothMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_PatrolFlagRed.mat", new Color(0.92f, 0.16f, 0.14f, 1f));
+                GameObject patrolFlagIcon = new GameObject("PatrolFlagIndicator");
+                patrolFlagIcon.transform.SetParent(root.transform, false);
+                patrolFlagIcon.transform.localPosition = new Vector3(0.38f, 2.02f, 0f);
+                CreatePrimitivePart(patrolFlagIcon.transform, "MiniPole", PrimitiveType.Cylinder, new Vector3(0f, 0.24f, 0f), Vector3.zero, new Vector3(0.055f, 0.28f, 0.055f), flagPoleMat);
+                CreatePrimitivePart(patrolFlagIcon.transform, "MiniCloth", PrimitiveType.Cube, new Vector3(0.20f, 0.39f, 0f), Vector3.zero, new Vector3(0.38f, 0.24f, 0.05f), flagClothMat);
+                Renderer[] miniFlagRenderers = patrolFlagIcon.GetComponentsInChildren<Renderer>(true);
+                for (int rIdx = 0; rIdx < miniFlagRenderers.Length; rIdx++)
+                {
+                    miniFlagRenderers[rIdx].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    miniFlagRenderers[rIdx].receiveShadows = false;
+                }
+                patrolFlagIcon.SetActive(false);
+
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_animatorView", animatorView);
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_selectionVisual", selectionVisual);
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_rankIndicatorView", rankIndicatorView);
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_healthBarView", wolfHealthBar);
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_bodyCollider", collider);
+                WolfProjectSetupTool.SetSerializedReference(ecsView, "_patrolFlagIndicator", patrolFlagIcon);
 
                 GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, WolfEcsPrefabPath);
                 return savedPrefab.GetComponent<WolfEcsView>();
@@ -266,6 +283,16 @@ namespace WolfPack.Editor
                 CreateHunterPortal(systemsRoot.transform, "HunterPortal_SouthEast", new Vector3(54f, 0f, -54f))
             };
 
+            // 5 Movable Red Patrol Flags around the arena perimeter (P0.3)
+            Transform[] patrolFlags =
+            {
+                CreatePatrolFlag(systemsRoot.transform, 0, new Vector3(-34f, 0f, -26f)),
+                CreatePatrolFlag(systemsRoot.transform, 1, new Vector3(-38f, 0f, 34f)),
+                CreatePatrolFlag(systemsRoot.transform, 2, new Vector3(0f, 0f, 42f)),
+                CreatePatrolFlag(systemsRoot.transform, 3, new Vector3(38f, 0f, 20f)),
+                CreatePatrolFlag(systemsRoot.transform, 4, new Vector3(34f, 0f, -34f))
+            };
+
             // 4. EventSystem (New Input System)
             GameObject eventSystemGo = new GameObject("EventSystem");
             eventSystemGo.AddComponent<EventSystem>();
@@ -313,6 +340,7 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_lairTransform", wolfLair);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_lairCounterView", lairCounterView);
             SetSerializedTransformArray(ecsInstaller, "_hunterPortalTransforms", hunterPortals);
+            SetSerializedTransformArray(ecsInstaller, "_patrolWaypointTransforms", patrolFlags);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_ecsHudView", ecsHudView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_contextActionMenuView", contextMenuView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_selectionBoxView", selectionBoxView);
@@ -385,6 +413,10 @@ namespace WolfPack.Editor
             Button btnDismiss = WolfProjectSetupTool.CreateButton(actionRow, "Распустить (Del)", new Color(0.58f, 0.36f, 0.20f, 1f), uiFont);
             Button btnReset = WolfProjectSetupTool.CreateButton(actionRow, "Сброс", new Color(0.52f, 0.18f, 0.22f, 1f), uiFont);
 
+            Transform patrolRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
+            Button btnAssignPatrol = WolfProjectSetupTool.CreateButton(patrolRow, "Патруль (P)", new Color(0.76f, 0.20f, 0.18f, 1f), uiFont);
+            Button btnCancelPatrol = WolfProjectSetupTool.CreateButton(patrolRow, "Снять патруль (U)", new Color(0.38f, 0.36f, 0.42f, 1f), uiFont);
+
             Button btnFormation = WolfProjectSetupTool.CreateButton(panelGo.transform, "Строй: Рой (Swarm)", new Color(0.32f, 0.28f, 0.56f, 1f), uiFont);
             TMP_Text formationBtnText = btnFormation.GetComponentInChildren<TMP_Text>();
 
@@ -412,6 +444,8 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnWhiteSheepButton", btnSpawnWhiteSheep);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_spawnGreySheepButton", btnSpawnGreySheep);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_dismissSelectedButton", btnDismiss);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_assignPatrolButton", btnAssignPatrol);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_cancelPatrolButton", btnCancelPatrol);
 
             ContextActionMenuView contextMenuView = CreateContextActionMenu(canvasGo, uiFont);
             SelectionBoxView selectionBoxView = WolfProjectSetupTool.CreateSelectionBox(canvasGo, canvas);
@@ -829,6 +863,112 @@ namespace WolfPack.Editor
             UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
             Renderer r = go.GetComponent<Renderer>();
             r.sharedMaterial = mat;
+        }
+
+        private static Transform CreatePatrolFlag(Transform parent, int waypointIndex, Vector3 worldPosition)
+        {
+            Material poleMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_PatrolFlagPole.mat", new Color(0.82f, 0.85f, 0.90f, 1f));
+            Material clothMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_PatrolFlagRed.mat", new Color(0.92f, 0.16f, 0.14f, 1f));
+            Material hoverClothMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_PatrolFlagHover.mat", new Color(1.0f, 0.78f, 0.16f, 1f));
+            Material ghostMat = CreateOrLoadTransparentGhostMaterial("Assets/_Project/Materials/Mat_PatrolFlagGhost.mat", new Color(1.0f, 0.38f, 0.32f, 0.45f));
+
+            Vector3 sampledPos = NavMeshQueryHelper.SampleNavMeshOrFallback(worldPosition, worldPosition);
+
+            GameObject root = new GameObject($"PatrolFlag_{waypointIndex + 1}");
+            root.transform.SetParent(parent, false);
+            root.transform.position = sampledPos;
+
+            CapsuleCollider triggerCol = root.AddComponent<CapsuleCollider>();
+            triggerCol.isTrigger = true;
+            triggerCol.center = new Vector3(0f, 1.8f, 0f);
+            triggerCol.radius = 0.95f;
+            triggerCol.height = 3.8f;
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(root.transform, false);
+
+            // Glowing hover contour ring at flag base (shown on mouseover)
+            GameObject hoverRing = new GameObject("HoverRing");
+            hoverRing.transform.SetParent(root.transform, false);
+            hoverRing.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            LineRenderer hoverLine = hoverRing.AddComponent<LineRenderer>();
+            hoverLine.sharedMaterial = hoverClothMat;
+            hoverLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            hoverLine.receiveShadows = false;
+            WolfSelectionVisual.BuildHollowRingGeometry(hoverLine, 1.15f, 0.11f);
+            hoverRing.SetActive(false);
+
+            GameObject baseGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            baseGo.name = "PoleBase";
+            baseGo.transform.SetParent(visualRoot.transform, false);
+            baseGo.transform.localPosition = new Vector3(0f, 0.10f, 0f);
+            baseGo.transform.localScale = new Vector3(0.72f, 0.10f, 0.72f);
+            UnityEngine.Object.DestroyImmediate(baseGo.GetComponent<Collider>());
+            Renderer baseR = baseGo.GetComponent<Renderer>();
+            baseR.sharedMaterial = poleMat;
+
+            GameObject poleGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            poleGo.name = "Pole";
+            poleGo.transform.SetParent(visualRoot.transform, false);
+            poleGo.transform.localPosition = new Vector3(0f, 1.75f, 0f);
+            poleGo.transform.localScale = new Vector3(0.14f, 1.75f, 0.14f);
+            UnityEngine.Object.DestroyImmediate(poleGo.GetComponent<Collider>());
+            Renderer poleR = poleGo.GetComponent<Renderer>();
+            poleR.sharedMaterial = poleMat;
+
+            GameObject clothGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            clothGo.name = "FlagCloth";
+            clothGo.transform.SetParent(visualRoot.transform, false);
+            clothGo.transform.localPosition = new Vector3(0.75f, 2.95f, 0f);
+            clothGo.transform.localScale = new Vector3(1.45f, 0.85f, 0.08f);
+            UnityEngine.Object.DestroyImmediate(clothGo.GetComponent<Collider>());
+            Renderer clothR = clothGo.GetComponent<Renderer>();
+            clothR.sharedMaterial = clothMat;
+
+            PatrolFlagView flagView = root.AddComponent<PatrolFlagView>();
+            SerializedObject so = new SerializedObject(flagView);
+            so.FindProperty("_waypointIndex").intValue = waypointIndex;
+            so.FindProperty("_visualRoot").objectReferenceValue = visualRoot.transform;
+            so.FindProperty("_hoverHighlightRing").objectReferenceValue = hoverRing;
+            so.FindProperty("_normalPoleMaterial").objectReferenceValue = poleMat;
+            so.FindProperty("_normalClothMaterial").objectReferenceValue = clothMat;
+            so.FindProperty("_hoverClothMaterial").objectReferenceValue = hoverClothMat;
+            so.FindProperty("_draggingGhostMaterial").objectReferenceValue = ghostMat;
+            SerializedProperty rendProp = so.FindProperty("_flagRenderers");
+            rendProp.arraySize = 3;
+            rendProp.GetArrayElementAtIndex(0).objectReferenceValue = baseR;
+            rendProp.GetArrayElementAtIndex(1).objectReferenceValue = poleR;
+            rendProp.GetArrayElementAtIndex(2).objectReferenceValue = clothR;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            return root.transform;
+        }
+
+        private static Material CreateOrLoadTransparentGhostMaterial(string path, Color color)
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                Shader shader = Shader.Find("Standard");
+                mat = new Material(shader);
+                mat.SetFloat("_Mode", 3f); // Transparent
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.DisableKeyword("_ALPHATEST_ON");
+                mat.EnableKeyword("_ALPHABLEND_ON");
+                mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                mat.renderQueue = 3000;
+                mat.color = color;
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else
+            {
+                mat.color = color;
+                EditorUtility.SetDirty(mat);
+            }
+
+            return mat;
         }
 
         private static Transform CreateHunterPortal(Transform parent, string portalName, Vector3 worldPosition)

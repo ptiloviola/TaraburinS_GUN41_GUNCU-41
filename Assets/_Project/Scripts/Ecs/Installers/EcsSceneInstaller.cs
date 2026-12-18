@@ -46,6 +46,7 @@ namespace WolfPack.Ecs
         [SerializeField] private Transform _lairTransform;
         [SerializeField] private LairCounterView _lairCounterView;
         [SerializeField] private Transform[] _hunterPortalTransforms;
+        [SerializeField] private Transform[] _patrolWaypointTransforms;
 
         [Header("UI & Debug Views")]
         [SerializeField] private EcsHudView _ecsHudView;
@@ -109,6 +110,18 @@ namespace WolfPack.Ecs
                 };
             }
 
+            Vector3[] patrolWaypoints = null;
+            if (_patrolWaypointTransforms != null && _patrolWaypointTransforms.Length > 0)
+            {
+                patrolWaypoints = new Vector3[_patrolWaypointTransforms.Length];
+                for (int i = 0; i < _patrolWaypointTransforms.Length; i++)
+                {
+                    patrolWaypoints[i] = _patrolWaypointTransforms[i] != null
+                        ? _patrolWaypointTransforms[i].position
+                        : Vector3.zero;
+                }
+            }
+
             // 1. Read-Only SO blueprints -> 3-Layer RuntimeBalanceService
             Container.Bind<WolfUnitConfig>().FromInstance(_wolfUnitConfig).AsSingle();
             Container.Bind<CrowdSteeringSettings>().FromInstance(_steeringSettings).AsSingle();
@@ -166,6 +179,7 @@ namespace WolfPack.Ecs
                     spawnCenter,
                     lairPosition,
                     hunterPortalPositions,
+                    patrolWaypoints,
                     _lairCounterView))
                 .AsSingle();
 

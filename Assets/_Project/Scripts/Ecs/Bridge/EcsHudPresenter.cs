@@ -46,9 +46,11 @@ namespace WolfPack.Ecs
             _view.OnSpawnWhiteSheepClicked += HandleSpawnWhiteSheep;
             _view.OnSpawnGreySheepClicked += HandleSpawnGreySheep;
             _view.OnDismissSelectedClicked += HandleDismissSelected;
+            _view.OnAssignPatrolClicked += HandleAssignPatrol;
+            _view.OnCancelPatrolClicked += HandleCancelPatrol;
 
             _view.SetHeader("WolfPack ECS (EcsProto + Tiled Flow Field)");
-            _view.SetHint("ЛКМ/Рамка: выбор | Space: всех | Del: распустить | K: тест урона\nПКМ: строй/атака/еда | F: атака-ход | F1-F4: оверлеи");
+            _view.SetHint("ЛКМ/Рамка: выбор | Space: всех | Del: распустить | K: урон\nP/U: патруль/снять | ПКМ: приказы/меню/флажки | F1-F4");
             RefreshUi(force: true);
         }
 
@@ -63,6 +65,8 @@ namespace WolfPack.Ecs
             _view.OnSpawnWhiteSheepClicked -= HandleSpawnWhiteSheep;
             _view.OnSpawnGreySheepClicked -= HandleSpawnGreySheep;
             _view.OnDismissSelectedClicked -= HandleDismissSelected;
+            _view.OnAssignPatrolClicked -= HandleAssignPatrol;
+            _view.OnCancelPatrolClicked -= HandleCancelPatrol;
         }
 
         public void Tick()
@@ -124,5 +128,7 @@ namespace WolfPack.Ecs
         private void HandleSpawnWhiteSheep() => _inputBuffer.EnqueueSpawnWhiteSheep();
         private void HandleSpawnGreySheep() => _inputBuffer.EnqueueSpawnGreySheep();
         private void HandleDismissSelected() => _inputBuffer.EnqueueDismissSelected();
+        private void HandleAssignPatrol() => _inputBuffer.EnqueueAssignPatrol();
+        private void HandleCancelPatrol() => _inputBuffer.EnqueueCancelPatrol();
     }
 }

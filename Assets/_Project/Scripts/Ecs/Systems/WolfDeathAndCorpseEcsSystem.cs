@@ -106,6 +106,7 @@ namespace WolfPack.Ecs
                     if (_aspect.ReturningToBaseState.Has(entity)) _aspect.ReturningToBaseState.Del(entity);
                     if (_aspect.DepositingResourceState.Has(entity)) _aspect.DepositingResourceState.Del(entity);
                     if (_aspect.EatCorpseRef.Has(entity)) _aspect.EatCorpseRef.Del(entity);
+                    if (_aspect.PatrolRouteState.Has(entity)) _aspect.PatrolRouteState.Del(entity);
                     if (_aspect.WolfTag.Has(entity)) _aspect.WolfTag.Del(entity);
                     if (_aspect.DeadWolfState.Has(entity)) _aspect.DeadWolfState.Del(entity);
 

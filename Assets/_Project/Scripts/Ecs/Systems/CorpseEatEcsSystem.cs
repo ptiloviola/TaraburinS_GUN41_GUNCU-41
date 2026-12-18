@@ -275,6 +275,7 @@ namespace WolfPack.Ecs
                 if (_aspect.HarvestingResourceState.Has(wolf)) _aspect.HarvestingResourceState.Del(wolf);
                 if (_aspect.ReturningToBaseState.Has(wolf)) _aspect.ReturningToBaseState.Del(wolf);
                 if (_aspect.DepositingResourceState.Has(wolf)) _aspect.DepositingResourceState.Del(wolf);
+                if (_aspect.PatrolRouteState.Has(wolf)) _aspect.PatrolRouteState.Del(wolf);
 
                 Vector3 slot = i < _slotScratch.Count ? _slotScratch[i] : corpsePos;
                 ref MoveIntent intent = ref _aspect.MoveIntent.Get(wolf);

@@ -22,6 +22,8 @@ namespace WolfPack.UI.Views
         [SerializeField] private Button _spawnWhiteSheepButton;
         [SerializeField] private Button _spawnGreySheepButton;
         [SerializeField] private Button _dismissSelectedButton;
+        [SerializeField] private Button _assignPatrolButton;
+        [SerializeField] private Button _cancelPatrolButton;
 
         private string _lastStatsText = string.Empty;
         private string _lastFormationText = string.Empty;
@@ -35,6 +37,8 @@ namespace WolfPack.UI.Views
         public event Action OnSpawnWhiteSheepClicked;
         public event Action OnSpawnGreySheepClicked;
         public event Action OnDismissSelectedClicked;
+        public event Action OnAssignPatrolClicked;
+        public event Action OnCancelPatrolClicked;
 
         private void OnEnable()
         {
@@ -49,6 +53,8 @@ namespace WolfPack.UI.Views
             if (_spawnWhiteSheepButton != null) _spawnWhiteSheepButton.onClick.AddListener(HandleSpawnWhiteSheep);
             if (_spawnGreySheepButton != null) _spawnGreySheepButton.onClick.AddListener(HandleSpawnGreySheep);
             if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.AddListener(HandleDismissSelected);
+            if (_assignPatrolButton != null) _assignPatrolButton.onClick.AddListener(HandleAssignPatrol);
+            if (_cancelPatrolButton != null) _cancelPatrolButton.onClick.AddListener(HandleCancelPatrol);
         }
 
         private void OnDisable()
@@ -64,6 +70,8 @@ namespace WolfPack.UI.Views
             if (_spawnWhiteSheepButton != null) _spawnWhiteSheepButton.onClick.RemoveListener(HandleSpawnWhiteSheep);
             if (_spawnGreySheepButton != null) _spawnGreySheepButton.onClick.RemoveListener(HandleSpawnGreySheep);
             if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.RemoveListener(HandleDismissSelected);
+            if (_assignPatrolButton != null) _assignPatrolButton.onClick.RemoveListener(HandleAssignPatrol);
+            if (_cancelPatrolButton != null) _cancelPatrolButton.onClick.RemoveListener(HandleCancelPatrol);
         }
 
         public void SetHeader(string text)
@@ -111,5 +119,7 @@ namespace WolfPack.UI.Views
         private void HandleSpawnWhiteSheep() => OnSpawnWhiteSheepClicked?.Invoke();
         private void HandleSpawnGreySheep() => OnSpawnGreySheepClicked?.Invoke();
         private void HandleDismissSelected() => OnDismissSelectedClicked?.Invoke();
+        private void HandleAssignPatrol() => OnAssignPatrolClicked?.Invoke();
+        private void HandleCancelPatrol() => OnCancelPatrolClicked?.Invoke();
     }
 }

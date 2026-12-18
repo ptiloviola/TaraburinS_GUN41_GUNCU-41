@@ -39,6 +39,7 @@ namespace WolfPack.Ecs
         private SelectionEcsSystem _selectionSystem;
         private FormationOrderEcsSystem _formationOrderSystem;
         private CombatOrderEcsSystem _combatOrderSystem;
+        private PatrolEcsSystem _patrolSystem;
         private AutoAggroEcsSystem _autoAggroSystem;
         private CombatExecutionEcsSystem _combatExecutionSystem;
         private HunterAiAndCombatEcsSystem _hunterAiSystem;
@@ -102,6 +103,7 @@ namespace WolfPack.Ecs
             _selectionSystem = new SelectionEcsSystem(_aspect, _inputBuffer, _worldState, _sceneCamera);
             _formationOrderSystem = new FormationOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
             _combatOrderSystem = new CombatOrderEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
+            _patrolSystem = new PatrolEcsSystem(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
             _autoAggroSystem = new AutoAggroEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
             _combatExecutionSystem = new CombatExecutionEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache);
             _hunterAiSystem = new HunterAiAndCombatEcsSystem(_aspect, _worldState, _balanceService, _flowFieldCache.Map);
@@ -132,6 +134,7 @@ namespace WolfPack.Ecs
                 .AddSystem(_selectionSystem)
                 .AddSystem(_formationOrderSystem)
                 .AddSystem(_combatOrderSystem)
+                .AddSystem(_patrolSystem)
                 .AddSystem(_autoAggroSystem)
                 .AddSystem(_combatExecutionSystem)
                 .AddSystem(_hunterAiSystem)
@@ -172,6 +175,7 @@ namespace WolfPack.Ecs
             _selectionSystem.Run();
             _formationOrderSystem.Run();
             _combatOrderSystem.Run();
+            _patrolSystem.Run();
             _autoAggroSystem.Run();
             _combatExecutionSystem.Run();
             _hunterAiSystem.Run();

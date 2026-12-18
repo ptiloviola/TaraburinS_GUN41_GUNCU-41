@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using WolfPack.Input;
+using WolfPack.Movement;
 using WolfPack.UI.Views;
 using WolfPack.Units;
 using WolfPack.Units.WorldTargets;
@@ -148,6 +149,10 @@ namespace WolfPack.Ecs
         private Component _menuCorpseTarget;
         private Vector3 _menuCorpsePos;
         private bool _menuIsSprint;
+        private PatrolFlagView _pendingRmbPatrolFlag;
+        private PatrolFlagView _menuPatrolFlag;
+        private PatrolFlagView _draggingPatrolFlag;
+        private PatrolFlagView _hoveredPatrolFlag;
         private float _lastMoveCommandTime = ResetDoubleClickTimestamp;
 
         private bool _hasClickSelect;
@@ -185,6 +190,8 @@ namespace WolfPack.Ecs
         private bool _pendingDismissSelected;
         private bool _pendingTestDamageSelected;
         private bool _pendingCycleFormation;
+        private bool _pendingAssignPatrol;
+        private bool _pendingCancelPatrol;
 
         public EcsInputRequestBuffer(
             IInputService inputService,
@@ -211,6 +218,8 @@ namespace WolfPack.Ecs
             _inputService.OnSecondaryPointerDown += HandleSecondaryDown;
             _inputService.OnSecondaryPointerUp += HandleSecondaryUp;
             _inputService.OnSelectAllHotkeyPressed += EnqueueSelectAll;
+            _inputService.OnPatrolHotkeyPressed += EnqueueAssignPatrol;
+            _inputService.OnCancelPatrolHotkeyPressed += EnqueueCancelPatrol;
             _inputService.OnAttackMoveHotkeyPressed += HandleAttackMoveHotkey;
             _inputService.OnDismissSelectedHotkeyPressed += EnqueueDismissSelected;
             _inputService.OnTestDamageSelectedHotkeyPressed += EnqueueTestDamageSelected;
@@ -229,6 +238,8 @@ namespace WolfPack.Ecs
             _inputService.OnSecondaryPointerDown -= HandleSecondaryDown;
             _inputService.OnSecondaryPointerUp -= HandleSecondaryUp;
             _inputService.OnSelectAllHotkeyPressed -= EnqueueSelectAll;
+            _inputService.OnPatrolHotkeyPressed -= EnqueueAssignPatrol;
+            _inputService.OnCancelPatrolHotkeyPressed -= EnqueueCancelPatrol;
             _inputService.OnAttackMoveHotkeyPressed -= HandleAttackMoveHotkey;
             _inputService.OnDismissSelectedHotkeyPressed -= EnqueueDismissSelected;
             _inputService.OnTestDamageSelectedHotkeyPressed -= EnqueueTestDamageSelected;
@@ -242,6 +253,35 @@ namespace WolfPack.Ecs
 
         public void Tick()
         {
+            Vector2 pointerPos = _inputService.PointerScreenPosition;
+
+            if (_draggingPatrolFlag != null)
+            {
+                ClearHoveredPatrolFlag();
+                if (TryRaycastGround(pointerPos, out Vector3 flagHoverPos))
+                {
+                    Vector3 navPos = NavMeshQueryHelper.SampleNavMeshOrFallback(flagHoverPos, flagHoverPos);
+                    _draggingPatrolFlag.SetWorldPosition(navPos);
+                }
+            }
+            else if (!_isDraggingSelectionBox && !_inputService.IsPointerOverUi)
+            {
+                PatrolFlagView hovered = TryRaycastPatrolFlag(pointerPos, out PatrolFlagView foundFlag) ? foundFlag : null;
+                if (hovered != _hoveredPatrolFlag)
+                {
+                    ClearHoveredPatrolFlag();
+                    _hoveredPatrolFlag = hovered;
+                    if (_hoveredPatrolFlag != null)
+                    {
+                        _hoveredPatrolFlag.SetHovered(true);
+                    }
+                }
+            }
+            else
+            {
+                ClearHoveredPatrolFlag();
+            }
+
             if (!_isDraggingSelectionBox)
             {
                 return;
@@ -360,6 +400,38 @@ namespace WolfPack.Ecs
         public void EnqueueSelectAll()
         {
             _hasSelectAll = true;
+        }
+
+        public void EnqueueAssignPatrol()
+        {
+            _pendingAssignPatrol = true;
+        }
+
+        public void EnqueueCancelPatrol()
+        {
+            _pendingCancelPatrol = true;
+        }
+
+        public bool TryConsumeAssignPatrol()
+        {
+            if (!_pendingAssignPatrol)
+            {
+                return false;
+            }
+
+            _pendingAssignPatrol = false;
+            return true;
+        }
+
+        public bool TryConsumeCancelPatrol()
+        {
+            if (!_pendingCancelPatrol)
+            {
+                return false;
+            }
+
+            _pendingCancelPatrol = false;
+            return true;
         }
 
         public void EnqueueBenchmarkMoveOrder(Vector3 targetWorldPosition)
@@ -585,11 +657,40 @@ namespace WolfPack.Ecs
                 return;
             }
 
+            // If currently relocating a Patrol Flag, RMB places it here and dynamically updates patrol routes!
+            if (_draggingPatrolFlag != null)
+            {
+                if (TryRaycastGround(screenPos, out Vector3 placePos))
+                {
+                    Vector3 navPos = NavMeshQueryHelper.SampleNavMeshOrFallback(placePos, placePos);
+                    _draggingPatrolFlag.SetWorldPosition(navPos);
+                    int idx = _draggingPatrolFlag.WaypointIndex;
+                    if (_worldState.PatrolWaypoints != null && idx >= 0 && idx < _worldState.PatrolWaypoints.Length)
+                    {
+                        _worldState.PatrolWaypoints[idx] = navPos;
+                        _worldState.PatrolWaypointsRevision++;
+                    }
+                }
+
+                _draggingPatrolFlag.SetDraggingVisual(false);
+                _draggingPatrolFlag = null;
+                return;
+            }
+
             _contextMenuView?.Hide();
             _pendingRmbEnemyTarget = null;
             _pendingRmbFoodTarget = null;
             _pendingRmbCorpseTarget = null;
+            _pendingRmbPatrolFlag = null;
             _pendingRmbScreenPos = screenPos;
+
+            if (TryRaycastPatrolFlag(screenPos, out PatrolFlagView patrolFlag))
+            {
+                _pendingRmbPatrolFlag = patrolFlag;
+                _isDraggingMoveOrder = true;
+                _moveOrderStartWorld = patrolFlag.Position;
+                return;
+            }
 
             if (TryRaycastEnemy(screenPos, out AttackTargetView enemyTarget))
             {
@@ -631,6 +732,31 @@ namespace WolfPack.Ecs
             }
 
             _isDraggingMoveOrder = false;
+
+            if (_pendingRmbPatrolFlag != null)
+            {
+                PatrolFlagView flag = _pendingRmbPatrolFlag;
+                _pendingRmbPatrolFlag = null;
+
+                if (_contextMenuView != null)
+                {
+                    _menuPatrolFlag = flag;
+                    _menuResourceTarget = null;
+                    _menuCorpseTarget = null;
+                    _contextMenuView.ShowAtScreenPosition(
+                        _pendingRmbScreenPos,
+                        $"Точка патруля #{flag.WaypointIndex + 1}",
+                        "Сменить расположение",
+                        showCarry: false);
+                }
+                else
+                {
+                    _draggingPatrolFlag = flag;
+                    _draggingPatrolFlag.SetDraggingVisual(true);
+                }
+
+                return;
+            }
 
             if (_pendingRmbEnemyTarget != null && !_pendingRmbEnemyTarget.IsDepleted)
             {
@@ -875,8 +1001,44 @@ namespace WolfPack.Ecs
             return false;
         }
 
+        private void ClearHoveredPatrolFlag()
+        {
+            if (_hoveredPatrolFlag != null)
+            {
+                _hoveredPatrolFlag.SetHovered(false);
+                _hoveredPatrolFlag = null;
+            }
+        }
+
+        private bool TryRaycastPatrolFlag(Vector2 screenPos, out PatrolFlagView flag)
+        {
+            flag = null;
+            Ray ray = _sceneCamera.ScreenPointToRay(screenPos);
+            if (Physics.Raycast(ray, out RaycastHit hit, MaxGroundRayDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            {
+                PatrolFlagView found = hit.collider.GetComponentInParent<PatrolFlagView>();
+                if (found != null)
+                {
+                    flag = found;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void HandleContextMenuEatClicked()
         {
+            if (_menuPatrolFlag != null)
+            {
+                _draggingPatrolFlag = _menuPatrolFlag;
+                _draggingPatrolFlag.SetDraggingVisual(true);
+                _menuPatrolFlag = null;
+                _menuResourceTarget = null;
+                _menuCorpseTarget = null;
+                return;
+            }
+
             if (_menuResourceTarget != null && !_menuResourceTarget.IsDepleted)
             {
                 _hasEatOrder = true;

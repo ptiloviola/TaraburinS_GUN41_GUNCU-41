@@ -15,11 +15,13 @@ namespace WolfPack.Units
         [SerializeField] private WolfRankIndicatorView _rankIndicatorView;
         [SerializeField] private WorldHealthBarView _healthBarView;
         [SerializeField] private CapsuleCollider _bodyCollider;
+        [SerializeField] private GameObject _patrolFlagIndicator;
 
         private Transform _cachedTransform;
         private int _boundEntityId = UnboundEntityId;
         private bool _isInLocomotionState;
         private bool _lastSelected;
+        private bool _lastPatrolling;
         private bool _isClampHorizontalMotion;
         private uint _lastAmbientRevision;
 
@@ -43,10 +45,12 @@ namespace WolfPack.Units
             _animatorView.ResetAnimator();
             _isInLocomotionState = false;
             _lastSelected = false;
+            _lastPatrolling = false;
             _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
+            if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
             _healthBarView.gameObject.SetActive(true);
             _healthBarView.SetNormalizedValue(1f);
             _rankIndicatorView.gameObject.SetActive(true);
@@ -60,10 +64,12 @@ namespace WolfPack.Units
         {
             _isInLocomotionState = false;
             _lastSelected = false;
+            _lastPatrolling = false;
             _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
+            if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
             _healthBarView.gameObject.SetActive(true);
             _rankIndicatorView.gameObject.SetActive(true);
             if (_bodyCollider != null)
@@ -77,10 +83,26 @@ namespace WolfPack.Units
             _boundEntityId = UnboundEntityId;
             _isInLocomotionState = false;
             _lastSelected = false;
+            _lastPatrolling = false;
             _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
+            if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
+        }
+
+        public void SetPatrolling(bool isPatrolling)
+        {
+            if (_lastPatrolling == isPatrolling)
+            {
+                return;
+            }
+
+            _lastPatrolling = isPatrolling;
+            if (_patrolFlagIndicator != null)
+            {
+                _patrolFlagIndicator.SetActive(isPatrolling);
+            }
         }
 
         public void SetSelected(bool isSelected)
@@ -108,7 +130,9 @@ namespace WolfPack.Units
         public void FreezeAsCorpse()
         {
             _lastSelected = false;
+            _lastPatrolling = false;
             _selectionVisual.SetSelected(false);
+            if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
             _healthBarView.gameObject.SetActive(false);
             _rankIndicatorView.gameObject.SetActive(false);
             if (_bodyCollider != null)

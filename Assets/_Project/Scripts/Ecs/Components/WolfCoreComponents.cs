@@ -449,6 +449,23 @@ namespace WolfPack.Ecs
         public float ForwardContactSpeedCap;
     }
 
+    /// <summary>
+    /// Patrol route state component (P0.3): cycles through 5 arena perimeter waypoints,
+    /// howls on enemy detection, engages in combat, and automatically resumes patrolling afterward!
+    /// </summary>
+    public struct PatrolRouteState
+    {
+        public const byte PhasePatrolling = 0;
+        public const byte PhaseAlertHowl = 1;
+        public const byte PhaseEngaging = 2;
+
+        public int CurrentWaypointIndex;
+        public byte Phase;
+        public float PhaseTimer;
+        public int LastRouteRevision;
+        public ProtoPackedEntity AlertTarget;
+    }
+
     public struct WolfViewRef
     {
         public WolfEcsView View;

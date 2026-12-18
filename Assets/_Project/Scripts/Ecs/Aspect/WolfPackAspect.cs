@@ -58,6 +58,7 @@ namespace WolfPack.Ecs
         public ProtoPool<ReturningToBaseState> ReturningToBaseState = new ProtoPool<ReturningToBaseState>(256);
         public ProtoPool<DepositingResourceState> DepositingResourceState = new ProtoPool<DepositingResourceState>(256);
         public ProtoPool<EatCorpseRef> EatCorpseRef = new ProtoPool<EatCorpseRef>(256);
+        public ProtoPool<PatrolRouteState> PatrolRouteState = new ProtoPool<PatrolRouteState>(256);
         public ProtoPool<DamageEvent> DamageEvent = new ProtoPool<DamageEvent>(256);
         public ProtoPool<DeathEvent> DeathEvent = new ProtoPool<DeathEvent>(64);
 
@@ -69,13 +70,13 @@ namespace WolfPack.Ecs
         // Pure idiomatic ECS behavioral filters (zero wasted iterations on unrelated entities!)
         public ProtoItExc StationaryUnorderedWolves = new ProtoItExc(
             It.Inc<WolfTag, Position>(),
-            new[] { typeof(MoveOrderTag), typeof(MovingTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(DuelState), typeof(DeadWolfState) });
+            new[] { typeof(MoveOrderTag), typeof(MovingTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(PatrolRouteState), typeof(DuelState), typeof(DeadWolfState) });
         public ProtoItExc NewlyStoppedWolves = new ProtoItExc(
             It.Inc<WolfTag, Position>(),
-            new[] { typeof(MovingTag), typeof(IdleState), typeof(RestState), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(DuelState), typeof(HowlState), typeof(DeadWolfState) });
+            new[] { typeof(MovingTag), typeof(IdleState), typeof(RestState), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(PatrolRouteState), typeof(DuelState), typeof(HowlState), typeof(DeadWolfState) });
         public ProtoItExc IdleWolves = new ProtoItExc(
             It.Inc<WolfTag, IdleState, Position>(),
-            new[] { typeof(MovingTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(DuelState), typeof(DeadWolfState) });
+            new[] { typeof(MovingTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(PatrolRouteState), typeof(DuelState), typeof(DeadWolfState) });
         public ProtoIt WanderingWolves = new ProtoIt(It.Inc<WolfTag, WanderState, MovingTag>());
         public ProtoIt RestingWolves = new ProtoIt(It.Inc<WolfTag, RestState, Position>());
 
@@ -98,6 +99,7 @@ namespace WolfPack.Ecs
         public ProtoIt WorkersReturningToBase = new ProtoIt(It.Inc<WolfTag, ReturningToBaseState, Position, Heading>());
         public ProtoIt WorkersDepositing = new ProtoIt(It.Inc<WolfTag, DepositingResourceState, Position>());
         public ProtoIt CorpseEatingWolves = new ProtoIt(It.Inc<WolfTag, EatCorpseRef, Position, Heading>());
+        public ProtoIt PatrollingWolves = new ProtoIt(It.Inc<WolfTag, PatrolRouteState, Position, Heading>());
         public ProtoIt AttackingWolves = new ProtoIt(It.Inc<WolfTag, AttackTargetRef, Position, Heading>());
         public ProtoIt EatingWolves = new ProtoIt(It.Inc<WolfTag, EatTargetRef, Position, Heading>());
         public ProtoIt DuelingWolves = new ProtoIt(It.Inc<WolfTag, DuelState, Position, Heading>());
@@ -105,7 +107,7 @@ namespace WolfPack.Ecs
         public ProtoIt Corpses = new ProtoIt(It.Inc<CorpseTag, Position, Heading, WolfViewRef>());
         public ProtoItExc DuelCandidateWolves = new ProtoItExc(
             It.Inc<WolfTag, Position, WolfIdentity, WolfVitals>(),
-            new[] { typeof(RestState), typeof(DuelState), typeof(HowlState), typeof(DeadWolfState), typeof(ReturningToBaseState), typeof(HarvestingResourceState), typeof(DepositingResourceState), typeof(EatCorpseRef) });
+            new[] { typeof(RestState), typeof(DuelState), typeof(HowlState), typeof(DeadWolfState), typeof(ReturningToBaseState), typeof(HarvestingResourceState), typeof(DepositingResourceState), typeof(EatCorpseRef), typeof(PatrolRouteState) });
         public ProtoItExc WolvesWithVitals = new ProtoItExc(
             It.Inc<WolfTag, WolfVitals, WolfIdentity>(),
             It.Exc<DeadWolfState>());
@@ -114,7 +116,7 @@ namespace WolfPack.Ecs
             new[] { typeof(AttackTargetRef), typeof(DeadWolfState) });
         public ProtoItExc AutoAggroIdleWolves = new ProtoItExc(
             It.Inc<WolfTag, Position>(),
-            new[] { typeof(MoveOrderTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(RestState), typeof(DuelState), typeof(HowlState), typeof(DeadWolfState) });
+            new[] { typeof(MoveOrderTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(PatrolRouteState), typeof(RestState), typeof(DuelState), typeof(HowlState), typeof(DeadWolfState) });
         public ProtoIt HowlingWolves = new ProtoIt(It.Inc<WolfTag, HowlState>());
         public ProtoIt MovingBloodSmearWolves = new ProtoIt(It.Inc<WolfTag, MovingTag, Position, Heading, BloodPawSmear>());
         public ProtoIt DamageEvents = new ProtoIt(It.Inc<DamageEvent>());
