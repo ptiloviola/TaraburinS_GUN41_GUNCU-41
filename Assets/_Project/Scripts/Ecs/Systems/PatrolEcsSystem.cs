@@ -200,6 +200,15 @@ namespace WolfPack.Ecs
                             _stopMoveScratch.Add(wolf);
                         }
 
+                        // Emit expanding HowlAlertWave so nearby free packmates hear the scout's howl & rally!
+                        float howlRadius = balance.HowlAlertRadius > 1f ? balance.HowlAlertRadius : 26f;
+                        _aspect.HowlAlertWave.NewEntity(out ProtoEntity waveEnt);
+                        ref HowlAlertWave wave = ref _aspect.HowlAlertWave.Get(waveEnt);
+                        wave.Origin = wolfPos;
+                        wave.CurrentRadius = 0.5f;
+                        wave.MaxRadius = howlRadius;
+                        wave.TargetEnemy = patrol.AlertTarget;
+
                         SetAmbientAnim(wolf, GameConstants.AnimatorStates.Howling, 0.12f, true);
                         continue;
                     }

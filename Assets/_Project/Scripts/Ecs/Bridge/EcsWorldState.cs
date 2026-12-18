@@ -33,6 +33,7 @@ namespace WolfPack.Ecs
         public int LairBurgers { get; set; }
         public int LairWhiteSheep { get; set; }
         public int LairGreySheep { get; set; }
+        public bool AutoDespawnCorpsesToPool { get; set; }
         public bool IsAttackMoveArmed { get; set; }
         public int NextGroupId { get; set; } = 1;
 

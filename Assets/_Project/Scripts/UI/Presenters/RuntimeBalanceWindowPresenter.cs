@@ -240,6 +240,10 @@ namespace WolfPack.UI.Presenters
                 });
             AddWolfSlider(0, "Радиус агро Attack-Move", 3f, 20f, "0.0", " м",
                 b => b.AttackMoveAggroRadius, (ref WolfBalanceData b, float v) => b.AttackMoveAggroRadius = v);
+            AddWolfSlider(0, "Радиус волны тревожного воя", 6f, 65f, "0.0", " м",
+                b => b.HowlAlertRadius > 1f ? b.HowlAlertRadius : 26f, (ref WolfBalanceData b, float v) => b.HowlAlertRadius = v);
+            AddWolfSlider(0, "Скорость волны воя", 5f, 45f, "0.0", " м/с",
+                b => b.HowlAlertWaveSpeed > 1f ? b.HowlAlertWaveSpeed : 18f, (ref WolfBalanceData b, float v) => b.HowlAlertWaveSpeed = v);
             AddWolfSlider(0, "Задержка воя при тупике", 0.5f, 12f, "0.0", " с",
                 b => b.TrappedHowlDelaySeconds, (ref WolfBalanceData b, float v) => b.TrappedHowlDelaySeconds = v);
             AddWolfSlider(0, "Длительность воя", 0.8f, 8f, "0.0", " с",

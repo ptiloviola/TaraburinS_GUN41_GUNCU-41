@@ -74,7 +74,7 @@ namespace WolfPack.Ecs
                     }
                 }
 
-                bool keepCorpses = _balanceService.Wolf.KeepCorpsesAsObstaclesByDefault;
+                bool keepCorpses = _balanceService.Wolf.KeepCorpsesAsObstaclesByDefault && !_worldState.AutoDespawnCorpsesToPool;
                 for (int i = 0; i < _despawnEnemiesScratch.Count; i++)
                 {
                     ProtoEntity enemy = _despawnEnemiesScratch[i];
@@ -93,6 +93,7 @@ namespace WolfPack.Ecs
                         meat.Current = 100f;
                         meat.Max = 100f;
                         meat.IsWolfCorpse = false;
+                        meat.DecayTimer = 8.0f;
                     }
                     else
                     {

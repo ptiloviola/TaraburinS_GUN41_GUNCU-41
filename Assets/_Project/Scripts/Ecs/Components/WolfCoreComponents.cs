@@ -88,6 +88,7 @@ namespace WolfPack.Ecs
         public float Current;
         public float Max;
         public bool IsWolfCorpse;
+        public float DecayTimer;
     }
 
     public struct SheepAiState
@@ -464,6 +465,19 @@ namespace WolfPack.Ecs
         public float PhaseTimer;
         public int LastRouteRevision;
         public ProtoPackedEntity AlertTarget;
+    }
+
+    /// <summary>
+    /// Expanding pack alert howl wave entity (F5 debug viz):
+    /// spreads outward at HowlAlertWaveSpeed up to HowlAlertRadius; free wolves without player orders
+    /// inside CurrentRadius hear the howl and join the attack against TargetEnemy!
+    /// </summary>
+    public struct HowlAlertWave
+    {
+        public Vector3 Origin;
+        public float CurrentRadius;
+        public float MaxRadius;
+        public ProtoPackedEntity TargetEnemy;
     }
 
     public struct WolfViewRef

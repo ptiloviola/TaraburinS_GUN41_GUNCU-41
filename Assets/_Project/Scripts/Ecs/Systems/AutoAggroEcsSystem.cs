@@ -4,23 +4,31 @@ using Leopotam.EcsProto;
 using Leopotam.EcsProto.QoL;
 using UnityEngine;
 using WolfPack.Ecs.FlowField;
+using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
+using WolfPack.Input;
 using WolfPack.Movement;
+using WolfPack.UI.Views;
 using WolfPack.Units;
 
 namespace WolfPack.Ecs
 {
     /// <summary>
-    /// AutoAggro system for Attack-Move wolves and idle/wandering guard wolves (Stage 2).
-    /// Runs at 0 ns when no enemies exist, throttled to 0.18s intervals, strictly 0 GC.
+    /// AutoAggro + Expanding Pack Howl Alert Wave system (Stage 2 + P0.5 1000-pt polish, 0 GC):
+    /// - Free wolves spotting an enemy emit an expanding HowlAlertWave (radius &amp; speed configurable in F1, gizmo toggled via F5).
+    /// - Other free wolves without explicit player orders (!MoveOrderTag) caught inside the expanding wave hear the howl
+    ///   and charge as a pack; explicit player orders ALWAYS take priority!
     /// </summary>
-    public sealed class AutoAggroEcsSystem : IProtoInitSystem, IProtoRunSystem
+    public sealed class AutoAggroEcsSystem : IProtoInitSystem, IProtoRunSystem, IProtoDestroySystem
     {
         private const float ScanIntervalSeconds = 0.18f;
         private const float PassiveGuardRadiusScale = 0.72f;
         private const float AttackSlotStoppingDist = 0.40f;
         private const float WalkOrderSpeedMult = 1.25f;
         private const float AlphaBaseYieldResistance = 0.35f;
+        private const float DefaultHowlAlertRadius = 26.0f;
+        private const float DefaultHowlAlertWaveSpeed = 18.0f;
+        private const float DuplicateWaveMinSpacingMeters = 10.0f;
 
         private struct EnemySnapshot
         {
@@ -42,9 +50,12 @@ namespace WolfPack.Ecs
         private readonly EcsWorldState _worldState;
         private readonly RuntimeBalanceService _balanceService;
         private readonly FlowFieldCache _flowFieldCache;
+        private readonly IInputService _inputService;
+        private readonly HowlWaveDebugView _howlDebugView;
 
         private readonly List<EnemySnapshot> _enemies = new List<EnemySnapshot>(64);
         private readonly List<PendingEngage> _engages = new List<PendingEngage>(128);
+        private readonly List<ProtoEntity> _expiredWaves = new List<ProtoEntity>(16);
         private readonly bool[] _sourceTileMask;
         private ProtoWorld _world;
 
@@ -52,29 +63,52 @@ namespace WolfPack.Ecs
             WolfPackAspect aspect,
             EcsWorldState worldState,
             RuntimeBalanceService balanceService,
-            FlowFieldCache flowFieldCache)
+            FlowFieldCache flowFieldCache,
+            IInputService inputService = null,
+            HowlWaveDebugView howlDebugView = null)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _flowFieldCache = flowFieldCache ?? throw new ArgumentNullException(nameof(flowFieldCache));
+            _inputService = inputService;
+            _howlDebugView = howlDebugView;
             _sourceTileMask = new bool[_flowFieldCache.Map.TotalTiles];
         }
 
         public void Init(IProtoSystems systems)
         {
             _world = systems.World();
+            if (_inputService != null)
+            {
+                _inputService.OnHowlDebugHotkeyPressed += HandleHowlDebugToggle;
+            }
+        }
+
+        public void Destroy()
+        {
+            if (_inputService != null)
+            {
+                _inputService.OnHowlDebugHotkeyPressed -= HandleHowlDebugToggle;
+            }
+        }
+
+        private void HandleHowlDebugToggle()
+        {
+            _howlDebugView?.ToggleVisible();
         }
 
         public void Run()
         {
-            if (_aspect.EnemyTag.Len() == 0)
+            _howlDebugView?.ClearSnapshots();
+
+            float dt = Time.deltaTime;
+            if (dt <= 0.0001f)
             {
                 return;
             }
 
-            float dt = Time.deltaTime;
-            if (dt <= 0.0001f)
+            if (_aspect.EnemyTag.Len() == 0 && _aspect.HowlAlertWave.Len() == 0)
             {
                 return;
             }
@@ -95,7 +129,7 @@ namespace WolfPack.Ecs
                 });
             }
 
-            if (_enemies.Count == 0)
+            if (_enemies.Count == 0 && _aspect.HowlAlertWave.Len() == 0)
             {
                 return;
             }
@@ -105,8 +139,13 @@ namespace WolfPack.Ecs
             float attackMoveRadiusSqr = aggroRadius * aggroRadius;
             float passiveRadius = aggroRadius * PassiveGuardRadiusScale;
             float passiveRadiusSqr = passiveRadius * passiveRadius;
+            float howlMaxRadius = wolfBalance.HowlAlertRadius > 1f ? wolfBalance.HowlAlertRadius : DefaultHowlAlertRadius;
+            float howlWaveSpeed = wolfBalance.HowlAlertWaveSpeed > 1f ? wolfBalance.HowlAlertWaveSpeed : DefaultHowlAlertWaveSpeed;
 
             _engages.Clear();
+
+            // 0. Expand active HowlAlertWaves & rally any free wolves without explicit player orders inside the wave!
+            TickHowlAlertWaves(dt, howlWaveSpeed);
 
             // 1. Wolves currently executing Attack-Move (F) engage enemies within full AttackMoveAggroRadius
             foreach (ProtoEntity wolf in _aspect.AttackMoveWolves)
@@ -164,6 +203,8 @@ namespace WolfPack.Ecs
                 if (TryFindNearestEnemy(wolfPos, passiveRadiusSqr, out int bestIdx))
                 {
                     EnemySnapshot target = _enemies[bestIdx];
+                    TrySpawnHowlAlertWave(wolfPos, target.Entity, howlMaxRadius);
+                    // Trigger brief alert howl visual on the first spotter while charging!
                     _engages.Add(new PendingEngage
                     {
                         Wolf = wolf,
@@ -250,6 +291,123 @@ namespace WolfPack.Ecs
             }
 
             _engages.Clear();
+        }
+
+        private void TickHowlAlertWaves(float dt, float waveSpeed)
+        {
+            if (_aspect.HowlAlertWave.Len() == 0)
+            {
+                return;
+            }
+
+            _expiredWaves.Clear();
+            bool recordDebug = _howlDebugView != null && _howlDebugView.IsVisible;
+
+            foreach (ProtoEntity waveEnt in _aspect.ActiveHowlWaves)
+            {
+                ref HowlAlertWave wave = ref _aspect.HowlAlertWave.Get(waveEnt);
+                wave.CurrentRadius += waveSpeed * dt;
+
+                if (!wave.TargetEnemy.TryUnpack(_world, out ProtoEntity enemyEnt)
+                    || !_aspect.EnemyTag.Has(enemyEnt)
+                    || _aspect.DeadEnemyState.Has(enemyEnt)
+                    || _aspect.EnemyHealth.Get(enemyEnt).Current <= 0f)
+                {
+                    _expiredWaves.Add(waveEnt);
+                    continue;
+                }
+
+                Vector3 enemyPos = _aspect.Position.Get(enemyEnt).Value;
+                float ringRadius = _aspect.InteractionRing.Get(enemyEnt).Radius;
+                float rSqr = wave.CurrentRadius * wave.CurrentRadius;
+
+                // Rally any free wolf (no MoveOrderTag -> player order is ALWAYS respected!) caught inside the expanding howl wave
+                foreach (ProtoEntity wolf in _aspect.AutoAggroIdleWolves)
+                {
+                    if (_aspect.AttackMoveOrder.Has(wolf))
+                    {
+                        continue;
+                    }
+
+                    Vector3 d = _aspect.Position.Get(wolf).Value - wave.Origin;
+                    d.y = 0f;
+                    if (d.sqrMagnitude <= rSqr && !IsAlreadyQueuedForEngage(wolf))
+                    {
+                        _engages.Add(new PendingEngage
+                        {
+                            Wolf = wolf,
+                            Enemy = enemyEnt,
+                            EnemyPos = enemyPos,
+                            RingRadius = ringRadius,
+                            IsSprint = true
+                        });
+                    }
+                }
+
+                if (recordDebug)
+                {
+                    _howlDebugView.AddSnapshot(new HowlWaveDebugSnapshot
+                    {
+                        Origin = wave.Origin,
+                        CurrentRadius = wave.CurrentRadius,
+                        MaxRadius = wave.MaxRadius,
+                        TargetEnemyPos = enemyPos,
+                        HasTargetEnemy = true
+                    });
+                }
+
+                if (wave.CurrentRadius >= wave.MaxRadius)
+                {
+                    _expiredWaves.Add(waveEnt);
+                }
+            }
+
+            for (int i = 0; i < _expiredWaves.Count; i++)
+            {
+                _world.DelEntity(_expiredWaves[i]);
+            }
+
+            _expiredWaves.Clear();
+        }
+
+        private void TrySpawnHowlAlertWave(Vector3 origin, ProtoEntity targetEnemy, float maxRadius)
+        {
+            ProtoPackedEntity packedEnemy = _world.PackEntity(targetEnemy);
+            float minSpacingSqr = DuplicateWaveMinSpacingMeters * DuplicateWaveMinSpacingMeters;
+
+            foreach (ProtoEntity existing in _aspect.ActiveHowlWaves)
+            {
+                ref HowlAlertWave w = ref _aspect.HowlAlertWave.Get(existing);
+                if (w.TargetEnemy.Id == packedEnemy.Id && w.TargetEnemy.Gen == packedEnemy.Gen)
+                {
+                    Vector3 d = w.Origin - origin;
+                    d.y = 0f;
+                    if (d.sqrMagnitude <= minSpacingSqr || w.CurrentRadius < maxRadius * 0.65f)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            _aspect.HowlAlertWave.NewEntity(out ProtoEntity waveEnt);
+            ref HowlAlertWave wave = ref _aspect.HowlAlertWave.Get(waveEnt);
+            wave.Origin = origin;
+            wave.CurrentRadius = 0.5f;
+            wave.MaxRadius = maxRadius;
+            wave.TargetEnemy = packedEnemy;
+        }
+
+        private bool IsAlreadyQueuedForEngage(ProtoEntity wolf)
+        {
+            for (int i = 0; i < _engages.Count; i++)
+            {
+                if (_engages[i].Wolf == wolf)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private bool TryFindNearestEnemy(Vector3 wolfPos, float maxDistSqr, out int bestIndex)

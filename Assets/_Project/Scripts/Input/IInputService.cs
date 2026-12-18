@@ -17,6 +17,7 @@ namespace WolfPack.Input
         event Action OnTelemetryOverlayHotkeyPressed;
         event Action OnMotionDiagnosticsHotkeyPressed;
         event Action OnFlowFieldDebugHotkeyPressed;
+        event Action OnHowlDebugHotkeyPressed;
         event Action OnDismissSelectedHotkeyPressed;
         event Action OnTestDamageSelectedHotkeyPressed;
         event Action<int> OnControlGroupHotkeyPressed;

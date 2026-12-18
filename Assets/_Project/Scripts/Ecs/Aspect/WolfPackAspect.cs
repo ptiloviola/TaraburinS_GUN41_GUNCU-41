@@ -59,6 +59,7 @@ namespace WolfPack.Ecs
         public ProtoPool<DepositingResourceState> DepositingResourceState = new ProtoPool<DepositingResourceState>(256);
         public ProtoPool<EatCorpseRef> EatCorpseRef = new ProtoPool<EatCorpseRef>(256);
         public ProtoPool<PatrolRouteState> PatrolRouteState = new ProtoPool<PatrolRouteState>(256);
+        public ProtoPool<HowlAlertWave> HowlAlertWave = new ProtoPool<HowlAlertWave>(32);
         public ProtoPool<DamageEvent> DamageEvent = new ProtoPool<DamageEvent>(256);
         public ProtoPool<DeathEvent> DeathEvent = new ProtoPool<DeathEvent>(64);
 
@@ -118,6 +119,7 @@ namespace WolfPack.Ecs
             It.Inc<WolfTag, Position>(),
             new[] { typeof(MoveOrderTag), typeof(AttackTargetRef), typeof(EatTargetRef), typeof(EatCorpseRef), typeof(MovingToResourceState), typeof(HarvestingResourceState), typeof(ReturningToBaseState), typeof(DepositingResourceState), typeof(PatrolRouteState), typeof(RestState), typeof(DuelState), typeof(HowlState), typeof(DeadWolfState) });
         public ProtoIt HowlingWolves = new ProtoIt(It.Inc<WolfTag, HowlState>());
+        public ProtoIt ActiveHowlWaves = new ProtoIt(It.Inc<HowlAlertWave>());
         public ProtoIt MovingBloodSmearWolves = new ProtoIt(It.Inc<WolfTag, MovingTag, Position, Heading, BloodPawSmear>());
         public ProtoIt DamageEvents = new ProtoIt(It.Inc<DamageEvent>());
         public ProtoIt DeathEvents = new ProtoIt(It.Inc<DeathEvent>());

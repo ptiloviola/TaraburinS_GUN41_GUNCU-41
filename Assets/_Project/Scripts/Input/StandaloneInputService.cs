@@ -24,6 +24,7 @@ namespace WolfPack.Input
         private InputAction _telemetryOverlayHotkeyAction;
         private InputAction _motionDiagnosticsHotkeyAction;
         private InputAction _flowFieldDebugHotkeyAction;
+        private InputAction _howlDebugHotkeyAction;
         private InputAction _dismissSelectedHotkeyAction;
         private InputAction _testDamageSelectedHotkeyAction;
         private InputAction _cancelPatrolHotkeyAction;
@@ -43,6 +44,7 @@ namespace WolfPack.Input
         public event Action OnTelemetryOverlayHotkeyPressed;
         public event Action OnMotionDiagnosticsHotkeyPressed;
         public event Action OnFlowFieldDebugHotkeyPressed;
+        public event Action OnHowlDebugHotkeyPressed;
         public event Action OnDismissSelectedHotkeyPressed;
         public event Action OnTestDamageSelectedHotkeyPressed;
         public event Action<int> OnControlGroupHotkeyPressed;
@@ -118,6 +120,9 @@ namespace WolfPack.Input
             _flowFieldDebugHotkeyAction = new InputAction("FlowFieldDebugHotkey", InputActionType.Button, "<Keyboard>/f4");
             _flowFieldDebugHotkeyAction.performed += HandleFlowFieldDebugHotkey;
 
+            _howlDebugHotkeyAction = new InputAction("HowlDebugHotkey", InputActionType.Button, "<Keyboard>/f5");
+            _howlDebugHotkeyAction.performed += HandleHowlDebugHotkey;
+
             _dismissSelectedHotkeyAction = new InputAction("DismissSelectedHotkey", InputActionType.Button, "<Keyboard>/delete");
             _dismissSelectedHotkeyAction.performed += HandleDismissSelectedHotkey;
 
@@ -157,6 +162,7 @@ namespace WolfPack.Input
             if (_telemetryOverlayHotkeyAction != null) _telemetryOverlayHotkeyAction.performed -= HandleTelemetryOverlayHotkey;
             if (_motionDiagnosticsHotkeyAction != null) _motionDiagnosticsHotkeyAction.performed -= HandleMotionDiagnosticsHotkey;
             if (_flowFieldDebugHotkeyAction != null) _flowFieldDebugHotkeyAction.performed -= HandleFlowFieldDebugHotkey;
+            if (_howlDebugHotkeyAction != null) _howlDebugHotkeyAction.performed -= HandleHowlDebugHotkey;
             if (_dismissSelectedHotkeyAction != null) _dismissSelectedHotkeyAction.performed -= HandleDismissSelectedHotkey;
             if (_testDamageSelectedHotkeyAction != null) _testDamageSelectedHotkeyAction.performed -= HandleTestDamageSelectedHotkey;
             if (_cancelPatrolHotkeyAction != null) _cancelPatrolHotkeyAction.performed -= HandleCancelPatrolHotkey;
@@ -180,6 +186,7 @@ namespace WolfPack.Input
             DisposeAction(ref _telemetryOverlayHotkeyAction);
             DisposeAction(ref _motionDiagnosticsHotkeyAction);
             DisposeAction(ref _flowFieldDebugHotkeyAction);
+            DisposeAction(ref _howlDebugHotkeyAction);
             DisposeAction(ref _dismissSelectedHotkeyAction);
             DisposeAction(ref _testDamageSelectedHotkeyAction);
             DisposeAction(ref _cancelPatrolHotkeyAction);
@@ -218,6 +225,7 @@ namespace WolfPack.Input
         private void HandleTelemetryOverlayHotkey(InputAction.CallbackContext _) => OnTelemetryOverlayHotkeyPressed?.Invoke();
         private void HandleMotionDiagnosticsHotkey(InputAction.CallbackContext _) => OnMotionDiagnosticsHotkeyPressed?.Invoke();
         private void HandleFlowFieldDebugHotkey(InputAction.CallbackContext _) => OnFlowFieldDebugHotkeyPressed?.Invoke();
+        private void HandleHowlDebugHotkey(InputAction.CallbackContext _) => OnHowlDebugHotkeyPressed?.Invoke();
         private void HandleDismissSelectedHotkey(InputAction.CallbackContext _) => OnDismissSelectedHotkeyPressed?.Invoke();
         private void HandleTestDamageSelectedHotkey(InputAction.CallbackContext _) => OnTestDamageSelectedHotkeyPressed?.Invoke();
         private void HandleGroup1(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(1);
@@ -247,6 +255,7 @@ namespace WolfPack.Input
             _telemetryOverlayHotkeyAction.Enable();
             _motionDiagnosticsHotkeyAction.Enable();
             _flowFieldDebugHotkeyAction.Enable();
+            _howlDebugHotkeyAction.Enable();
             _dismissSelectedHotkeyAction.Enable();
             _testDamageSelectedHotkeyAction.Enable();
             _cancelPatrolHotkeyAction.Enable();

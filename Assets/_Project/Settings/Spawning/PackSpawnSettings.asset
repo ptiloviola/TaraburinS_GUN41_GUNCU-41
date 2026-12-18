@@ -15,6 +15,6 @@ MonoBehaviour:
   _settingsId: default_pack_spawn
   _balance:
     SpawnSpreadRadius: 8
-    InitialPackSize: 8
-    PrewarmCount: 30
+    InitialPackSize: 24
+    PrewarmCount: 40
     MarkerPrewarmCount: 12

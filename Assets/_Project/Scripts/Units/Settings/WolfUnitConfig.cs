@@ -156,6 +156,10 @@ namespace WolfPack.Units
         [Min(0.3f)] public float SnarlDuration;
         [Min(1f)] public float SnarlCooldown;
         [Min(2f)] public float AttackMoveAggroRadius;
+        [Tooltip("Максимальный радиус распространения тревожного воя стаи при виде охотника (м)")]
+        [Range(6f, 65f)] public float HowlAlertRadius;
+        [Tooltip("Скорость распространения звуковой волны тревожного воя по карте (м/с)")]
+        [Range(5f, 45f)] public float HowlAlertWaveSpeed;
 
         [Header("Animation")]
         [Min(0.01f)] public float DefaultCrossFadeDuration;
@@ -265,6 +269,8 @@ namespace WolfPack.Units
             SnarlDuration = 0.95f,
             SnarlCooldown = 4.0f,
             AttackMoveAggroRadius = 9.0f,
+            HowlAlertRadius = 26.0f,
+            HowlAlertWaveSpeed = 18.0f,
             DefaultCrossFadeDuration = 0.18f,
             MaxAttackLungeDistance = 0.45f,
             AppearDuration = 0.7f,

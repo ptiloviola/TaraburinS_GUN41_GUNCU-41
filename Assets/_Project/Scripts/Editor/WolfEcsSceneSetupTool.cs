@@ -255,6 +255,7 @@ namespace WolfPack.Editor
             // 3. Systems & Pool Containers
             GameObject systemsRoot = new GameObject("Systems");
             FlowFieldDebugView flowFieldDebugView = systemsRoot.AddComponent<FlowFieldDebugView>();
+            HowlWaveDebugView howlWaveDebugView = systemsRoot.AddComponent<HowlWaveDebugView>();
             GameObject wolfPoolContainer = new GameObject("WolfEcsPool");
             wolfPoolContainer.transform.SetParent(systemsRoot.transform, false);
             GameObject markerPoolContainer = new GameObject("OrderMarkerPool");
@@ -347,6 +348,7 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_performanceOverlayView", perfOverlayView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_runtimeBalanceWindowView", balanceWindowView);
             WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_flowFieldDebugView", flowFieldDebugView);
+            WolfProjectSetupTool.SetSerializedReference(ecsInstaller, "_howlWaveDebugView", howlWaveDebugView);
 
             sceneContext.Installers = new MonoInstaller[]
             {
@@ -417,8 +419,11 @@ namespace WolfPack.Editor
             Button btnAssignPatrol = WolfProjectSetupTool.CreateButton(patrolRow, "Патруль (P)", new Color(0.76f, 0.20f, 0.18f, 1f), uiFont);
             Button btnCancelPatrol = WolfProjectSetupTool.CreateButton(patrolRow, "Снять патруль (U)", new Color(0.38f, 0.36f, 0.42f, 1f), uiFont);
 
-            Button btnFormation = WolfProjectSetupTool.CreateButton(panelGo.transform, "Строй: Рой (Swarm)", new Color(0.32f, 0.28f, 0.56f, 1f), uiFont);
+            Transform modeRow = WolfProjectSetupTool.CreateButtonRow(panelGo.transform);
+            Button btnFormation = WolfProjectSetupTool.CreateButton(modeRow, "Строй: Рой (Swarm)", new Color(0.32f, 0.28f, 0.56f, 1f), uiFont);
             TMP_Text formationBtnText = btnFormation.GetComponentInChildren<TMP_Text>();
+            Button btnCorpseDespawn = WolfProjectSetupTool.CreateButton(modeRow, "Трупы: лежат", new Color(0.28f, 0.34f, 0.40f, 1f), uiFont);
+            TMP_Text corpseDespawnBtnText = btnCorpseDespawn.GetComponentInChildren<TMP_Text>();
 
             TMP_Text hintText = WolfProjectSetupTool.CreateLabel(
                 panelGo.transform,
@@ -446,6 +451,8 @@ namespace WolfPack.Editor
             WolfProjectSetupTool.SetSerializedReference(hudView, "_dismissSelectedButton", btnDismiss);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_assignPatrolButton", btnAssignPatrol);
             WolfProjectSetupTool.SetSerializedReference(hudView, "_cancelPatrolButton", btnCancelPatrol);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_toggleCorpseDespawnButton", btnCorpseDespawn);
+            WolfProjectSetupTool.SetSerializedReference(hudView, "_corpseDespawnButtonText", corpseDespawnBtnText);
 
             ContextActionMenuView contextMenuView = CreateContextActionMenu(canvasGo, uiFont);
             SelectionBoxView selectionBoxView = WolfProjectSetupTool.CreateSelectionBox(canvasGo, canvas);
@@ -457,6 +464,13 @@ namespace WolfPack.Editor
 
         private static AnimatorController CreateOrUpdateHunterAnimatorController()
         {
+            AnimatorController existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(HunterAnimatorControllerPath);
+            if (existing != null && existing.layers != null && existing.layers.Length > 0
+                && existing.layers[0].stateMachine != null && existing.layers[0].stateMachine.states.Length >= 6)
+            {
+                return existing;
+            }
+
             EnsureClipLoopSetting(HunterAnimRoot + "Idle_Gun.fbx", true);
             EnsureClipLoopSetting(HunterAnimRoot + "Run_Front.fbx", true);
             EnsureClipLoopSetting(HunterAnimRoot + "Run_Back.fbx", true);
@@ -464,7 +478,7 @@ namespace WolfPack.Editor
             EnsureClipLoopSetting(HunterAnimRoot + "Run_Damage.fbx", false);
             EnsureClipLoopSetting(HunterAnimRoot + "Death.fbx", false);
 
-            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(HunterAnimatorControllerPath) != null)
+            if (existing != null)
             {
                 AssetDatabase.DeleteAsset(HunterAnimatorControllerPath);
             }
@@ -481,7 +495,9 @@ namespace WolfPack.Editor
             sm.defaultState = idle;
 
             EditorUtility.SetDirty(controller);
-            return controller;
+            AssetDatabase.SaveAssets();
+            AssetDatabase.ImportAsset(HunterAnimatorControllerPath, ImportAssetOptions.ForceSynchronousImport);
+            return AssetDatabase.LoadAssetAtPath<AnimatorController>(HunterAnimatorControllerPath);
         }
 
         private static HunterEcsView CreateOrUpdateHunterEcsPrefab(AnimatorController hunterController)
@@ -684,12 +700,19 @@ namespace WolfPack.Editor
 
         private static AnimatorController CreateOrUpdateSheepAnimatorController()
         {
+            AnimatorController existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(SheepAnimatorControllerPath);
+            if (existing != null && existing.layers != null && existing.layers.Length > 0
+                && existing.layers[0].stateMachine != null && existing.layers[0].stateMachine.states.Length >= 4)
+            {
+                return existing;
+            }
+
             EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Idle.fbx", true);
             EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Walk_Forward.fbx", true);
             EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Eating.fbx", true);
             EnsureClipLoopSetting(SheepAnimRoot + "GoatSheep_Death.fbx", false);
 
-            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(SheepAnimatorControllerPath) != null)
+            if (existing != null)
             {
                 AssetDatabase.DeleteAsset(SheepAnimatorControllerPath);
             }
@@ -704,7 +727,9 @@ namespace WolfPack.Editor
             sm.defaultState = idle;
 
             EditorUtility.SetDirty(controller);
-            return controller;
+            AssetDatabase.SaveAssets();
+            AssetDatabase.ImportAsset(SheepAnimatorControllerPath, ImportAssetOptions.ForceSynchronousImport);
+            return AssetDatabase.LoadAssetAtPath<AnimatorController>(SheepAnimatorControllerPath);
         }
 
         private static SheepEcsView CreateOrUpdateSheepEcsPrefab(

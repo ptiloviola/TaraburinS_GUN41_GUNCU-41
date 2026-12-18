@@ -55,6 +55,7 @@ namespace WolfPack.Ecs
         [SerializeField] private PerformanceOverlayView _performanceOverlayView;
         [SerializeField] private RuntimeBalanceWindowView _runtimeBalanceWindowView;
         [SerializeField] private FlowFieldDebugView _flowFieldDebugView;
+        [SerializeField] private HowlWaveDebugView _howlWaveDebugView;
 
         public override void InstallBindings()
         {
@@ -193,6 +194,10 @@ namespace WolfPack.Ecs
             Container.Bind<PerformanceOverlayView>().FromInstance(_performanceOverlayView).AsSingle();
             Container.Bind<RuntimeBalanceWindowView>().FromInstance(_runtimeBalanceWindowView).AsSingle();
             Container.Bind<FlowFieldDebugView>().FromInstance(_flowFieldDebugView).AsSingle();
+            if (_howlWaveDebugView != null)
+            {
+                Container.Bind<HowlWaveDebugView>().FromInstance(_howlWaveDebugView).AsSingle();
+            }
 
             // 4. Input Bridge, ECS Runner, F2/F3 Telemetry & Presenters
             Container.BindInterfacesAndSelfTo<EcsInputRequestBuffer>().AsSingle();

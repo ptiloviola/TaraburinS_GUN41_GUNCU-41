@@ -23,6 +23,7 @@ namespace WolfPack.Ecs
         private int _lastWhiteSheep = -1;
         private int _lastGreySheep = -1;
         private bool _lastAttackMoveArmed;
+        private bool _lastAutoDespawnCorpses;
         private EcsFormationType _lastFormation = (EcsFormationType)(-1);
 
         public EcsHudPresenter(
@@ -48,9 +49,10 @@ namespace WolfPack.Ecs
             _view.OnDismissSelectedClicked += HandleDismissSelected;
             _view.OnAssignPatrolClicked += HandleAssignPatrol;
             _view.OnCancelPatrolClicked += HandleCancelPatrol;
+            _view.OnToggleCorpseDespawnClicked += HandleToggleCorpseDespawn;
 
             _view.SetHeader("WolfPack ECS (EcsProto + Tiled Flow Field)");
-            _view.SetHint("ЛКМ/Рамка: выбор | Space: всех | Del: распустить | K: урон\nP/U: патруль/снять | ПКМ: приказы/меню/флажки | F1-F4");
+            _view.SetHint("ЛКМ/Рамка: выбор | Space: всех | Del: распустить | K: урон\nP/U: патруль/снять | ПКМ: приказы/флажки | F1-F5: оверлеи");
             RefreshUi(force: true);
         }
 
@@ -67,6 +69,7 @@ namespace WolfPack.Ecs
             _view.OnDismissSelectedClicked -= HandleDismissSelected;
             _view.OnAssignPatrolClicked -= HandleAssignPatrol;
             _view.OnCancelPatrolClicked -= HandleCancelPatrol;
+            _view.OnToggleCorpseDespawnClicked -= HandleToggleCorpseDespawn;
         }
 
         public void Tick()
@@ -117,6 +120,13 @@ namespace WolfPack.Ecs
                 _lastFormation = formation;
                 _view.SetFormationLabel($"Строй: {EcsFormationLabels.GetDisplayName(formation)}");
             }
+
+            bool autoDespawn = _worldState.AutoDespawnCorpsesToPool;
+            if (force || autoDespawn != _lastAutoDespawnCorpses)
+            {
+                _lastAutoDespawnCorpses = autoDespawn;
+                _view.SetCorpseDespawnLabel(autoDespawn ? "Трупы: в пул (8с)" : "Трупы: лежат");
+            }
         }
 
         private void HandleSpawnRequested(int count) => _inputBuffer.EnqueueSpawnWolves(count);
@@ -130,5 +140,10 @@ namespace WolfPack.Ecs
         private void HandleDismissSelected() => _inputBuffer.EnqueueDismissSelected();
         private void HandleAssignPatrol() => _inputBuffer.EnqueueAssignPatrol();
         private void HandleCancelPatrol() => _inputBuffer.EnqueueCancelPatrol();
+        private void HandleToggleCorpseDespawn()
+        {
+            _worldState.AutoDespawnCorpsesToPool = !_worldState.AutoDespawnCorpsesToPool;
+            RefreshUi(force: true);
+        }
     }
 }

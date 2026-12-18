@@ -15,11 +15,13 @@ namespace WolfPack.Ecs
     public sealed class WolfDeathAndCorpseEcsSystem : IProtoInitSystem, IProtoRunSystem
     {
         private const float MaxSimDeltaTime = 0.05f;
+        private const float CorpseDecaySeconds = 8.0f;
 
         private readonly WolfPackAspect _aspect;
         private readonly EcsWorldState _worldState;
         private readonly RuntimeBalanceService _balanceService;
         private readonly List<ProtoEntity> _finishedDeathScratch = new List<ProtoEntity>(32);
+        private readonly List<ProtoEntity> _decayedCorpsesScratch = new List<ProtoEntity>(32);
 
         private ProtoWorld _world;
 
@@ -40,11 +42,6 @@ namespace WolfPack.Ecs
 
         public void Run()
         {
-            if (_aspect.DeadWolfState.Len() == 0)
-            {
-                return;
-            }
-
             float rawDt = Time.deltaTime;
             if (rawDt <= 0.0001f)
             {
@@ -52,6 +49,47 @@ namespace WolfPack.Ecs
             }
 
             float dt = Mathf.Min(rawDt, MaxSimDeltaTime);
+
+            // Optional HUD toggle ("Трупы: в пул (8с)"): return resting corpses to pool after decay timer
+            if (_worldState.AutoDespawnCorpsesToPool && _aspect.CorpseTag.Len() > 0)
+            {
+                _decayedCorpsesScratch.Clear();
+                foreach (ProtoEntity corpse in _aspect.Corpses)
+                {
+                    if (_aspect.CorpseMeat.Has(corpse))
+                    {
+                        ref CorpseMeat meat = ref _aspect.CorpseMeat.Get(corpse);
+                        meat.DecayTimer -= dt;
+                        if (meat.DecayTimer <= 0f)
+                        {
+                            _decayedCorpsesScratch.Add(corpse);
+                        }
+                    }
+                    else
+                    {
+                        _decayedCorpsesScratch.Add(corpse);
+                    }
+                }
+
+                for (int i = 0; i < _decayedCorpsesScratch.Count; i++)
+                {
+                    ProtoEntity c = _decayedCorpsesScratch[i];
+                    WolfEcsView v = _aspect.WolfViewRef.Has(c) ? _aspect.WolfViewRef.Get(c).View : null;
+                    if (v != null)
+                    {
+                        _worldState.WolfViewPool.Despawn(v);
+                        _aspect.WolfViewRef.Get(c).View = null;
+                    }
+
+                    _world.DelEntity(c);
+                }
+            }
+
+            if (_aspect.DeadWolfState.Len() == 0)
+            {
+                return;
+            }
+
             _finishedDeathScratch.Clear();
 
             foreach (ProtoEntity entity in _aspect.DyingWolves)
@@ -75,7 +113,7 @@ namespace WolfPack.Ecs
                 return;
             }
 
-            bool keepCorpses = _balanceService.Wolf.KeepCorpsesAsObstaclesByDefault;
+            bool keepCorpses = _balanceService.Wolf.KeepCorpsesAsObstaclesByDefault && !_worldState.AutoDespawnCorpsesToPool;
 
             for (int i = 0; i < _finishedDeathScratch.Count; i++)
             {
@@ -115,6 +153,7 @@ namespace WolfPack.Ecs
                     meat.Current = 80f;
                     meat.Max = 80f;
                     meat.IsWolfCorpse = true;
+                    meat.DecayTimer = CorpseDecaySeconds;
                 }
                 else
                 {

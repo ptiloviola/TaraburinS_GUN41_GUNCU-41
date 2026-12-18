@@ -24,9 +24,12 @@ namespace WolfPack.UI.Views
         [SerializeField] private Button _dismissSelectedButton;
         [SerializeField] private Button _assignPatrolButton;
         [SerializeField] private Button _cancelPatrolButton;
+        [SerializeField] private Button _toggleCorpseDespawnButton;
+        [SerializeField] private TMP_Text _corpseDespawnButtonText;
 
         private string _lastStatsText = string.Empty;
         private string _lastFormationText = string.Empty;
+        private string _lastCorpseDespawnText = string.Empty;
 
         public event Action<int> OnSpawnRequested;
         public event Action OnResetPackClicked;
@@ -39,6 +42,7 @@ namespace WolfPack.UI.Views
         public event Action OnDismissSelectedClicked;
         public event Action OnAssignPatrolClicked;
         public event Action OnCancelPatrolClicked;
+        public event Action OnToggleCorpseDespawnClicked;
 
         private void OnEnable()
         {
@@ -55,6 +59,7 @@ namespace WolfPack.UI.Views
             if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.AddListener(HandleDismissSelected);
             if (_assignPatrolButton != null) _assignPatrolButton.onClick.AddListener(HandleAssignPatrol);
             if (_cancelPatrolButton != null) _cancelPatrolButton.onClick.AddListener(HandleCancelPatrol);
+            if (_toggleCorpseDespawnButton != null) _toggleCorpseDespawnButton.onClick.AddListener(HandleToggleCorpseDespawn);
         }
 
         private void OnDisable()
@@ -72,6 +77,7 @@ namespace WolfPack.UI.Views
             if (_dismissSelectedButton != null) _dismissSelectedButton.onClick.RemoveListener(HandleDismissSelected);
             if (_assignPatrolButton != null) _assignPatrolButton.onClick.RemoveListener(HandleAssignPatrol);
             if (_cancelPatrolButton != null) _cancelPatrolButton.onClick.RemoveListener(HandleCancelPatrol);
+            if (_toggleCorpseDespawnButton != null) _toggleCorpseDespawnButton.onClick.RemoveListener(HandleToggleCorpseDespawn);
         }
 
         public void SetHeader(string text)
@@ -100,6 +106,15 @@ namespace WolfPack.UI.Views
             }
         }
 
+        public void SetCorpseDespawnLabel(string text)
+        {
+            if (_corpseDespawnButtonText != null && _lastCorpseDespawnText != text)
+            {
+                _lastCorpseDespawnText = text;
+                _corpseDespawnButtonText.text = text;
+            }
+        }
+
         public void SetHint(string text)
         {
             if (_hintText != null && _hintText.text != text)
@@ -121,5 +136,6 @@ namespace WolfPack.UI.Views
         private void HandleDismissSelected() => OnDismissSelectedClicked?.Invoke();
         private void HandleAssignPatrol() => OnAssignPatrolClicked?.Invoke();
         private void HandleCancelPatrol() => OnCancelPatrolClicked?.Invoke();
+        private void HandleToggleCorpseDespawn() => OnToggleCorpseDespawnClicked?.Invoke();
     }
 }
