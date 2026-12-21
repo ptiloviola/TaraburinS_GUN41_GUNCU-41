@@ -54,6 +54,24 @@ namespace WolfPack.Ecs
 
                 bool hasField = isMoving && _flowFieldCache.FindSlot(intent.FlowFieldId) != null;
                 string pathFlag = !isMoving ? "-" : (hasField ? "FF" : "DIRECT");
+                if (aspect.LocomotionManeuverState.Has(entity))
+                {
+                    byte mMode = aspect.LocomotionManeuverState.Get(entity).Mode;
+                    switch (mMode)
+                    {
+                        case LocomotionManeuverState.ModeRunStopSkid: pathFlag = "SKID"; break;
+                        case LocomotionManeuverState.ModeRunBrakeToWalk: pathFlag = "BRAKE2W"; break;
+                        case LocomotionManeuverState.ModePivot90R: pathFlag = "PIVOT90_R"; break;
+                        case LocomotionManeuverState.ModePivot90L: pathFlag = "PIVOT90_L"; break;
+                        case LocomotionManeuverState.ModePivot180R: pathFlag = "PIVOT_R"; break;
+                        case LocomotionManeuverState.ModePivot180L: pathFlag = "PIVOT_L"; break;
+                        case LocomotionManeuverState.ModeSideHopL: pathFlag = "HOP_L"; break;
+                        case LocomotionManeuverState.ModeSideHopR: pathFlag = "HOP_R"; break;
+                        case LocomotionManeuverState.ModeSideStepL: pathFlag = "SIDE_L"; break;
+                        case LocomotionManeuverState.ModeSideStepR: pathFlag = "SIDE_R"; break;
+                        case LocomotionManeuverState.ModeSniffWalk: pathFlag = "SNIFF"; break;
+                    }
+                }
 
                 string stateLabel;
                 if (isDead)

@@ -1,6 +1,7 @@
 using System;
 using Leopotam.EcsProto;
 using UnityEngine;
+using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Input;
 using WolfPack.Units;
@@ -69,6 +70,116 @@ namespace WolfPack.Ecs
                     ambientRevision = amb.Revision;
                 }
 
+                int motionOverrideHash = 0;
+                float motionOverrideFade = 0.10f;
+                float motionOverrideSpeed = 1f;
+                bool motionOverrideForceRestart = false;
+                bool motionOverrideExactStart = false;
+                uint motionOverrideRevision = 0;
+
+                if (!isDying && _aspect.LocomotionManeuverState.Has(entity))
+                {
+                    ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
+                    switch (maneuver.Mode)
+                    {
+                        case LocomotionManeuverState.ModeRunStopSkid:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1RunStopSkid;
+                            motionOverrideFade = 0.08f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeRunBrakeToWalk:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1RunBrakeToWalk;
+                            motionOverrideFade = 0.07f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModePivot90R:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1Pivot90R;
+                            motionOverrideFade = 0.08f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModePivot90L:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1Pivot90L;
+                            motionOverrideFade = 0.08f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModePivot180R:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1Pivot180R;
+                            motionOverrideFade = 0.10f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModePivot180L:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1Pivot180L;
+                            // Honest 0.12s crossfade (no excessive masking) so REQ-M5 can be evaluated cleanly
+                            motionOverrideFade = 0.12f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeSideHopL:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1SideHopL;
+                            motionOverrideFade = 0.06f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeSideHopR:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1SideHopR;
+                            motionOverrideFade = 0.06f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeSideStepL:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1SideStepL;
+                            motionOverrideFade = 0.09f;
+                            // REQ-M4: calibrated to SideStep r03 natural ground speed (0.69 m/s)
+                            motionOverrideSpeed = Mathf.Clamp(Mathf.Abs(vel.SignedLateralGroundSpeed) / 0.69f, 0.70f, 1.85f);
+                            motionOverrideExactStart = false;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeSideStepR:
+                            motionOverrideHash = GameConstants.AnimatorStates.T1SideStepR;
+                            motionOverrideFade = 0.09f;
+                            // REQ-M4: calibrated to SideStep r03 natural ground speed (0.69 m/s)
+                            motionOverrideSpeed = Mathf.Clamp(Mathf.Abs(vel.SignedLateralGroundSpeed) / 0.69f, 0.70f, 1.85f);
+                            motionOverrideExactStart = false;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeSniffWalk:
+                            motionOverrideHash = GameConstants.AnimatorStates.T3SniffWalk;
+                            motionOverrideFade = 0.24f;
+                            motionOverrideSpeed = Mathf.Clamp(vel.RealWorldSpeed / 1.283f, 0.75f, 1.65f);
+                            motionOverrideExactStart = false;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                    }
+                }
+
+                // Ensure Waist offset on SoloInPlace maneuvers (Pivot_180 Waist=0.22m) is never pulled back by tight 0.05m clamps
+                if (motionOverrideHash != 0)
+                {
+                    clampHorizontal = false;
+                    maxHorizontalOffset = Mathf.Max(maxHorizontalOffset, 0.28f);
+                }
+
                 view.SetClampHorizontalMotion(clampHorizontal, maxHorizontalOffset);
 
                 if (_aspect.WolfVitals.Has(entity))
@@ -95,7 +206,13 @@ namespace WolfPack.Ecs
                     isLyingPose,
                     ambientRevision,
                     in balance,
-                    dt);
+                    dt,
+                    motionOverrideHash,
+                    motionOverrideFade,
+                    motionOverrideSpeed,
+                    motionOverrideForceRestart,
+                    motionOverrideExactStart,
+                    motionOverrideRevision);
             }
         }
 

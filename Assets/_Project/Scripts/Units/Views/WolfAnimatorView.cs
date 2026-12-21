@@ -17,6 +17,7 @@ namespace WolfPack.Units
         private const float WalkOrderSpeedMultiplier = 1.25f;
         private const float PawLeverArmMeters = 0.40f;
         private const float MaxTurnBankDegrees = 6.0f;
+        private const float CleanReverseNaturalSpeed = 0.825f;
 
         [SerializeField] private Animator _animator;
 
@@ -124,10 +125,39 @@ namespace WolfPack.Units
             bool isPivotingInPlace = false,
             float reverseStepIntensity = 0f,
             float backwardPushSpeed = 0f,
-            float angularVelocityDegPerSec = 0f)
+            float angularVelocityDegPerSec = 0f,
+            int overrideStateHash = 0,
+            float overridePlaybackSpeed = 1f)
         {
             if (_animator == null || deltaTime <= 0.0001f)
             {
+                return;
+            }
+
+            bool isMotionOverride = overrideStateHash != 0 && _hasCurrentState && _currentStateHash == overrideStateHash;
+            if (isMotionOverride)
+            {
+                _isInTemporaryReverseStep = false;
+                _previousForward = GetFlatForward();
+
+                float clampedOverrideSpeed = Mathf.Clamp(overridePlaybackSpeed, 0.45f, 2.00f);
+                if (IsPhaseExactState(overrideStateHash))
+                {
+                    // Exact phase-locked maneuvers (Run_Stop_Skid, Pivot_180) must track ECS curves 1:1
+                    _animator.speed = clampedOverrideSpeed;
+                }
+                else
+                {
+                    float cadenceExpT = 1f - Mathf.Exp(-10.0f * deltaTime);
+                    _animator.speed = Mathf.Lerp(_animator.speed, clampedOverrideSpeed, cadenceExpT);
+                }
+
+                if (_modelTransform != null)
+                {
+                    _currentBankAngle = Mathf.Lerp(_currentBankAngle, 0f, 1f - Mathf.Exp(-8.0f * deltaTime));
+                    _modelTransform.localRotation = Quaternion.Euler(0f, 0f, _currentBankAngle);
+                }
+
                 return;
             }
 
@@ -247,10 +277,9 @@ namespace WolfPack.Units
                 }
                 else if (isReverseStepping)
                 {
-                    // Proportional nonlinear paw speed matching the backward push speed and its decay
-                    float pushRatio = Mathf.Clamp(backwardPushSpeed / Mathf.Max(1.0f, balance.PatrolWalkSpeed), 0.35f, 1.55f);
-                    float nonlinearCadence = Mathf.Lerp(0.65f, 1.45f, Mathf.Pow(Mathf.Clamp01(pushRatio / 1.4f), 0.8f));
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * walkScale * nonlinearCadence, 0.55f, 1.75f);
+                    // Calibrated to T1_Walk_Reverse_Clean natural ground speed (0.825 m/s)
+                    float pushRatio = Mathf.Clamp(backwardPushSpeed / CleanReverseNaturalSpeed, 0.55f, 1.85f);
+                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * pushRatio, 0.55f, 1.90f);
                 }
                 else
                 {
@@ -310,7 +339,35 @@ namespace WolfPack.Units
             return _animator != null && _animator.HasState(0, stateHash);
         }
 
-        public void CrossFade(int stateHash, float fadeDuration, bool forceRestart = false)
+        /// <summary>
+        /// Phase-aligned transition into LocomotionBlendTree at Move_Walk (Speed=0.33, Turn=0)
+        /// at a specific fixed clip time in seconds (e.g. 0.16s = Move_Walk frame 5/25 after Run_BrakeToWalk).
+        /// </summary>
+        public void CrossFadeToLocomotionWalkPhase(float fixedWalkTimeSeconds, float fadeDuration = 0.08f)
+        {
+            if (_animator == null || !_animator.enabled)
+            {
+                return;
+            }
+
+            int locomotionHash = GameConstants.AnimatorStates.Locomotion;
+            if (!_animator.HasState(0, locomotionHash))
+            {
+                return;
+            }
+
+            _previousStateHash = _currentStateHash;
+            _currentStateHash = locomotionHash;
+            _hasCurrentState = true;
+            _isInTemporaryReverseStep = false;
+
+            // Pre-seed BlendTree directly onto pure Move_Walk so frame 5 phase matches immediately
+            _animator.SetFloat(GameConstants.AnimatorStates.SpeedParam, WalkBlendY);
+            _animator.SetFloat(GameConstants.AnimatorStates.TurnParam, 0f);
+            _animator.CrossFadeInFixedTime(locomotionHash, Mathf.Clamp(fadeDuration, 0.04f, 0.14f), 0, fixedWalkTimeSeconds);
+        }
+
+        public void CrossFade(int stateHash, float fadeDuration, bool forceRestart = false, bool disableMicroOffset = false)
         {
             if (_animator == null || !_animator.enabled)
             {
@@ -336,6 +393,15 @@ namespace WolfPack.Units
             {
                 effectiveFade = 0.08f;
             }
+            else if (IsPhaseExactState(stateHash))
+            {
+                effectiveFade = Mathf.Clamp(fadeDuration, 0.05f, 0.14f);
+            }
+            else if (IsPhaseExactState(_previousStateHash))
+            {
+                // Keep clean, honest exit crossfades without excessive masking
+                effectiveFade = Mathf.Clamp(fadeDuration, 0.07f, 0.14f);
+            }
             else if (IsLyingOrLongIdle(_previousStateHash))
             {
                 effectiveFade = Mathf.Clamp(fadeDuration, 0.10f, 0.18f);
@@ -352,7 +418,12 @@ namespace WolfPack.Units
                 // Snappier transition out of Locomotion when braking to a stop
                 effectiveFade = Mathf.Min(fadeDuration, 0.11f);
             }
-            if (_rng != null && IsLoopingState(stateHash))
+
+            if (disableMicroOffset || IsPhaseExactState(stateHash))
+            {
+                _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, 0f);
+            }
+            else if (_rng != null && IsLoopingState(stateHash))
             {
                 float randomTimeOffsetSeconds = (float)_rng.NextDouble() * 2.20f;
                 _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, randomTimeOffsetSeconds);
@@ -427,7 +498,33 @@ namespace WolfPack.Units
                    || stateHash == GameConstants.AnimatorStates.AttackWalkCurveR
                    || stateHash == GameConstants.AnimatorStates.Wait
                    || stateHash == GameConstants.AnimatorStates.WaitRandomELoop
-                   || stateHash == GameConstants.AnimatorStates.EatLoop;
+                   || stateHash == GameConstants.AnimatorStates.EatLoop
+                   || stateHash == GameConstants.AnimatorStates.T1SideStepL
+                   || stateHash == GameConstants.AnimatorStates.T1SideStepR
+                   || stateHash == GameConstants.AnimatorStates.T1WalkReverseClean
+                   || stateHash == GameConstants.AnimatorStates.T3SniffWalk
+                   || stateHash == GameConstants.AnimatorStates.T2DragHeavyLoop
+                   || stateHash == GameConstants.AnimatorStates.T2WalkCarryMouth
+                   || stateHash == GameConstants.AnimatorStates.T4DigSnow;
+        }
+
+        private static bool IsPhaseExactState(int stateHash)
+        {
+            return stateHash == GameConstants.AnimatorStates.T1RunStopSkid
+                   || stateHash == GameConstants.AnimatorStates.T1RunBrakeToWalk
+                   || stateHash == GameConstants.AnimatorStates.T1Pivot90R
+                   || stateHash == GameConstants.AnimatorStates.T1Pivot90L
+                   || stateHash == GameConstants.AnimatorStates.T1Pivot180R
+                   || stateHash == GameConstants.AnimatorStates.T1Pivot180L
+                   || stateHash == GameConstants.AnimatorStates.T1SideHopL
+                   || stateHash == GameConstants.AnimatorStates.T1SideHopR
+                   || stateHash == GameConstants.AnimatorStates.T2PounceLunge
+                   || stateHash == GameConstants.AnimatorStates.T2PickupGrabMouth
+                   || stateHash == GameConstants.AnimatorStates.T2DropDepositMouth
+                   || stateHash == GameConstants.AnimatorStates.T2DragHeavyStart
+                   || stateHash == GameConstants.AnimatorStates.T2DragHeavyEnd
+                   || stateHash == GameConstants.AnimatorStates.T4LieDownCurlStart
+                   || stateHash == GameConstants.AnimatorStates.T3StretchAfterSleep;
         }
 
         private static bool IsStandingIdleState(int stateHash)

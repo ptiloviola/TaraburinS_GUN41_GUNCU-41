@@ -42,6 +42,7 @@ namespace WolfPack.Ecs
         public ProtoPool<PathGuidance> PathGuidance = new ProtoPool<PathGuidance>(600);
         public ProtoPool<SteeringState> SteeringState = new ProtoPool<SteeringState>(600);
         public ProtoPool<SteeringOutput> SteeringOutput = new ProtoPool<SteeringOutput>(600);
+        public ProtoPool<LocomotionManeuverState> LocomotionManeuverState = new ProtoPool<LocomotionManeuverState>(600);
         public ProtoPool<WolfViewRef> WolfViewRef = new ProtoPool<WolfViewRef>(600);
 
         public ProtoPool<EnemyHealth> EnemyHealth = new ProtoPool<EnemyHealth>(64);

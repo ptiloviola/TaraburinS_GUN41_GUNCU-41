@@ -144,6 +144,7 @@ namespace WolfPack.Ecs
                 }
 
                 guidance.DesiredPathDir = smoothedDir;
+                guidance.RawTargetPathDir = rawTargetDir;
                 guidance.UpcomingBendDeg = upcomingBendDeg;
                 guidance.UpcomingBendDist = upcomingBendDist;
                 guidance.FrontalWallDist = frontalWallDist;

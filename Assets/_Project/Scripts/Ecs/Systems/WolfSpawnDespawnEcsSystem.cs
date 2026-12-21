@@ -230,6 +230,7 @@ namespace WolfPack.Ecs
 
                 ref PathGuidance guidance = ref _aspect.PathGuidance.Add(entity);
                 guidance.DesiredPathDir = forward;
+                guidance.RawTargetPathDir = forward;
                 guidance.UpcomingBendDeg = 0f;
                 guidance.UpcomingBendDist = UnlimitedContactCap;
                 guidance.FrontalWallDist = UnlimitedContactCap;
@@ -245,6 +246,9 @@ namespace WolfPack.Ecs
                 steerOut = default;
                 steerOut.SpeedCapMultiplier = 1f;
                 steerOut.ForwardContactSpeedCap = UnlimitedContactCap;
+
+                ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Add(entity);
+                maneuver = default;
 
                 WolfEcsView view = _worldState.WolfViewPool.Spawn(spawnPos, rot);
                 view.BindEntity((int)entity, visualScale, rng, vitals.CoatVariation);

@@ -358,6 +358,7 @@ namespace WolfPack.Ecs
         public float RealWorldSpeed;
         public float SignedForwardGroundSpeed;
         public float LateralGroundSpeed;
+        public float SignedLateralGroundSpeed;
         public float AngularVelocity;
         public float TurnNormalized;
         public float TurnSharpness;
@@ -409,6 +410,7 @@ namespace WolfPack.Ecs
     public struct PathGuidance
     {
         public Vector3 DesiredPathDir;
+        public Vector3 RawTargetPathDir;
         public float UpcomingBendDeg;
         public float UpcomingBendDist;
         public float FrontalWallDist;
@@ -453,6 +455,40 @@ namespace WolfPack.Ecs
         public bool IsOvertakingClearFlank;
         public bool HasForwardContact;
         public float ForwardContactSpeedCap;
+    }
+
+    /// <summary>
+    /// Extended locomotion & maneuver synchronization state (WolfPack_Animations_v1 / v1.1 Stage 1).
+    /// Drives phase-locked one-shots (Run_Stop_Skid, Run_BrakeToWalk, Pivot_90_L/R, Pivot_180_L/R, SideHop_L/R)
+    /// and directional/contextual loops (SideStep_L/R r03, Sniff_Walk) with zero GC allocations.
+    /// </summary>
+    public struct LocomotionManeuverState
+    {
+        public const byte ModeNone = 0;
+        public const byte ModeRunStopSkid = 1;
+        public const byte ModePivot180R = 2;
+        public const byte ModePivot180L = 3;
+        public const byte ModeSideStepL = 4;
+        public const byte ModeSideStepR = 5;
+        public const byte ModeSniffWalk = 6;
+        public const byte ModePivot90R = 7;
+        public const byte ModePivot90L = 8;
+        public const byte ModeRunBrakeToWalk = 9;
+        public const byte ModeSideHopL = 10;
+        public const byte ModeSideHopR = 11;
+
+        public byte Mode;
+        public float Elapsed;
+        public float Duration;
+        public float StartYawDeg;
+        public float TargetDeltaYawDeg;
+        public float EntrySpeed;
+        public float ExitSpeed;
+        public float Cooldown;
+        public float SniffCooldown;
+        public float SideStepHoldTimer;
+        public Vector3 HopDir;
+        public uint Revision;
     }
 
     /// <summary>

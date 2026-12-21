@@ -47,6 +47,48 @@ namespace WolfPack.Infrastructure
             public static readonly int Standup = Animator.StringToHash("Standup");
             public static readonly int Dead = Animator.StringToHash("Dead");
             public static readonly int Appear = Animator.StringToHash("Appear");
+
+            // WolfPack_Animations_v1 / v1.1 — Stage 1: Extended Locomotion & Maneuvers
+            public static readonly int T1RunStopSkid = Animator.StringToHash("T1_Run_Stop_Skid");
+            public static readonly int T1RunBrakeToWalk = Animator.StringToHash("T1_Run_BrakeToWalk");
+            public static readonly int T1SideStepL = Animator.StringToHash("T1_SideStep_L");
+            public static readonly int T1SideStepR = Animator.StringToHash("T1_SideStep_R");
+            public static readonly int T1SideHopL = Animator.StringToHash("T1_SideHop_L");
+            public static readonly int T1SideHopR = Animator.StringToHash("T1_SideHop_R");
+            public static readonly int T1Pivot90R = Animator.StringToHash("T1_Pivot_90_R");
+            public static readonly int T1Pivot90L = Animator.StringToHash("T1_Pivot_90_L");
+            public static readonly int T1Pivot180R = Animator.StringToHash("T1_Pivot_180_R");
+            public static readonly int T1Pivot180L = Animator.StringToHash("T1_Pivot_180_L");
+            public static readonly int T1WalkReverseClean = Animator.StringToHash("T1_Walk_Reverse_Clean");
+            public static readonly int T3SniffWalk = Animator.StringToHash("T3_Sniff_Walk");
+
+            // WolfPack_Animations_v1 — Stage 2: Combat, Duels, Reactions & Deaths
+            public static readonly int T2BiteShakeNarrow = Animator.StringToHash("T2_BiteShake_Narrow");
+            public static readonly int T2BiteShakeWide = Animator.StringToHash("T2_BiteShake_Wide");
+            public static readonly int T2RearUpAttack = Animator.StringToHash("T2_RearUpAttack");
+            public static readonly int T2PounceLunge = Animator.StringToHash("T2_Pounce_Lunge");
+            public static readonly int T3StaggerBulletHit = Animator.StringToHash("T3_Stagger_BulletHit");
+            public static readonly int T2DeathShotKnockback = Animator.StringToHash("T2_Death_ShotKnockback");
+            public static readonly int T2DeathSideB = Animator.StringToHash("T2_Death_Side_B");
+
+            // WolfPack_Animations_v1 — Stage 3: Carry & Drag Sequences
+            public static readonly int T2PickupGrabMouth = Animator.StringToHash("T2_Pickup_Grab_Mouth");
+            public static readonly int T2WalkCarryMouth = Animator.StringToHash("T2_Walk_CarryMouth");
+            public static readonly int T2DropDepositMouth = Animator.StringToHash("T2_Drop_Deposit_Mouth");
+            public static readonly int T2DragHeavyStart = Animator.StringToHash("T2_DragHeavy_Start");
+            public static readonly int T2DragHeavyLoop = Animator.StringToHash("T2_DragHeavy_Loop");
+            public static readonly int T2DragHeavyEnd = Animator.StringToHash("T2_DragHeavy_End");
+
+            // WolfPack_Animations_v1 — Stage 4: Social & Rest
+            public static readonly int T3SubmissiveCower = Animator.StringToHash("T3_Submissive_Cower");
+            public static readonly int T3SubmissiveCowerTremble = Animator.StringToHash("T3_Submissive_Cower_Tremble");
+            public static readonly int T3AlphaIntimidate = Animator.StringToHash("T3_Alpha_Intimidate");
+            public static readonly int T3ShakeOffSnow = Animator.StringToHash("T3_ShakeOff_Snow");
+            public static readonly int T4LieDownCurlStart = Animator.StringToHash("T4_LieDown_Curl_St");
+            public static readonly int T3StretchAfterSleep = Animator.StringToHash("T3_Stretch_AfterSleep");
+            public static readonly int T4DigSnow = Animator.StringToHash("T4_Dig_Snow");
+            public static readonly int T4PlayBow = Animator.StringToHash("T4_PlayBow");
+            public static readonly int T4HowlChorusB = Animator.StringToHash("T4_Howl_Chorus_B");
         }
 
         public static class BoneNames

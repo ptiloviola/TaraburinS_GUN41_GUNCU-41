@@ -840,13 +840,26 @@ namespace WolfPack.Ecs
             steer.IsSprintGaitActive = false;
             steer.GaitHoldTimer = Mathf.Max(steer.GaitHoldTimer, 0.35f);
 
-            // Feed real impact push into animator metrics so wolves step backward/react with paws
-            // ONLY on genuine head-on backward pushes (no moonwalking on light sideways grazes!)
+            // Feed real impact push into animator metrics so wolves react organically with paws:
+            // - predominantly head-on backward push -> T1_Walk_Reverse_Clean (reverse step)
+            // - predominantly sideways fast shove (>= 1.35 m/s) -> T1_SideHop_L / T1_SideHop_R (REQ-M3)
+            // - predominantly sideways moderate shove -> T1_SideStep_L / T1_SideStep_R r03 (REQ-M4, 0.69 m/s)
+            // Game physics (OBB depenetration) is NOT modified for animation.
+            Vector3 rightFwd = new Vector3(heading.Forward.z, 0f, -heading.Forward.x);
             float fwdDotPush = Vector3.Dot(heading.Forward, pushDir);
+            float latDotPush = Vector3.Dot(rightFwd, pushDir);
             float signedPushSpeed = pushSpeed * fwdDotPush;
-            vel.RealWorldSpeed = Mathf.Max(vel.RealWorldSpeed, Mathf.Min(pushSpeed, 4.0f));
+            float signedLatPushSpeed = Mathf.Clamp(pushSpeed * latDotPush, -4.0f, 4.0f);
+            float latSmoothT = 1f - Mathf.Exp(-12.0f * dt);
 
-            if (fwdDotPush < ReverseStepBackwardDotThreshold)
+            vel.RealWorldSpeed = Mathf.Max(vel.RealWorldSpeed, Mathf.Min(pushSpeed, 4.0f));
+            vel.SignedLateralGroundSpeed = Mathf.Lerp(vel.SignedLateralGroundSpeed, signedLatPushSpeed, latSmoothT);
+            vel.LateralGroundSpeed = Mathf.Max(vel.LateralGroundSpeed, Mathf.Abs(vel.SignedLateralGroundSpeed));
+
+            bool isPredominantlySideways = Mathf.Abs(latDotPush) >= 0.45f
+                                           && Mathf.Abs(latDotPush) >= Mathf.Abs(fwdDotPush);
+
+            if (!isPredominantlySideways && fwdDotPush < ReverseStepBackwardDotThreshold)
             {
                 float backSpd = Mathf.Min(-signedPushSpeed, 3.8f);
                 vel.SignedForwardGroundSpeed = Mathf.Min(vel.SignedForwardGroundSpeed, -backSpd);
@@ -858,6 +871,66 @@ namespace WolfPack.Ecs
                 }
 
                 vel.ForwardSpeed = Mathf.Min(vel.ForwardSpeed, 1.4f);
+            }
+            else if (isPredominantlySideways
+                     && pushSpeed >= 0.35f
+                     && _aspect.LocomotionManeuverState.Has(entity)
+                     && !_aspect.DeadWolfState.Has(entity)
+                     && !_aspect.DuelState.Has(entity)
+                     && !_aspect.HowlState.Has(entity)
+                     && !_aspect.ReturningToBaseState.Has(entity))
+            {
+                bool isStationaryLocked = false;
+                if (_aspect.AmbientAnimState.Has(entity))
+                {
+                    ref AmbientAnimState amb = ref _aspect.AmbientAnimState.Get(entity);
+                    isStationaryLocked = amb.IsLyingPose || amb.ClampHorizontalMotion;
+                }
+
+                if (!isStationaryLocked)
+                {
+                    ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
+                    bool inLockedPhase = maneuver.Mode == LocomotionManeuverState.ModeRunStopSkid
+                                         || maneuver.Mode == LocomotionManeuverState.ModeRunBrakeToWalk
+                                         || maneuver.Mode == LocomotionManeuverState.ModePivot90R
+                                         || maneuver.Mode == LocomotionManeuverState.ModePivot90L
+                                         || maneuver.Mode == LocomotionManeuverState.ModePivot180R
+                                         || maneuver.Mode == LocomotionManeuverState.ModePivot180L
+                                         || maneuver.Mode == LocomotionManeuverState.ModeSideHopL
+                                         || maneuver.Mode == LocomotionManeuverState.ModeSideHopR;
+                    if (!inLockedPhase)
+                    {
+                        bool isRightPush = signedLatPushSpeed >= 0f;
+                        if (pushSpeed >= 1.35f && maneuver.Cooldown <= 0f)
+                        {
+                            // REQ-M3: energetic lateral SideHop on fast dynamic obstacle shove
+                            maneuver.Mode = isRightPush
+                                ? LocomotionManeuverState.ModeSideHopR
+                                : LocomotionManeuverState.ModeSideHopL;
+                            maneuver.Elapsed = 0f;
+                            maneuver.Duration = 0.500f;
+                            maneuver.HopDir = isRightPush ? rightFwd : -rightFwd;
+                            maneuver.SideStepHoldTimer = 0f;
+                            maneuver.Revision++;
+                            vel.ForwardSpeed = Mathf.Min(vel.ForwardSpeed, 0.55f);
+                        }
+                        else
+                        {
+                            // REQ-M4: smooth SideStep r03 on moderate lateral displacement
+                            byte targetSide = isRightPush
+                                ? LocomotionManeuverState.ModeSideStepR
+                                : LocomotionManeuverState.ModeSideStepL;
+                            if (maneuver.Mode != targetSide)
+                            {
+                                maneuver.Mode = targetSide;
+                                maneuver.Revision++;
+                            }
+
+                            maneuver.SideStepHoldTimer = 0f;
+                            vel.ForwardSpeed = Mathf.Min(vel.ForwardSpeed, 0.75f);
+                        }
+                    }
+                }
             }
 
             // Trigger a goal-aligned tangential bypass maneuver ONLY when no escape maneuver is already running

@@ -25,6 +25,8 @@ namespace WolfPack.Units
         private bool _lastPatrolling;
         private bool _isClampHorizontalMotion;
         private uint _lastAmbientRevision;
+        private int _activeMotionOverrideHash;
+        private uint _lastMotionOverrideRevision;
 
         public Transform CachedTransform => _cachedTransform != null ? _cachedTransform : (_cachedTransform = transform);
         public int BoundEntityId => _boundEntityId;
@@ -53,6 +55,8 @@ namespace WolfPack.Units
             _lastPatrolling = false;
             _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
+            _activeMotionOverrideHash = 0;
+            _lastMotionOverrideRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
@@ -72,6 +76,8 @@ namespace WolfPack.Units
             _lastPatrolling = false;
             _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
+            _activeMotionOverrideHash = 0;
+            _lastMotionOverrideRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
@@ -91,6 +97,8 @@ namespace WolfPack.Units
             _lastPatrolling = false;
             _isClampHorizontalMotion = false;
             _lastAmbientRevision = 0;
+            _activeMotionOverrideHash = 0;
+            _lastMotionOverrideRevision = 0;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
@@ -201,8 +209,53 @@ namespace WolfPack.Units
             bool isLyingPose,
             uint ambientRevision,
             in WolfBalanceData balance,
-            float deltaTime)
+            float deltaTime,
+            int motionOverrideHash = 0,
+            float motionOverrideFade = 0.10f,
+            float motionOverrideSpeed = 1f,
+            bool motionOverrideForceRestart = false,
+            bool motionOverrideExactStart = false,
+            uint motionOverrideRevision = 0)
         {
+            bool hasValidOverride = motionOverrideHash != 0 && _animatorView.HasState(motionOverrideHash);
+            if (hasValidOverride)
+            {
+                bool changed = motionOverrideHash != _activeMotionOverrideHash
+                               || motionOverrideRevision != _lastMotionOverrideRevision;
+                if (changed)
+                {
+                    _activeMotionOverrideHash = motionOverrideHash;
+                    _lastMotionOverrideRevision = motionOverrideRevision;
+                    _isInLocomotionState = false;
+                    _animatorView.CrossFade(
+                        motionOverrideHash,
+                        motionOverrideFade > 0.005f ? motionOverrideFade : 0.10f,
+                        motionOverrideForceRestart,
+                        motionOverrideExactStart);
+                }
+
+                _animatorView.UpdateLocomotion(
+                    realWorldSpeed,
+                    in balance,
+                    deltaTime,
+                    explicitTurnNormalized: 0f,
+                    turnSharpness: 0f,
+                    isPivotingInPlace: false,
+                    reverseStepIntensity: 0f,
+                    backwardPushSpeed: 0f,
+                    angularVelocityDegPerSec: angularVelocityDegPerSec,
+                    overrideStateHash: _activeMotionOverrideHash,
+                    overridePlaybackSpeed: motionOverrideSpeed);
+                return;
+            }
+
+            int previousOverrideHash = _activeMotionOverrideHash;
+            bool exitedOverride = previousOverrideHash != 0;
+            if (exitedOverride)
+            {
+                _activeMotionOverrideHash = 0;
+            }
+
             float fwdGround = Mathf.Max(0f, signedForwardGroundSpeed);
             // Drive paw animation from true total ground displacement (including sideways pushes/turns)
             // so wolves never glide like frozen statues without paw motion!
@@ -216,17 +269,42 @@ namespace WolfPack.Units
             // Lying/sleeping and melee-striking wolves ignore tiny crowd jostling so their pose/bite isn't interrupted
             float wakeSpeedThreshold = (isLyingPose || _isClampHorizontalMotion) ? 0.55f : 0.14f;
             bool shouldPlayLocomotion = isMoving || visualSpeed > wakeSpeedThreshold || isPivotingInPlace || reverseStepIntensity > 0.06f;
-            if (shouldPlayLocomotion != _isInLocomotionState)
+            if (exitedOverride || shouldPlayLocomotion != _isInLocomotionState)
             {
                 _isInLocomotionState = shouldPlayLocomotion;
                 if (shouldPlayLocomotion)
                 {
-                    _animatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, balance.DefaultCrossFadeDuration);
+                    if (previousOverrideHash == GameConstants.AnimatorStates.T1RunBrakeToWalk)
+                    {
+                        // Exact phase handoff from Run_BrakeToWalk into Move_Walk frame 5/25 (0.16s)
+                        _animatorView.CrossFadeToLocomotionWalkPhase(0.16f, 0.08f);
+                    }
+                    else
+                    {
+                        float enterFade = previousOverrideHash == GameConstants.AnimatorStates.T3SniffWalk
+                            ? 0.24f
+                            : (previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90R
+                               || previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90L
+                               || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopL
+                               || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopR
+                                ? 0.09f
+                                : (exitedOverride ? 0.12f : balance.DefaultCrossFadeDuration));
+                        _animatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, enterFade);
+                    }
                 }
                 else
                 {
                     int targetHash = ambientStateHash != 0 ? ambientStateHash : GameConstants.AnimatorStates.Wait;
-                    float fade = ambientCrossFadeDuration > 0.005f ? ambientCrossFadeDuration : balance.DefaultCrossFadeDuration;
+                    float fade = previousOverrideHash == GameConstants.AnimatorStates.T3SniffWalk
+                        ? 0.24f
+                        : (previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90R
+                           || previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90L
+                           || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopL
+                           || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopR
+                            ? 0.09f
+                            : (exitedOverride
+                                ? 0.12f
+                                : (ambientCrossFadeDuration > 0.005f ? ambientCrossFadeDuration : balance.DefaultCrossFadeDuration)));
                     _animatorView.CrossFade(targetHash, fade, ambientForceRestart);
                     _lastAmbientRevision = ambientRevision;
                 }
