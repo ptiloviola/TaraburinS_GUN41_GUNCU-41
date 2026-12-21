@@ -24,6 +24,11 @@ namespace WolfPack.Editor
     public static class WolfEcsSceneSetupTool
     {
         private const string WolfFbxPath = "Assets/_Project/Models/toon-wolf-animated/source/Wolf.fbx";
+        private const string BakedFurMeshPath = "Assets/_Project/Models/WolfBody_FurData.asset";
+        private const string StylizedArtMatPath = "Assets/_Project/Materials/Mat_WolfStylizedArt.mat";
+        private const string AnisoCoatMatPath = "Assets/_Project/Materials/Mat_WolfAnisoCoat.mat";
+        private const string RealisticFurMatPath = "Assets/_Project/Materials/Mat_WolfRealisticFur.mat";
+        private const string WolfEyeMatPath = "Assets/_Project/Materials/Mat_WolfEye.mat";
         private const string AnimatorControllerPath = "Assets/_Project/Animations/WolfAnimatorController.controller";
         private const string WolfEcsPrefabPath = "Assets/_Project/Prefabs/Units/WolfUnitEcs.prefab";
         private const string OrderMarkerPrefabPath = "Assets/_Project/Prefabs/WorldTargets/OrderMarker.prefab";
@@ -71,6 +76,7 @@ namespace WolfPack.Editor
             ChunkBurstVfxView chunkBurstVfxPrefab = LoadRequiredComponent<ChunkBurstVfxView>(ChunkBurstVfxPrefabPath);
 
             WolfEcsView wolfEcsPrefab = CreateOrUpdateWolfEcsPrefab(controller);
+            OptimizeGroundDecalPrefab(GroundDecalPrefabPath);
             AnimatorController hunterController = CreateOrUpdateHunterAnimatorController();
             AnimatorController sheepController = CreateOrUpdateSheepAnimatorController();
             AssetDatabase.SaveAssets();
@@ -147,6 +153,71 @@ namespace WolfPack.Editor
                 WolfAnimatorView animatorView = visualPivot.AddComponent<WolfAnimatorView>();
                 WolfProjectSetupTool.SetSerializedReference(animatorView, "_animator", animator);
 
+                // Phase 2.1b: Wire baked fur mesh (UV2=restPos+weight, UV3=restNormal) + WolfCoatVisual (Stylized/AnisoCoat/32-shell LOD + Eye LOD)
+                Mesh bakedFurMesh = AssetDatabase.LoadAssetAtPath<Mesh>(BakedFurMeshPath);
+                Material anisoCoatMat = AssetDatabase.LoadAssetAtPath<Material>(AnisoCoatMatPath);
+                Material stylizedArtMat = AssetDatabase.LoadAssetAtPath<Material>(StylizedArtMatPath);
+                Material realisticFurMat = AssetDatabase.LoadAssetAtPath<Material>(RealisticFurMatPath);
+                Material wolfEyeMat = AssetDatabase.LoadAssetAtPath<Material>(WolfEyeMatPath);
+
+                SkinnedMeshRenderer bodyRenderer = null;
+                SkinnedMeshRenderer eyeRenderer = null;
+                SkinnedMeshRenderer[] skinnedRenderers = modelInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                for (int sIdx = 0; sIdx < skinnedRenderers.Length; sIdx++)
+                {
+                    SkinnedMeshRenderer smr = skinnedRenderers[sIdx];
+                    if (smr.name.IndexOf("Eye", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        eyeRenderer = smr;
+                    }
+                    else if (bodyRenderer == null)
+                    {
+                        bodyRenderer = smr;
+                    }
+                }
+
+                Material originalBodyMat = bodyRenderer != null ? bodyRenderer.sharedMaterial : null;
+                Material originalEyeMat = eyeRenderer != null ? eyeRenderer.sharedMaterial : null;
+
+                if (bodyRenderer != null)
+                {
+                    if (bakedFurMesh != null)
+                    {
+                        bodyRenderer.sharedMesh = bakedFurMesh;
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[WolfEcsSceneSetupTool] '{BakedFurMeshPath}' not found. Run 'Tools/Wolf Pack/Setup Wolf Look-Dev Scene' first for optimal fur/coat shaders.");
+                    }
+
+                    if (anisoCoatMat != null)
+                    {
+                        bodyRenderer.sharedMaterial = anisoCoatMat;
+                    }
+                }
+
+                if (eyeRenderer != null)
+                {
+                    eyeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    eyeRenderer.receiveShadows = false;
+                    eyeRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    eyeRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                    if (wolfEyeMat != null)
+                    {
+                        eyeRenderer.sharedMaterial = wolfEyeMat;
+                    }
+                }
+
+                WolfCoatVisual coatVisual = root.AddComponent<WolfCoatVisual>();
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_bodyRenderer", bodyRenderer);
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_eyeRenderer", eyeRenderer);
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_anisoCoatMaterial", anisoCoatMat);
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_stylizedArtMaterial", stylizedArtMat);
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_realisticFurMaterial", realisticFurMat);
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_originalBodyMaterial", originalBodyMat);
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_wolfEyeMaterial", wolfEyeMat);
+                WolfProjectSetupTool.SetSerializedReference(coatVisual, "_originalEyeMaterial", originalEyeMat);
+
                 GameObject ring = new GameObject("SelectionRing");
                 ring.transform.SetParent(root.transform, false);
                 ring.transform.localPosition = new Vector3(0f, 0.08f, 0f);
@@ -172,15 +243,25 @@ namespace WolfPack.Editor
                 rankRenderer.sharedMaterial = rankMat;
                 rankRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 rankRenderer.receiveShadows = false;
+                rankRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                rankRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
                 WolfRankIndicatorView rankIndicatorView = rankCube.AddComponent<WolfRankIndicatorView>();
                 WolfProjectSetupTool.SetSerializedReference(rankIndicatorView, "_cubeRenderer", rankRenderer);
 
                 WorldHealthBarView wolfHealthBar = WolfProjectSetupTool.AttachWorldHealthBar(root.transform, 1.65f, barBgMat, wolfHpFillMat);
                 wolfHealthBar.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
+                Renderer[] hpRenderers = wolfHealthBar.GetComponentsInChildren<Renderer>(true);
+                for (int rIdx = 0; rIdx < hpRenderers.Length; rIdx++)
+                {
+                    hpRenderers[rIdx].lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    hpRenderers[rIdx].reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                }
 
-                // Mini red Patrol Flag icon floating above patrolling scouts (hidden by default, no shadows!)
+                // Mini red Patrol Flag icon floating above patrolling scouts (hidden by default, no shadows/probes, GPU instanced!)
                 Material flagPoleMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_PatrolFlagPole.mat", new Color(0.82f, 0.85f, 0.90f, 1f));
                 Material flagClothMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_PatrolFlagRed.mat", new Color(0.92f, 0.16f, 0.14f, 1f));
+                EnableGpuInstancing(flagPoleMat);
+                EnableGpuInstancing(flagClothMat);
                 GameObject patrolFlagIcon = new GameObject("PatrolFlagIndicator");
                 patrolFlagIcon.transform.SetParent(root.transform, false);
                 patrolFlagIcon.transform.localPosition = new Vector3(0.38f, 2.02f, 0f);
@@ -191,6 +272,8 @@ namespace WolfPack.Editor
                 {
                     miniFlagRenderers[rIdx].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     miniFlagRenderers[rIdx].receiveShadows = false;
+                    miniFlagRenderers[rIdx].lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    miniFlagRenderers[rIdx].reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
                 }
                 patrolFlagIcon.SetActive(false);
 
@@ -200,6 +283,7 @@ namespace WolfPack.Editor
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_healthBarView", wolfHealthBar);
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_bodyCollider", collider);
                 WolfProjectSetupTool.SetSerializedReference(ecsView, "_patrolFlagIndicator", patrolFlagIcon);
+                WolfProjectSetupTool.SetSerializedReference(ecsView, "_coatVisual", coatVisual);
 
                 GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, WolfEcsPrefabPath);
                 return savedPrefab.GetComponent<WolfEcsView>();
@@ -427,7 +511,7 @@ namespace WolfPack.Editor
 
             TMP_Text hintText = WolfProjectSetupTool.CreateLabel(
                 panelGo.transform,
-                "ЛКМ/Рамка: выбор | Space: всех | Del: распустить | K: тест урона\nПКМ: строй/атака/еда | F: атака-ход | F1-F4: оверлеи",
+                "ЛКМ/Рамка: выбор | Space: всех | V: орбита волка | K: урон\nПКМ: строй/атака/еда | F: атака-ход | F1-F5: баланс/оверлеи",
                 11.5f,
                 FontStyles.Italic,
                 new Color(0.75f, 0.82f, 0.90f, 1f),
@@ -651,6 +735,12 @@ namespace WolfPack.Editor
             Material lettuceMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerLettuce.mat", new Color(0.22f, 0.70f, 0.22f, 1f));
             Material cheeseMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerCheese.mat", new Color(0.98f, 0.78f, 0.12f, 1f));
             Material sesameMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_BurgerSesame.mat", new Color(0.98f, 0.94f, 0.78f, 1f));
+            EnableGpuInstancing(stemMat);
+            EnableGpuInstancing(bunMat);
+            EnableGpuInstancing(pattyMat);
+            EnableGpuInstancing(lettuceMat);
+            EnableGpuInstancing(cheeseMat);
+            EnableGpuInstancing(sesameMat);
             Material barBgMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarBg.mat", new Color(0.12f, 0.12f, 0.14f, 1f));
             Material barFillMat = WolfProjectSetupTool.CreateOrLoadColorMaterial("Assets/_Project/Materials/Mat_HealthBarGold.mat", new Color(0.96f, 0.76f, 0.18f, 1f));
 
@@ -1121,6 +1211,65 @@ namespace WolfPack.Editor
 
             scenes.Add(new EditorBuildSettingsScene(scenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        private static void EnableGpuInstancing(Material mat)
+        {
+            if (mat != null && !mat.enableInstancing)
+            {
+                mat.enableInstancing = true;
+                EditorUtility.SetDirty(mat);
+            }
+        }
+
+        private static void OptimizeGroundDecalPrefab(string prefabPath)
+        {
+            GameObject prefabContents = PrefabUtility.LoadPrefabContents(prefabPath);
+            if (prefabContents == null)
+            {
+                return;
+            }
+
+            try
+            {
+                bool changed = false;
+                Renderer[] renderers = prefabContents.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Renderer r = renderers[i];
+                    if (r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
+                    {
+                        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        changed = true;
+                    }
+                    if (r.receiveShadows)
+                    {
+                        r.receiveShadows = false;
+                        changed = true;
+                    }
+                    if (r.lightProbeUsage != UnityEngine.Rendering.LightProbeUsage.Off)
+                    {
+                        r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                        changed = true;
+                    }
+                    if (r.reflectionProbeUsage != UnityEngine.Rendering.ReflectionProbeUsage.Off)
+                    {
+                        r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                        changed = true;
+                    }
+
+                    EnableGpuInstancing(r.sharedMaterial);
+                }
+
+                if (changed)
+                {
+                    PrefabUtility.SaveAsPrefabAsset(prefabContents, prefabPath);
+                }
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(prefabContents);
+            }
         }
 
         private static T LoadRequiredAsset<T>(string path) where T : UnityEngine.Object

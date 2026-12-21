@@ -2,7 +2,9 @@ using System;
 using Leopotam.EcsProto;
 using UnityEngine;
 using WolfPack.Infrastructure.Balance;
+using WolfPack.Input;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 
 namespace WolfPack.Ecs
 {
@@ -11,6 +13,7 @@ namespace WolfPack.Ecs
         private readonly WolfPackAspect _aspect;
         private readonly RuntimeBalanceService _balanceService;
         private readonly Camera _sceneCamera;
+        private readonly RtsCameraController _rtsCameraController;
 
         public WolfViewSyncEcsSystem(
             WolfPackAspect aspect,
@@ -20,6 +23,7 @@ namespace WolfPack.Ecs
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
+            _rtsCameraController = _sceneCamera.GetComponent<RtsCameraController>();
         }
 
         public void Run()
@@ -98,7 +102,25 @@ namespace WolfPack.Ecs
         public void LateRun()
         {
             float dt = Time.deltaTime;
-            Quaternion cameraRot = _sceneCamera.transform.rotation;
+            Transform camTransform = _sceneCamera.transform;
+            Quaternion cameraRot = camTransform.rotation;
+            Vector3 cameraPos = camTransform.position;
+
+            ref readonly PackVfxBalanceData vfx = ref _balanceService.Vfx;
+            WolfShaderStyle shaderStyle = (WolfShaderStyle)Mathf.Clamp(vfx.WolfShaderStyleIndex, 0, 4);
+            bool allowHeroFur = shaderStyle == WolfShaderStyle.AutoLodAnisoAndFur
+                || shaderStyle == WolfShaderStyle.AutoLodStylizedAndFur;
+            float furLodDistSq = vfx.WolfFurLodDistanceMeters > 0.01f
+                ? vfx.WolfFurLodDistanceMeters * vfx.WolfFurLodDistanceMeters
+                : -1f;
+            int maxHeroFur = Mathf.Max(0, vfx.WolfMaxHeroFurCount);
+            float eyeCullDistSq = vfx.WolfEyeCullDistanceMeters > 0.01f
+                ? vfx.WolfEyeCullDistanceMeters * vfx.WolfEyeCullDistanceMeters
+                : 0f;
+            float frostAmount = Mathf.Clamp01(vfx.WolfFrostAmount);
+
+            int heroFurUsed = 0;
+            Transform firstSelectedTransform = null;
 
             foreach (ProtoEntity entity in _aspect.WolvesWithView)
             {
@@ -108,16 +130,59 @@ namespace WolfPack.Ecs
                     continue;
                 }
 
+                if (firstSelectedTransform == null && _aspect.SelectedTag.Has(entity))
+                {
+                    firstSelectedTransform = view.transform;
+                }
+
                 ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
+                ref Position pos = ref _aspect.Position.Get(entity);
+                ref Heading heading = ref _aspect.Heading.Get(entity);
+
                 float normalizedDominance = Mathf.Clamp01(identity.Dominance / 100f);
                 float satietyNorm = 1f;
                 bool isDesperate = false;
+                float bloodAmount = 0f;
+                float bloodFreshness = 1f;
+                float hitFlash = 0f;
+                float darkStressNorm = 0f;
                 if (_aspect.WolfVitals.Has(entity))
                 {
-                    float satiety = _aspect.WolfVitals.Get(entity).Satiety;
-                    satietyNorm = Mathf.Clamp01(satiety / 100f);
-                    isDesperate = satiety <= _balanceService.Wolf.DesperateHungerThreshold;
+                    ref WolfVitals vitals = ref _aspect.WolfVitals.Get(entity);
+                    satietyNorm = Mathf.Clamp01(vitals.Satiety / 100f);
+                    isDesperate = vitals.Satiety <= _balanceService.Wolf.DesperateHungerThreshold;
+                    bloodAmount = vitals.CoatBloodAmount;
+                    bloodFreshness = vitals.CoatBloodFreshness;
+                    hitFlash = vitals.HitFlash;
+                    darkStressNorm = Mathf.Clamp01(vitals.DarkStress / 100f);
                 }
+
+                float dx = pos.Value.x - cameraPos.x;
+                float dy = pos.Value.y - cameraPos.y;
+                float dz = pos.Value.z - cameraPos.z;
+                float distSq = dx * dx + dy * dy + dz * dz;
+
+                bool useHeroFur = false;
+                if (allowHeroFur && heroFurUsed < maxHeroFur && distSq <= furLodDistSq)
+                {
+                    useHeroFur = true;
+                    heroFurUsed++;
+                }
+
+                bool showEyes = distSq <= eyeCullDistSq;
+                Vector3 worldBackDir = -heading.Forward;
+
+                view.SyncCoatAndShaderLod(
+                    shaderStyle,
+                    useHeroFur,
+                    showEyes,
+                    identity.IsAlpha,
+                    bloodAmount,
+                    bloodFreshness,
+                    hitFlash,
+                    darkStressNorm,
+                    frostAmount,
+                    worldBackDir);
 
                 view.ApplyPostAnimatorAndBillboards(
                     dt,
@@ -126,6 +191,11 @@ namespace WolfPack.Ecs
                     identity.IsAlpha,
                     satietyNorm,
                     isDesperate);
+            }
+
+            if (_rtsCameraController != null)
+            {
+                _rtsCameraController.SetInspectTarget(firstSelectedTransform);
             }
         }
     }

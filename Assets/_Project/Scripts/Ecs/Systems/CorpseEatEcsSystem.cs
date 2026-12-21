@@ -153,6 +153,8 @@ namespace WolfPack.Ecs
                     Vector3 chewPoint = Vector3.Lerp(wolfPos, corpsePos, 0.55f) + Vector3.up * 0.35f;
                     Vector3 spray = (wolfPos - corpsePos).normalized * 0.5f + Vector3.up * 0.85f;
                     _vfxService.SpawnBloodFleshBurst(chewPoint, spray, 0.90f);
+                    vitals.CoatBloodAmount = Mathf.Clamp01(vitals.CoatBloodAmount + 0.14f);
+                    vitals.CoatBloodFreshness = 1f;
                 }
 
                 if (meat.Current <= 0f)

@@ -441,6 +441,18 @@ namespace WolfPack.UI.Presenters
                 b => b.ObstacleSmearScale, (ref PackVfxBalanceData b, float v) => b.ObstacleSmearScale = v);
             AddVfxSlider(5, "Шаг штамповки шлейфа", 0.25f, 2.0f, "0.00", " м",
                 b => b.ObstacleSmearStepSpacing, (ref PackVfxBalanceData b, float v) => b.ObstacleSmearStepSpacing = v);
+
+            _windowView.CreateSectionHeader(5, "ШЕЙДЕРЫ ВОЛКОВ И GPU LOD (ФАЗА 2.1)", true);
+            AddVfxSlider(5, "Стиль (0:АвтШк 1:АвтСт 2:Шк 3:Ст 4:Ориг)", 0f, 4f, "0", "",
+                b => b.WolfShaderStyleIndex, (ref PackVfxBalanceData b, float v) => b.WolfShaderStyleIndex = Mathf.RoundToInt(v), true);
+            AddVfxSlider(5, "Дистанция 32-слойн. меха (LOD0)", 0f, 32f, "0.0", " м",
+                b => b.WolfFurLodDistanceMeters, (ref PackVfxBalanceData b, float v) => b.WolfFurLodDistanceMeters = v, true);
+            AddVfxSlider(5, "Лимит волков в 32-слойн. мехе", 0f, 40f, "0", " шт",
+                b => b.WolfMaxHeroFurCount, (ref PackVfxBalanceData b, float v) => b.WolfMaxHeroFurCount = Mathf.RoundToInt(v), true);
+            AddVfxSlider(5, "Дистанция скрытия глаз (Eye LOD)", 8f, 45f, "0.0", " м",
+                b => b.WolfEyeCullDistanceMeters, (ref PackVfxBalanceData b, float v) => b.WolfEyeCullDistanceMeters = v);
+            AddVfxSlider(5, "Иней/снег на шерсти стаи", 0f, 1f, "0.00", "",
+                b => b.WolfFrostAmount, (ref PackVfxBalanceData b, float v) => b.WolfFrostAmount = v);
         }
 
         private delegate void WolfMutator(ref WolfBalanceData data, float value);

@@ -81,6 +81,7 @@ namespace WolfPack.Infrastructure.Balance
 
             _environmentBalance = _environmentBlueprint.Balance;
             _vfxBalance = _vfxBlueprint.Balance;
+            ApplyMissingVfxDefaults(ref _vfxBalance);
             ValidateVfxBalance(in _vfxBalance);
 
             _worldTargetsBalance = _worldTargetsBlueprint != null
@@ -167,6 +168,29 @@ namespace WolfPack.Infrastructure.Balance
             if (data.DynamicObstacleLookahead <= 0.5f)
             {
                 data.DynamicObstacleLookahead = 6.8f;
+            }
+        }
+
+        private static void ApplyMissingVfxDefaults(ref PackVfxBalanceData data)
+        {
+            if (data.WolfFurLodDistanceMeters <= 0.1f)
+            {
+                data.WolfFurLodDistanceMeters = 13.5f;
+            }
+
+            if (data.WolfMaxHeroFurCount <= 0)
+            {
+                data.WolfMaxHeroFurCount = 18;
+            }
+
+            if (data.WolfEyeCullDistanceMeters <= 1.0f)
+            {
+                data.WolfEyeCullDistanceMeters = 22.0f;
+            }
+
+            if (data.WolfFrostAmount <= 0.001f && data.WolfShaderStyleIndex == 0)
+            {
+                data.WolfFrostAmount = 0.24f;
             }
         }
 

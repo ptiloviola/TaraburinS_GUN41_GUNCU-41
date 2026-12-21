@@ -16,6 +16,7 @@ namespace WolfPack.Units
         [SerializeField] private WorldHealthBarView _healthBarView;
         [SerializeField] private CapsuleCollider _bodyCollider;
         [SerializeField] private GameObject _patrolFlagIndicator;
+        [SerializeField] private WolfCoatVisual _coatVisual;
 
         private Transform _cachedTransform;
         private int _boundEntityId = UnboundEntityId;
@@ -37,12 +38,16 @@ namespace WolfPack.Units
             if (_healthBarView == null) throw new InvalidOperationException($"{nameof(WolfEcsView)} on '{name}' requires {nameof(WorldHealthBarView)}.");
         }
 
-        public void BindEntity(int entityId, float visualScale, System.Random rng)
+        public void BindEntity(int entityId, float visualScale, System.Random rng, float coatVariation = 0f)
         {
             _boundEntityId = entityId;
             CachedTransform.localScale = Vector3.one * visualScale;
             _animatorView.InitializeRandomization(rng);
             _animatorView.ResetAnimator();
+            if (_coatVisual != null)
+            {
+                _coatVisual.InitializeCoat(rng, coatVariation);
+            }
             _isInLocomotionState = false;
             _lastSelected = false;
             _lastPatrolling = false;
@@ -89,6 +94,35 @@ namespace WolfPack.Units
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
+            if (_coatVisual != null) _coatVisual.ResetCoat();
+        }
+
+        public void SyncCoatAndShaderLod(
+            WolfShaderStyle style,
+            bool useHeroFurLod,
+            bool showEyes,
+            bool isAlpha,
+            float bloodAmount,
+            float bloodFreshness,
+            float hitFlash,
+            float darkStressNorm,
+            float frostAmount,
+            Vector3 worldBackDir)
+        {
+            if (_coatVisual != null)
+            {
+                _coatVisual.SyncCoatAndLod(
+                    style,
+                    useHeroFurLod,
+                    showEyes,
+                    isAlpha,
+                    bloodAmount,
+                    bloodFreshness,
+                    hitFlash,
+                    darkStressNorm,
+                    frostAmount,
+                    worldBackDir);
+            }
         }
 
         public void SetPatrolling(bool isPatrolling)

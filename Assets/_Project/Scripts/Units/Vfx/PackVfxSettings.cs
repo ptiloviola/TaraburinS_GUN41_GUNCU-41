@@ -31,6 +31,13 @@ namespace WolfPack.Units.Vfx
         [Range(0.5f, 4.0f)] public float ObstacleSmearScale;
         [Range(0.25f, 2.0f)] public float ObstacleSmearStepSpacing;
 
+        [Header("Wolf Shader & GPU LOD")]
+        [Range(0, 4)] public int WolfShaderStyleIndex;
+        [Range(0f, 32f)] public float WolfFurLodDistanceMeters;
+        [Range(0, 40)] public int WolfMaxHeroFurCount;
+        [Range(8f, 45f)] public float WolfEyeCullDistanceMeters;
+        [Range(0f, 1f)] public float WolfFrostAmount;
+
         public static PackVfxBalanceData CreateDefault()
         {
             return new PackVfxBalanceData
@@ -53,7 +60,12 @@ namespace WolfPack.Units.Vfx
                 ObstacleSmearStrength = 1.0f,
                 ObstacleSmearDistanceMeters = 7.5f,
                 ObstacleSmearScale = 1.85f,
-                ObstacleSmearStepSpacing = 0.62f
+                ObstacleSmearStepSpacing = 0.62f,
+                WolfShaderStyleIndex = 0,
+                WolfFurLodDistanceMeters = 13.5f,
+                WolfMaxHeroFurCount = 18,
+                WolfEyeCullDistanceMeters = 22.0f,
+                WolfFrostAmount = 0.24f
             };
         }
     }

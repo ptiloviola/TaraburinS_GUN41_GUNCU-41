@@ -20,6 +20,7 @@ namespace WolfPack.Input
         event Action OnHowlDebugHotkeyPressed;
         event Action OnDismissSelectedHotkeyPressed;
         event Action OnTestDamageSelectedHotkeyPressed;
+        event Action OnCameraOrbitTogglePressed;
         event Action<int> OnControlGroupHotkeyPressed;
 
         Vector2 PointerScreenPosition { get; }

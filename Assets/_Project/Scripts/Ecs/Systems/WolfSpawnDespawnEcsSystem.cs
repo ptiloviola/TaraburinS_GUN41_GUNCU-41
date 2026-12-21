@@ -182,6 +182,10 @@ namespace WolfPack.Ecs
                 vitals.Health = vitals.MaxHealth;
                 vitals.Satiety = Mathf.Lerp(62f, 82f, (float)rng.NextDouble());
                 vitals.DuelCooldown = 0f;
+                vitals.CoatBloodAmount = 0f;
+                vitals.CoatBloodFreshness = 1f;
+                vitals.HitFlash = 0f;
+                vitals.CoatVariation = (float)(rng.NextDouble() * 2.0 - 1.0);
 
                 ref TeamId team = ref _aspect.TeamId.Add(entity);
                 team.Value = TeamId.TeamPlayer;
@@ -243,7 +247,7 @@ namespace WolfPack.Ecs
                 steerOut.ForwardContactSpeedCap = UnlimitedContactCap;
 
                 WolfEcsView view = _worldState.WolfViewPool.Spawn(spawnPos, rot);
-                view.BindEntity((int)entity, visualScale, rng);
+                view.BindEntity((int)entity, visualScale, rng, vitals.CoatVariation);
 
                 ref WolfViewRef viewRef = ref _aspect.WolfViewRef.Add(entity);
                 viewRef.View = view;

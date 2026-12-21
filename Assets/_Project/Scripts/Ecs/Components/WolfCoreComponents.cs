@@ -159,6 +159,11 @@ namespace WolfPack.Ecs
         // Socio-psychological hooks for future pack psychology / Utility AI
         public int CannibalismCount;
         public float DarkStress;
+        // Per-wolf coat & blood presentation state (synced via MaterialPropertyBlock, 0 GC)
+        public float CoatBloodAmount;
+        public float CoatBloodFreshness;
+        public float HitFlash;
+        public float CoatVariation;
     }
 
     public struct EnemyHealth

@@ -170,6 +170,13 @@ namespace WolfPack.Ecs
                         {
                             killerId.IsAlpha = true;
                         }
+
+                        if (_aspect.WolfVitals.Has(attackerEntity))
+                        {
+                            ref WolfVitals killerVitals = ref _aspect.WolfVitals.Get(attackerEntity);
+                            killerVitals.CoatBloodAmount = Mathf.Clamp01(killerVitals.CoatBloodAmount + 0.34f);
+                            killerVitals.CoatBloodFreshness = 1f;
+                        }
                     }
 
                     _dyingEnemiesScratch.Add(targetEntity);
@@ -179,6 +186,14 @@ namespace WolfPack.Ecs
                     if (_aspect.HunterAiState.Has(targetEntity))
                     {
                         _aspect.HunterAiState.Get(targetEntity).DamageFlinchTimer = HunterFlinchSeconds;
+                    }
+
+                    if (ev.Attacker.TryUnpack(_world, out ProtoEntity biterEntity)
+                        && _aspect.WolfVitals.Has(biterEntity))
+                    {
+                        ref WolfVitals biterVitals = ref _aspect.WolfVitals.Get(biterEntity);
+                        biterVitals.CoatBloodAmount = Mathf.Clamp01(biterVitals.CoatBloodAmount + 0.16f);
+                        biterVitals.CoatBloodFreshness = 1f;
                     }
 
                     _vfxService.SpawnBloodFleshBurst(ev.HitPoint, ev.SprayDirection, HitBloodBurstIntensity);
@@ -206,6 +221,9 @@ namespace WolfPack.Ecs
                 }
 
                 vitals.Health = Mathf.Max(0f, vitals.Health - ev.Damage);
+                vitals.CoatBloodAmount = Mathf.Clamp01(vitals.CoatBloodAmount + 0.36f);
+                vitals.CoatBloodFreshness = 1f;
+                vitals.HitFlash = 1f;
 
                 // Dramatic blood burst flying out the exit side of the wolf!
                 Vector3 sprayDir = ev.ShotDirection * 1.15f + Vector3.up * 0.55f;

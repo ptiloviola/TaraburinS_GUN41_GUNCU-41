@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_WolfAnisoCoat
+  m_Shader: {fileID: 4800000, guid: db6f62bf87396dc43b3daa691940cd13, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _FurNormalTex:
+        m_Texture: {fileID: 2800000, guid: 822750084c80beb48a9db1a2ca3a1e96, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: d27afd9525963a5448048c7a6b9a02dc, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AlphaGlow: 0
+    - _AnisoPower: 18
+    - _AnisoShift: 0.14
+    - _AnisoStrength: 0.24
+    - _BloodAmount: 0
+    - _BloodFreshness: 1
+    - _CoatAoStrength: 0.36
+    - _CoatNormalStrength: 1.15
+    - _CoatTexScale: 3.4
+    - _DarkStress: 0
+    - _FrostAmount: 0.24
+    - _FrostNormalMin: 0.54
+    - _HitFlash: 0
+    - _RimIntensity: 0.28
+    - _RimPower: 3.4
+    m_Colors:
+    - _AlphaGlowColor: {r: 1, g: 0.82, b: 0.31999996, a: 1}
+    - _BloodColor: {r: 0.5, g: 0.022, b: 0.028, a: 1}
+    - _BloodDriedColor: {r: 0.19999996, g: 0.03, b: 0.028, a: 1}
+    - _BloodSeed: {r: 0, g: 0, b: 1, a: 0}
+    - _FrostColor: {r: 0.93, g: 0.96, b: 1, a: 1}
+    - _FurTint: {r: 1, g: 1, b: 1, a: 1}
+    - _RimColor: {r: 0.8399999, g: 0.92, b: 1, a: 1}
+    - _ShadowTint: {r: 0.41999996, g: 0.53999996, b: 0.72, a: 1}
+    - _WolfBackDir: {r: 0, g: 0, b: -1, a: 0}
+  m_BuildTextureStacks: []

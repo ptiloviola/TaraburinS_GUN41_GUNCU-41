@@ -28,6 +28,7 @@ namespace WolfPack.Input
         private InputAction _dismissSelectedHotkeyAction;
         private InputAction _testDamageSelectedHotkeyAction;
         private InputAction _cancelPatrolHotkeyAction;
+        private InputAction _cameraOrbitToggleAction;
         private InputAction _group1Action;
         private InputAction _group2Action;
         private InputAction _group3Action;
@@ -47,6 +48,7 @@ namespace WolfPack.Input
         public event Action OnHowlDebugHotkeyPressed;
         public event Action OnDismissSelectedHotkeyPressed;
         public event Action OnTestDamageSelectedHotkeyPressed;
+        public event Action OnCameraOrbitTogglePressed;
         public event Action<int> OnControlGroupHotkeyPressed;
 
         public Vector2 PointerScreenPosition => _pointerPositionAction.ReadValue<Vector2>();
@@ -132,6 +134,9 @@ namespace WolfPack.Input
             _cancelPatrolHotkeyAction = new InputAction("CancelPatrolHotkey", InputActionType.Button, "<Keyboard>/u");
             _cancelPatrolHotkeyAction.performed += HandleCancelPatrolHotkey;
 
+            _cameraOrbitToggleAction = new InputAction("CameraOrbitToggle", InputActionType.Button, "<Keyboard>/v");
+            _cameraOrbitToggleAction.performed += HandleCameraOrbitToggleHotkey;
+
             _group1Action = new InputAction("ControlGroup1", InputActionType.Button, "<Keyboard>/1");
             _group1Action.performed += HandleGroup1;
             _group2Action = new InputAction("ControlGroup2", InputActionType.Button, "<Keyboard>/2");
@@ -166,6 +171,7 @@ namespace WolfPack.Input
             if (_dismissSelectedHotkeyAction != null) _dismissSelectedHotkeyAction.performed -= HandleDismissSelectedHotkey;
             if (_testDamageSelectedHotkeyAction != null) _testDamageSelectedHotkeyAction.performed -= HandleTestDamageSelectedHotkey;
             if (_cancelPatrolHotkeyAction != null) _cancelPatrolHotkeyAction.performed -= HandleCancelPatrolHotkey;
+            if (_cameraOrbitToggleAction != null) _cameraOrbitToggleAction.performed -= HandleCameraOrbitToggleHotkey;
             if (_group1Action != null) _group1Action.performed -= HandleGroup1;
             if (_group2Action != null) _group2Action.performed -= HandleGroup2;
             if (_group3Action != null) _group3Action.performed -= HandleGroup3;
@@ -190,6 +196,7 @@ namespace WolfPack.Input
             DisposeAction(ref _dismissSelectedHotkeyAction);
             DisposeAction(ref _testDamageSelectedHotkeyAction);
             DisposeAction(ref _cancelPatrolHotkeyAction);
+            DisposeAction(ref _cameraOrbitToggleAction);
             DisposeAction(ref _group1Action);
             DisposeAction(ref _group2Action);
             DisposeAction(ref _group3Action);
@@ -228,6 +235,7 @@ namespace WolfPack.Input
         private void HandleHowlDebugHotkey(InputAction.CallbackContext _) => OnHowlDebugHotkeyPressed?.Invoke();
         private void HandleDismissSelectedHotkey(InputAction.CallbackContext _) => OnDismissSelectedHotkeyPressed?.Invoke();
         private void HandleTestDamageSelectedHotkey(InputAction.CallbackContext _) => OnTestDamageSelectedHotkeyPressed?.Invoke();
+        private void HandleCameraOrbitToggleHotkey(InputAction.CallbackContext _) => OnCameraOrbitTogglePressed?.Invoke();
         private void HandleGroup1(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(1);
         private void HandleGroup2(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(2);
         private void HandleGroup3(InputAction.CallbackContext _) => OnControlGroupHotkeyPressed?.Invoke(3);
@@ -259,6 +267,7 @@ namespace WolfPack.Input
             _dismissSelectedHotkeyAction.Enable();
             _testDamageSelectedHotkeyAction.Enable();
             _cancelPatrolHotkeyAction.Enable();
+            _cameraOrbitToggleAction.Enable();
             _group1Action.Enable();
             _group2Action.Enable();
             _group3Action.Enable();

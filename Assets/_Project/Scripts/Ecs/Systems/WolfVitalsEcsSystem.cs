@@ -77,6 +77,20 @@ namespace WolfPack.Ecs
                 {
                     vitals.Health = Mathf.Min(vitals.MaxHealth, vitals.Health + regenRate * dt);
                 }
+
+                // Decay short hit flash & gradually dry/wash blood off the wolf's winter coat (0 GC)
+                if (vitals.HitFlash > 0f)
+                {
+                    vitals.HitFlash = Mathf.Max(0f, vitals.HitFlash - 4.8f * dt);
+                }
+
+                if (vitals.CoatBloodAmount > 0f)
+                {
+                    vitals.CoatBloodFreshness = Mathf.Max(0f, vitals.CoatBloodFreshness - 0.045f * dt);
+                    bool movingInSnow = _aspect.MovingTag.Has(wolf);
+                    float washRate = (vitals.CoatBloodFreshness > 0.25f ? 0.008f : 0.016f) * (movingInSnow ? 1.55f : 1.0f);
+                    vitals.CoatBloodAmount = Mathf.Max(0f, vitals.CoatBloodAmount - washRate * dt);
+                }
             }
         }
     }
