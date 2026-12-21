@@ -35,7 +35,7 @@ namespace WolfPack.Ecs
             _pathDirectionSystem = new PathDirectionEcsSystem(aspect, flowFieldCache, balanceService);
             _crowdSteeringSystem = new CrowdSteeringEcsSystem(aspect, balanceService, obstacleRegistry);
             _locomotionSystem = new WolfLocomotionEcsSystem(aspect, balanceService, flowFieldCache.Map);
-            _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(aspect, obstacleRegistry, flowFieldCache.Map, vfxService);
+            _obstacleCollisionSystem = new ObstacleCollisionEcsSystem(aspect, obstacleRegistry, flowFieldCache.Map, vfxService, balanceService);
             _bloodSmearSystem = new WolfBloodSmearEcsSystem(aspect, vfxService, balanceService);
         }
 

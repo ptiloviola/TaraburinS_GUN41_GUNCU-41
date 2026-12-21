@@ -161,23 +161,24 @@ namespace WolfPack.Ecs
         private const float WallSlideTangentScale = 0.75f;
         private const float MinDirSqrMagnitude = 0.25f;
 
-        // Extended locomotion maneuvers (WolfPack_Animations_v1 / v1.1 Stage 1)
+        // Extended locomotion maneuvers (WolfPack_Animations_v1 / v1.1 Stage 1.4 — F1/SO tuned)
         // Calibrated against WolfUnitSettings (PatrolWalkSpeed ~3.8 m/s, SprintRunSpeed ~9.8 m/s)
-        // and exact PATCH_MANIFEST.json profiles.
+        // and exact PATCH_MANIFEST.json profiles + F3 telemetry c01..c12.
         private const float SkidTotalDuration = 0.967f;
         private const float SkidSlideDuration = 0.367f;
         private const float SkidMinTriggerSpeed = 5.50f;
         private const float SkidMinTriggerRealSpeed = 4.60f;
         private const float SkidMaxEntrySlideSpeed = 7.20f;
-        private const float SkidReversalAngleDeg = 135f;
-        private const float SkidCloseStopMargin = 3.20f;
-        private const float SkidFrontalWallTriggerDist = 2.50f;
-        private const float SkidEarlyChainTime = 0.56f;
-        private const float SkidCooldownSeconds = 0.55f;
+        private const float SkidCloseStopMargin = 1.25f;
+        private const float SkidFrontalWallTriggerDist = 2.25f;
+        private const float SkidEarlyChainTime = 0.50f;
+        private const float SkidEarlyWalkExitTime = 0.52f;
+        private const float SkidCooldownSeconds = 0.60f;
+        private const float PostSkidSoftAccelDuration = 0.28f;
+        private const float PostSkidSoftMaxAccel = 4.80f;
 
-        // REQ-M2: Run_BrakeToWalk (0.767s: 0.00..0.30s linear decel, 0.30..0.767s steady walk -> Move_Walk frame 5)
+        // REQ-M2: Run_BrakeToWalk (0.767s clip; decel duration/exit speed/approach distance tuned in F1/SO)
         private const float BrakeToWalkDuration = 0.767f;
-        private const float BrakeToWalkDecelDuration = 0.300f;
         private const float BrakeToWalkMinAngleDeg = 55f;
         private const float BrakeToWalkUpcomingBendDeg = 55f;
         private const float BrakeToWalkUpcomingBendDist = 5.0f;
@@ -188,41 +189,83 @@ namespace WolfPack.Ecs
         private const float Pivot90TurnStartTime = 0.066667f;
         private const float Pivot90TurnSpanTime = 0.466667f;
         private const float Pivot90MovingExitTime = 0.545f;
-        private const float Pivot90MinAngleDeg = 65f;
         private const float Pivot90MaxDeltaDeg = 115f;
 
         private const float Pivot180TotalDuration = 0.900f;
         private const float Pivot180TurnStartTime = 0.090f;
         private const float Pivot180TurnSpanTime = 0.720f;
         private const float Pivot180MovingExitTime = 0.825f;
-        private const float Pivot180MinAngleDeg = 132f;
 
-        // Strict standstill/near-standstill gate prevents mid-arc snapping into in-place pivots!
-        private const float PivotMaxEntrySpeed = 1.15f;
-        private const float PivotMaxEntryRealSpeed = 1.35f;
+        // Strict open-space gate prevents turret-spinning in dense packs (c01/c02) and calm wander (c11/c12)
+        private const float PivotMinTrafficCap = 2.20f;
+        private const float PivotMaxLateralPush = 0.35f;
         private const float PivotEarlyAbortTime = 0.22f;
         private const float PivotEarlyAbortAngleDeg = 55f;
-        private const float PivotCooldownSeconds = 0.38f;
 
-        // REQ-M3: SideHop_L/R (0.500s: 0..0.10s prep, 0.10..0.3667s active hop 0.56m @ 2.4 m/s, 0.3667..0.50s land)
+        // REQ-M3: SideHop_L/R (0.500s: 0..0.10s prep, 0.10..0.3667s impact-scaled leap, 0.44..0.50s handoff -> SideStep r03)
         private const float SideHopDuration = 0.500f;
         private const float SideHopActiveStartTime = 0.100f;
         private const float SideHopActiveEndTime = 0.366667f;
-        private const float SideHopFollowThroughSpeed = 2.10f;
-        private const float SideHopCooldownSeconds = 0.10f;
+        private const float SideHopHandoffTime = 0.440f;
+        private const float SideHopMinLeapSpeed = 2.40f;
+        private const float SideHopMaxLeapSpeed = 4.40f;
 
         // REQ-M4: SideStep_L/R r03 (Loop, 0.69 m/s, seam 0.11 m/s)
-        private const float SideStepEnterLatSpeed = 0.22f;
-        private const float SideStepExitLatSpeed = 0.13f;
         private const float SideStepMaxFwdSpeed = 0.65f;
         private const float SideStepMaxMotorSpeed = 1.05f;
-        private const float SideStepMinHoldSeconds = 0.28f;
 
         private const float SniffEnterTurnMax = 0.28f;
         private const float SniffExitTurnMax = 0.40f;
         private const float SniffMinSpeed = 0.45f;
         private const float SniffWanderSpeedCap = 2.15f;
         private const float SniffReenterCooldownSeconds = 2.0f;
+
+        private readonly struct ManeuverTuning
+        {
+            public readonly float Pivot90MinAngleDeg;
+            public readonly float Pivot180MinAngleDeg;
+            public readonly float PivotMaxEntrySpeed;
+            public readonly float PivotMaxEntryRealSpeed;
+            public readonly float PivotCooldownSeconds;
+            public readonly float PivotMaxCongestion;
+            public readonly float BrakeToWalkMinSpeed;
+            public readonly float BrakeToWalkMinRealSpeed;
+            public readonly float BrakeToWalkApproachDist;
+            public readonly float BrakeToWalkDecelDuration;
+            public readonly float BrakeToWalkExitSpeed;
+            public readonly float SkidReversalAngleDeg;
+            public readonly float SideHopLeapScale;
+            public readonly float SideHopCooldownSeconds;
+            public readonly float SideStepEnterLatSpeed;
+            public readonly float SideStepExitLatSpeed;
+            public readonly float SideStepHoldDuration;
+            public readonly float SniffWalkChance;
+
+            public ManeuverTuning(in WolfBalanceData cfg)
+            {
+                Pivot90MinAngleDeg = Mathf.Clamp(cfg.Pivot90MinAngleDeg > 1f ? cfg.Pivot90MinAngleDeg : 65f, 40f, 115f);
+                Pivot180MinAngleDeg = Mathf.Clamp(
+                    cfg.Pivot180MinAngleDeg > 1f ? cfg.Pivot180MinAngleDeg : 132f,
+                    Mathf.Max(110f, Pivot90MinAngleDeg + 15f),
+                    165f);
+                PivotMaxEntrySpeed = Mathf.Clamp(cfg.PivotMaxEntrySpeed > 0.05f ? cfg.PivotMaxEntrySpeed : 1.15f, 0.3f, 3.0f);
+                PivotMaxEntryRealSpeed = PivotMaxEntrySpeed + 0.20f;
+                PivotCooldownSeconds = Mathf.Clamp(cfg.PivotCooldownSeconds > 0.05f ? cfg.PivotCooldownSeconds : 1.25f, 0.2f, 4.0f);
+                PivotMaxCongestion = Mathf.Clamp(cfg.PivotMaxCongestion > 0.01f ? cfg.PivotMaxCongestion : 0.35f, 0.05f, 1.5f);
+                BrakeToWalkMinSpeed = Mathf.Clamp(cfg.BrakeToWalkMinSpeed > 0.5f ? cfg.BrakeToWalkMinSpeed : 6.20f, 4.0f, 9.5f);
+                BrakeToWalkMinRealSpeed = BrakeToWalkMinSpeed * 0.85f;
+                BrakeToWalkApproachDist = Mathf.Clamp(cfg.BrakeToWalkApproachDistance > 0.5f ? cfg.BrakeToWalkApproachDistance : 3.85f, 1.8f, 7.0f);
+                BrakeToWalkDecelDuration = Mathf.Clamp(cfg.BrakeToWalkDecelDuration > 0.05f ? cfg.BrakeToWalkDecelDuration : 0.56f, 0.25f, 0.72f);
+                BrakeToWalkExitSpeed = Mathf.Clamp(cfg.BrakeToWalkExitSpeed > 0.5f ? cfg.BrakeToWalkExitSpeed : 2.35f, 1.4f, 3.6f);
+                SkidReversalAngleDeg = Mathf.Clamp(cfg.SkidReversalAngleDeg > 10f ? cfg.SkidReversalAngleDeg : 135f, 95f, 175f);
+                SideHopLeapScale = Mathf.Clamp(cfg.SideHopLeapScale > 0.1f ? cfg.SideHopLeapScale : 1.0f, 0.4f, 2.2f);
+                SideHopCooldownSeconds = Mathf.Clamp(cfg.SideHopCooldownSeconds > 0.05f ? cfg.SideHopCooldownSeconds : 0.65f, 0.2f, 2.5f);
+                SideStepEnterLatSpeed = Mathf.Clamp(cfg.SideStepEnterSpeed > 0.02f ? cfg.SideStepEnterSpeed : 0.22f, 0.10f, 0.80f);
+                SideStepExitLatSpeed = SideStepEnterLatSpeed * 0.60f;
+                SideStepHoldDuration = Mathf.Clamp(cfg.SideStepHoldDuration > 0.05f ? cfg.SideStepHoldDuration : 0.40f, 0.15f, 1.0f);
+                SniffWalkChance = Mathf.Clamp01(cfg.SniffWalkChance);
+            }
+        }
 
         private readonly WolfPackAspect _aspect;
         private readonly RuntimeBalanceService _balanceService;
@@ -329,6 +372,7 @@ namespace WolfPack.Ecs
             float groundSpeedExpT = 1f - Mathf.Exp(-WorldSpeedSmoothRate * dt);
             float idleDecayExpT = 1f - Mathf.Exp(-IdleAngularDecayRate * dt);
             float wallBlockExpT = 1f - Mathf.Exp(-WallBlockSpeedBlendRate * dt);
+            ManeuverTuning mt = new ManeuverTuning(in wolfCfg);
 
             _arrivedScratch.Clear();
 
@@ -372,17 +416,18 @@ namespace WolfPack.Ecs
                     {
                         maneuver.Mode = LocomotionManeuverState.ModeNone;
                         maneuver.SideStepHoldTimer = 0f;
+                        maneuver.PostBrakeSpeedCap = 0f;
                     }
                     else if (maneuver.Mode == LocomotionManeuverState.ModeRunStopSkid)
                     {
-                        if (StepRunStopSkid(entity, dt, groundSpeedExpT, idleDecayExpT, isMoving, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
+                        if (StepRunStopSkid(entity, dt, groundSpeedExpT, idleDecayExpT, isMoving, in mt, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
                         {
                             continue;
                         }
                     }
                     else if (maneuver.Mode == LocomotionManeuverState.ModeRunBrakeToWalk)
                     {
-                        if (StepRunBrakeToWalk(entity, dt, groundSpeedExpT, idleDecayExpT, isMoving, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
+                        if (StepRunBrakeToWalk(entity, dt, groundSpeedExpT, idleDecayExpT, isMoving, in mt, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
                         {
                             continue;
                         }
@@ -392,7 +437,7 @@ namespace WolfPack.Ecs
                              || maneuver.Mode == LocomotionManeuverState.ModePivot180R
                              || maneuver.Mode == LocomotionManeuverState.ModePivot180L)
                     {
-                        if (StepPivotInPlace(entity, dt, groundSpeedExpT, idleDecayExpT, isMoving, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
+                        if (StepPivotInPlace(entity, dt, groundSpeedExpT, idleDecayExpT, isMoving, in mt, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
                         {
                             continue;
                         }
@@ -400,7 +445,7 @@ namespace WolfPack.Ecs
                     else if (maneuver.Mode == LocomotionManeuverState.ModeSideHopL
                              || maneuver.Mode == LocomotionManeuverState.ModeSideHopR)
                     {
-                        if (StepSideHop(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
+                        if (StepSideHop(dt, groundSpeedExpT, idleDecayExpT, in mt, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
                         {
                             continue;
                         }
@@ -410,10 +455,14 @@ namespace WolfPack.Ecs
                 if (!isMoving || extPhys.StaggerTimer > 0f)
                 {
                     StepIdleOrStaggered(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut);
-                    if (hasManeuver && !isManeuverBlocked)
+                    if (hasManeuver)
                     {
                         ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
-                        UpdateContextualLoopManeuver(entity, dt, isMoving: false, in vel, ref maneuver);
+                        maneuver.PostBrakeSpeedCap = 0f;
+                        if (!isManeuverBlocked)
+                        {
+                            UpdateContextualLoopManeuver(entity, dt, isMoving: false, in mt, in vel, ref maneuver);
+                        }
                     }
                     continue;
                 }
@@ -429,15 +478,17 @@ namespace WolfPack.Ecs
                 {
                     steerState.StuckProgressTimer = 0f;
                     _arrivedScratch.Add(entity);
-                    if (hasManeuver && !isManeuverBlocked
-                        && vel.ForwardSpeed >= SkidMinTriggerSpeed
-                        && vel.RealWorldSpeed >= SkidMinTriggerRealSpeed)
+                    if (hasManeuver)
                     {
                         ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
-                        if (maneuver.Cooldown <= 0f)
+                        maneuver.PostBrakeSpeedCap = 0f;
+                        if (!isManeuverBlocked
+                            && vel.ForwardSpeed >= mt.BrakeToWalkMinSpeed
+                            && vel.RealWorldSpeed >= mt.BrakeToWalkMinRealSpeed
+                            && maneuver.Cooldown <= 0f)
                         {
                             BeginRunStopSkid(in vel, ref maneuver);
-                            StepRunStopSkid(entity, dt, groundSpeedExpT, idleDecayExpT, false, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
+                            StepRunStopSkid(entity, dt, groundSpeedExpT, idleDecayExpT, false, in mt, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
                             continue;
                         }
                     }
@@ -446,7 +497,7 @@ namespace WolfPack.Ecs
                     if (hasManeuver && !isManeuverBlocked)
                     {
                         ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
-                        UpdateContextualLoopManeuver(entity, dt, isMoving: false, in vel, ref maneuver);
+                        UpdateContextualLoopManeuver(entity, dt, isMoving: false, in mt, in vel, ref maneuver);
                     }
                     continue;
                 }
@@ -497,58 +548,88 @@ namespace WolfPack.Ecs
                     ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
                     if (maneuver.Cooldown <= 0f)
                     {
-                        bool canBrakeFromGallop = vel.ForwardSpeed >= SkidMinTriggerSpeed
-                                                  && vel.RealWorldSpeed >= SkidMinTriggerRealSpeed;
-                        if (canBrakeFromGallop)
+                        bool canEmergencySkid = vel.ForwardSpeed >= SkidMinTriggerSpeed
+                                                && vel.RealWorldSpeed >= SkidMinTriggerRealSpeed;
+                        bool canBrakeToWalk = vel.ForwardSpeed >= mt.BrakeToWalkMinSpeed
+                                              && vel.RealWorldSpeed >= mt.BrakeToWalkMinRealSpeed;
+
+                        if (canEmergencySkid)
                         {
-                            bool skidOnHardReversal = rawAbsAngle >= SkidReversalAngleDeg;
-                            bool skidOnHardCloseStop = distToGoal <= Mathf.Max(intent.StoppingDistance + SkidCloseStopMargin, 2.0f)
-                                                       && rawAbsAngle < 65f;
+                            bool skidOnHardReversal = rawAbsAngle >= mt.SkidReversalAngleDeg;
+                            bool skidOnEmergencyCloseStop = canBrakeToWalk
+                                                            && distToGoal <= intent.StoppingDistance + SkidCloseStopMargin
+                                                            && rawAbsAngle < 65f;
                             bool skidOnSuddenWall = guidance.FrontalWallDist < SkidFrontalWallTriggerDist;
 
-                            if (skidOnHardReversal || skidOnHardCloseStop || skidOnSuddenWall)
+                            if (skidOnHardReversal || skidOnEmergencyCloseStop || skidOnSuddenWall)
                             {
                                 steerState.SmoothedPathDir = rawTargetDir;
                                 BeginRunStopSkid(in vel, ref maneuver);
-                                StepRunStopSkid(entity, dt, groundSpeedExpT, idleDecayExpT, true, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
-                                continue;
-                            }
-
-                            bool brakeToWalkOnSideTurn = rawAbsAngle >= BrakeToWalkMinAngleDeg
-                                                         && rawAbsAngle < SkidReversalAngleDeg
-                                                         && distToGoal > intent.StoppingDistance + SkidCloseStopMargin;
-                            bool brakeToWalkOnUpcomingBend = guidance.UpcomingBendDeg >= BrakeToWalkUpcomingBendDeg
-                                                             && guidance.UpcomingBendDist < BrakeToWalkUpcomingBendDist;
-                            if (brakeToWalkOnSideTurn || brakeToWalkOnUpcomingBend)
-                            {
-                                float walkExitSpeed = Mathf.Clamp(patrolWalkSpeed * 0.68f, 1.604f, 2.75f);
-                                BeginRunBrakeToWalk(in vel, walkExitSpeed, ref maneuver);
-                                StepRunBrakeToWalk(entity, dt, groundSpeedExpT, idleDecayExpT, true, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
+                                StepRunStopSkid(entity, dt, groundSpeedExpT, idleDecayExpT, true, in mt, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
                                 continue;
                             }
                         }
 
-                        bool canPivotFromStandstill = vel.ForwardSpeed <= PivotMaxEntrySpeed
-                                                      && vel.RealWorldSpeed <= PivotMaxEntryRealSpeed
-                                                      && rawAbsAngle >= Pivot90MinAngleDeg
-                                                      && distToGoal > intent.StoppingDistance + 0.35f
-                                                      && vel.ReverseStepIntensity < 0.25f;
+                        if (canBrakeToWalk)
+                        {
+                            bool brakeToWalkOnArrivalApproach = distToGoal > intent.StoppingDistance + SkidCloseStopMargin
+                                                                && distToGoal <= intent.StoppingDistance + mt.BrakeToWalkApproachDist
+                                                                && rawAbsAngle < BrakeToWalkMinAngleDeg;
+                            bool brakeToWalkOnSideTurn = rawAbsAngle >= BrakeToWalkMinAngleDeg
+                                                         && rawAbsAngle < mt.SkidReversalAngleDeg
+                                                         && distToGoal > intent.StoppingDistance + SkidCloseStopMargin;
+                            bool brakeToWalkOnUpcomingBend = guidance.UpcomingBendDeg >= BrakeToWalkUpcomingBendDeg
+                                                             && guidance.UpcomingBendDist < BrakeToWalkUpcomingBendDist;
+                            if (brakeToWalkOnArrivalApproach || brakeToWalkOnSideTurn || brakeToWalkOnUpcomingBend)
+                            {
+                                float walkExitSpeed = Mathf.Clamp(mt.BrakeToWalkExitSpeed, 1.4f, Mathf.Min(3.6f, patrolWalkSpeed * 0.90f));
+                                BeginRunBrakeToWalk(
+                                    in vel,
+                                    walkExitSpeed,
+                                    lockArrivalCap: brakeToWalkOnArrivalApproach,
+                                    intent.Destination,
+                                    ref maneuver);
+                                StepRunBrakeToWalk(entity, dt, groundSpeedExpT, idleDecayExpT, true, in mt, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
+                                continue;
+                            }
+                        }
+
+                        // Reserve crisp in-place pivots for open-space orders & reactive stimuli
+                        // (never turret-spin jammed interior pack wolves or calmly wandering wolves!)
+                        bool isCalmWanderOrRest = (_aspect.WanderState.Has(entity) || _aspect.RestState.Has(entity))
+                                                  && !_aspect.MoveOrderTag.Has(entity)
+                                                  && !_aspect.AttackTargetRef.Has(entity)
+                                                  && !_aspect.EatTargetRef.Has(entity)
+                                                  && !_aspect.EatCorpseRef.Has(entity)
+                                                  && !_aspect.ObstacleDodgeTag.Has(entity)
+                                                  && !_aspect.PatrolRouteState.Has(entity);
+                        bool hasRoomForPivot = !isCalmWanderOrRest
+                                               && steerState.ForwardCongestion < mt.PivotMaxCongestion
+                                               && steerOut.TrafficSpeedCap >= PivotMinTrafficCap
+                                               && vel.LateralGroundSpeed < PivotMaxLateralPush
+                                               && vel.ReverseStepIntensity < 0.12f;
+
+                        bool canPivotFromStandstill = hasRoomForPivot
+                                                      && vel.ForwardSpeed <= mt.PivotMaxEntrySpeed
+                                                      && vel.RealWorldSpeed <= mt.PivotMaxEntryRealSpeed
+                                                      && rawAbsAngle >= mt.Pivot90MinAngleDeg
+                                                      && distToGoal > intent.StoppingDistance + 0.35f;
                         if (canPivotFromStandstill)
                         {
-                            float pivotSign = Mathf.Abs(steerState.LockedPivotSign) > 0.5f && rawAbsAngle >= Pivot180MinAngleDeg
+                            float pivotSign = Mathf.Abs(steerState.LockedPivotSign) > 0.5f && rawAbsAngle >= mt.Pivot180MinAngleDeg
                                 ? steerState.LockedPivotSign
                                 : (rawSignedAngle >= 0f ? 1f : -1f);
                             steerState.SmoothedPathDir = rawTargetDir;
-                            if (rawAbsAngle >= Pivot180MinAngleDeg)
+                            if (rawAbsAngle >= mt.Pivot180MinAngleDeg)
                             {
-                                BeginPivot180(in heading, pivotSign, rawAbsAngle, vel.ForwardSpeed, ref maneuver);
+                                BeginPivot180(in heading, pivotSign, rawAbsAngle, vel.ForwardSpeed, mt.Pivot180MinAngleDeg, ref maneuver);
                             }
                             else
                             {
-                                BeginPivot90(in heading, pivotSign, rawAbsAngle, vel.ForwardSpeed, ref maneuver);
+                                BeginPivot90(in heading, pivotSign, rawAbsAngle, vel.ForwardSpeed, mt.Pivot90MinAngleDeg, ref maneuver);
                             }
 
-                            StepPivotInPlace(entity, dt, groundSpeedExpT, idleDecayExpT, true, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
+                            StepPivotInPlace(entity, dt, groundSpeedExpT, idleDecayExpT, true, in mt, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver);
                             continue;
                         }
                     }
@@ -649,9 +730,28 @@ namespace WolfPack.Ecs
 
                 float targetSpeed = Mathf.Min(baseDesiredSpeed, turnSpeedCap);
                 targetSpeed = Mathf.Min(targetSpeed, steerOut.TrafficSpeedCap);
-                if (hasManeuver && _aspect.LocomotionManeuverState.Get(entity).Mode == LocomotionManeuverState.ModeSniffWalk)
+                if (hasManeuver)
                 {
-                    targetSpeed = Mathf.Min(targetSpeed, SniffWanderSpeedCap);
+                    ref LocomotionManeuverState mCap = ref _aspect.LocomotionManeuverState.Get(entity);
+                    if (mCap.Mode == LocomotionManeuverState.ModeSniffWalk)
+                    {
+                        targetSpeed = Mathf.Min(targetSpeed, SniffWanderSpeedCap);
+                    }
+
+                    // Prevent post-BrakeToWalk speed surge back up from ~2.35 -> 3.8 m/s right before stopping!
+                    if (mCap.PostBrakeSpeedCap > 0.01f)
+                    {
+                        Vector3 goalDelta = intent.Destination - mCap.PostBrakeGoalSnapshot;
+                        goalDelta.y = 0f;
+                        if (goalDelta.sqrMagnitude > 0.36f)
+                        {
+                            mCap.PostBrakeSpeedCap = 0f;
+                        }
+                        else
+                        {
+                            targetSpeed = Mathf.Min(targetSpeed, mCap.PostBrakeSpeedCap);
+                        }
+                    }
                 }
                 if (steerOut.HasForwardContact)
                 {
@@ -710,6 +810,15 @@ namespace WolfPack.Ecs
                         1f,
                         Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(TurnAccelSlowAngleDeg, TurnAccelFullAngleDeg, absAngle)));
                     float maxAccel = baseAccel * turnAccelScale;
+                    if (hasManeuver)
+                    {
+                        ref LocomotionManeuverState m = ref _aspect.LocomotionManeuverState.Get(entity);
+                        // Gentle acceleration ramp right after exiting a Run_Stop_Skid so walk launch is never harsh
+                        if (m.Cooldown > SkidCooldownSeconds - PostSkidSoftAccelDuration && m.ExitSpeed <= 0.01f && vel.ForwardSpeed < patrolWalkSpeed)
+                        {
+                            maxAccel = Mathf.Min(maxAccel, PostSkidSoftMaxAccel);
+                        }
+                    }
                     desiredLinearAccel = Mathf.Min(maxAccel, speedError * LinearSpeedKp);
                 }
                 else
@@ -775,7 +884,7 @@ namespace WolfPack.Ecs
                 if (hasManeuver && !isManeuverBlocked)
                 {
                     ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
-                    UpdateContextualLoopManeuver(entity, dt, isMoving: true, in vel, ref maneuver);
+                    UpdateContextualLoopManeuver(entity, dt, isMoving: true, in mt, in vel, ref maneuver);
                 }
             }
 
@@ -909,17 +1018,25 @@ namespace WolfPack.Ecs
             maneuver.Duration = SkidTotalDuration;
             maneuver.EntrySpeed = Mathf.Clamp(vel.ForwardSpeed, 4.2f, SkidMaxEntrySlideSpeed);
             maneuver.ExitSpeed = 0f;
+            maneuver.PostBrakeSpeedCap = 0f;
             maneuver.SideStepHoldTimer = 0f;
             maneuver.Revision++;
         }
 
-        private static void BeginRunBrakeToWalk(in Velocity vel, float walkExitSpeed, ref LocomotionManeuverState maneuver)
+        private static void BeginRunBrakeToWalk(
+            in Velocity vel,
+            float walkExitSpeed,
+            bool lockArrivalCap,
+            Vector3 destination,
+            ref LocomotionManeuverState maneuver)
         {
             maneuver.Mode = LocomotionManeuverState.ModeRunBrakeToWalk;
             maneuver.Elapsed = 0f;
             maneuver.Duration = BrakeToWalkDuration;
             maneuver.EntrySpeed = Mathf.Max(vel.ForwardSpeed, walkExitSpeed + 1.2f);
             maneuver.ExitSpeed = walkExitSpeed;
+            maneuver.PostBrakeSpeedCap = lockArrivalCap ? walkExitSpeed : 0f;
+            maneuver.PostBrakeGoalSnapshot = destination;
             maneuver.SideStepHoldTimer = 0f;
             maneuver.Revision++;
         }
@@ -929,6 +1046,7 @@ namespace WolfPack.Ecs
             float turnSign,
             float absAngle,
             float entrySpeed,
+            float pivot90MinAngleDeg,
             ref LocomotionManeuverState maneuver)
         {
             maneuver.Mode = turnSign >= 0f
@@ -937,7 +1055,7 @@ namespace WolfPack.Ecs
             maneuver.Elapsed = 0f;
             maneuver.Duration = Pivot90TotalDuration;
             maneuver.StartYawDeg = heading.YawDeg;
-            maneuver.TargetDeltaYawDeg = (turnSign >= 0f ? 1f : -1f) * Mathf.Clamp(absAngle, Pivot90MinAngleDeg, Pivot90MaxDeltaDeg);
+            maneuver.TargetDeltaYawDeg = (turnSign >= 0f ? 1f : -1f) * Mathf.Clamp(absAngle, pivot90MinAngleDeg, Pivot90MaxDeltaDeg);
             maneuver.EntrySpeed = entrySpeed;
             maneuver.SideStepHoldTimer = 0f;
             maneuver.Revision++;
@@ -948,6 +1066,7 @@ namespace WolfPack.Ecs
             float turnSign,
             float absAngle,
             float entrySpeed,
+            float pivot180MinAngleDeg,
             ref LocomotionManeuverState maneuver)
         {
             maneuver.Mode = turnSign >= 0f
@@ -956,7 +1075,7 @@ namespace WolfPack.Ecs
             maneuver.Elapsed = 0f;
             maneuver.Duration = Pivot180TotalDuration;
             maneuver.StartYawDeg = heading.YawDeg;
-            maneuver.TargetDeltaYawDeg = (turnSign >= 0f ? 1f : -1f) * Mathf.Clamp(absAngle, Pivot180MinAngleDeg, 180f);
+            maneuver.TargetDeltaYawDeg = (turnSign >= 0f ? 1f : -1f) * Mathf.Clamp(absAngle, pivot180MinAngleDeg, 180f);
             maneuver.EntrySpeed = entrySpeed;
             maneuver.SideStepHoldTimer = 0f;
             maneuver.Revision++;
@@ -968,6 +1087,7 @@ namespace WolfPack.Ecs
             float groundSpeedExpT,
             float idleDecayExpT,
             bool isMoving,
+            in ManeuverTuning mt,
             ref Position pos,
             ref Heading heading,
             ref Velocity vel,
@@ -1005,7 +1125,7 @@ namespace WolfPack.Ecs
             UpdateGroundVelocityMetrics(dt, groundSpeedExpT, prevPos, pos.Value, in heading, ref vel);
             UpdateReverseStepMetrics(dt, ref vel);
 
-            // Once paws have recovered near A Wait (~0.56s), settle arrival or chain cleanly into Pivot_180 / Pivot_90
+            // Once paws have recovered near A Wait (~0.50s), settle arrival or chain cleanly into Pivot_180 / Pivot_90
             if (isMoving && maneuver.Elapsed >= SkidEarlyChainTime)
             {
                 ref MoveIntent intent = ref _aspect.MoveIntent.Get(entity);
@@ -1027,24 +1147,25 @@ namespace WolfPack.Ecs
                     float rawAbsAngle = Mathf.Abs(rawSignedAngle);
                     steerState.SmoothedPathDir = rawTargetDir;
 
-                    if (rawAbsAngle >= Pivot180MinAngleDeg)
+                    if (rawAbsAngle >= mt.Pivot180MinAngleDeg)
                     {
                         maneuver.Cooldown = 0f;
-                        BeginPivot180(in heading, rawSignedAngle >= 0f ? 1f : -1f, rawAbsAngle, 0f, ref maneuver);
+                        BeginPivot180(in heading, rawSignedAngle >= 0f ? 1f : -1f, rawAbsAngle, 0f, mt.Pivot180MinAngleDeg, ref maneuver);
                         return true;
                     }
 
-                    if (rawAbsAngle >= Pivot90MinAngleDeg)
+                    if (rawAbsAngle >= mt.Pivot90MinAngleDeg)
                     {
                         maneuver.Cooldown = 0f;
-                        BeginPivot90(in heading, rawSignedAngle >= 0f ? 1f : -1f, rawAbsAngle, 0f, ref maneuver);
+                        BeginPivot90(in heading, rawSignedAngle >= 0f ? 1f : -1f, rawAbsAngle, 0f, mt.Pivot90MinAngleDeg, ref maneuver);
                         return true;
                     }
 
-                    // Non-turning new move order -> wait until recovery stabilizes (>= 0.68s) then walk cleanly
-                    if (maneuver.Elapsed >= 0.68f)
+                    // Non-turning new move order -> smooth early exit once skid halt stabilizes (>= 0.52s)
+                    if (maneuver.Elapsed >= SkidEarlyWalkExitTime)
                     {
                         maneuver.Mode = LocomotionManeuverState.ModeNone;
+                        maneuver.ExitSpeed = 0f;
                         maneuver.Cooldown = SkidCooldownSeconds;
                         return true;
                     }
@@ -1066,6 +1187,7 @@ namespace WolfPack.Ecs
             float groundSpeedExpT,
             float idleDecayExpT,
             bool isMoving,
+            in ManeuverTuning mt,
             ref Position pos,
             ref Heading heading,
             ref Velocity vel,
@@ -1078,6 +1200,7 @@ namespace WolfPack.Ecs
             {
                 maneuver.Mode = LocomotionManeuverState.ModeNone;
                 maneuver.Cooldown = BrakeToWalkCooldownSeconds;
+                maneuver.PostBrakeSpeedCap = 0f;
                 return false;
             }
 
@@ -1086,21 +1209,36 @@ namespace WolfPack.Ecs
             steerState.LockedPivotSign = 0f;
             steerState.TurnEntrySpeed = maneuver.ExitSpeed;
 
-            // Exact REQ-M2 manifest speed profile: linear decel over 0.00..0.30s, then steady walk over 0.30..0.767s -> Move_Walk frame 5
+            ref MoveIntent brakeIntent = ref _aspect.MoveIntent.Get(entity);
+            Vector3 toBrakeGoal = brakeIntent.Destination - pos.Value;
+            toBrakeGoal.y = 0f;
+            float distBeforeMove = toBrakeGoal.magnitude;
+
+            // Smooth C1 deceleration over configurable BrakeToWalkDecelDuration -> steady walk (Move_Walk frame 5),
+            // clamped smoothly by arrival ramp near goal so speed decays monotonically without any kink!
+            float decelDur = mt.BrakeToWalkDecelDuration;
             float currentSpeed;
-            if (maneuver.Elapsed < BrakeToWalkDecelDuration)
+            if (maneuver.Elapsed < decelDur)
             {
-                float t = maneuver.Elapsed / BrakeToWalkDecelDuration;
-                currentSpeed = Mathf.Lerp(maneuver.EntrySpeed, maneuver.ExitSpeed, t);
-                vel.LinearAcceleration = (maneuver.ExitSpeed - maneuver.EntrySpeed) / BrakeToWalkDecelDuration;
+                float t = Mathf.Clamp01(maneuver.Elapsed / decelDur);
+                float smoothT = t * t * (3f - 2f * t);
+                currentSpeed = Mathf.Lerp(maneuver.EntrySpeed, maneuver.ExitSpeed, smoothT);
             }
             else
             {
                 currentSpeed = maneuver.ExitSpeed;
-                vel.LinearAcceleration = 0f;
             }
 
+            if (maneuver.PostBrakeSpeedCap > 0.01f && distBeforeMove < brakeIntent.StoppingDistance + 1.85f)
+            {
+                float remDist = Mathf.Max(0f, distBeforeMove - brakeIntent.StoppingDistance * 0.85f);
+                float safeArrive = Mathf.Sqrt(2f * MaxArrivalDeceleration * remDist) + ArrivalCrawlFloor;
+                currentSpeed = Mathf.Min(currentSpeed, safeArrive);
+            }
+
+            float prevFwdSpeed = vel.ForwardSpeed;
             vel.ForwardSpeed = currentSpeed;
+            vel.LinearAcceleration = (currentSpeed - prevFwdSpeed) / dt;
             vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
             vel.TurnNormalized = Mathf.Lerp(vel.TurnNormalized, 0f, idleDecayExpT);
             vel.TurnSharpness = 0f;
@@ -1114,7 +1252,16 @@ namespace WolfPack.Ecs
             UpdateGroundVelocityMetrics(dt, groundSpeedExpT, prevPos, pos.Value, in heading, ref vel);
             UpdateReverseStepMetrics(dt, ref vel);
 
-            if (hitWall || maneuver.Elapsed >= maneuver.Duration)
+            toBrakeGoal = brakeIntent.Destination - pos.Value;
+            toBrakeGoal.y = 0f;
+            bool reachedGoalDuringBrake = toBrakeGoal.sqrMagnitude <= brakeIntent.StoppingDistance * brakeIntent.StoppingDistance;
+            if (reachedGoalDuringBrake)
+            {
+                _arrivedScratch.Add(entity);
+                maneuver.PostBrakeSpeedCap = 0f;
+            }
+
+            if (hitWall || reachedGoalDuringBrake || maneuver.Elapsed >= maneuver.Duration)
             {
                 ref PathGuidance guidance = ref _aspect.PathGuidance.Get(entity);
                 if (guidance.RawTargetPathDir.sqrMagnitude > MinDirSqrMagnitude)
@@ -1135,6 +1282,7 @@ namespace WolfPack.Ecs
             float groundSpeedExpT,
             float idleDecayExpT,
             bool isMoving,
+            in ManeuverTuning mt,
             ref Position pos,
             ref Heading heading,
             ref Velocity vel,
@@ -1146,7 +1294,7 @@ namespace WolfPack.Ecs
             if (!isMoving)
             {
                 maneuver.Mode = LocomotionManeuverState.ModeNone;
-                maneuver.Cooldown = PivotCooldownSeconds;
+                maneuver.Cooldown = mt.PivotCooldownSeconds;
                 steerState.IsPivotingInPlace = false;
                 return false;
             }
@@ -1173,7 +1321,7 @@ namespace WolfPack.Ecs
             {
                 steerState.SmoothedPathDir = rawTargetDir;
                 maneuver.Mode = LocomotionManeuverState.ModeNone;
-                maneuver.Cooldown = PivotCooldownSeconds;
+                maneuver.Cooldown = mt.PivotCooldownSeconds;
                 steerState.IsPivotingInPlace = false;
                 return false;
             }
@@ -1218,7 +1366,7 @@ namespace WolfPack.Ecs
             {
                 steerState.SmoothedPathDir = rawTargetDir;
                 maneuver.Mode = LocomotionManeuverState.ModeNone;
-                maneuver.Cooldown = PivotCooldownSeconds;
+                maneuver.Cooldown = mt.PivotCooldownSeconds;
                 steerState.IsPivotingInPlace = false;
                 steerState.LockedPivotSign = 0f;
                 vel.AngularVelocity = 0f;
@@ -1231,6 +1379,7 @@ namespace WolfPack.Ecs
             float dt,
             float groundSpeedExpT,
             float idleDecayExpT,
+            in ManeuverTuning mt,
             ref Position pos,
             in Heading heading,
             ref Velocity vel,
@@ -1249,17 +1398,21 @@ namespace WolfPack.Ecs
             vel.TurnNormalized = Mathf.Lerp(vel.TurnNormalized, 0f, idleDecayExpT);
             vel.TurnSharpness = 0f;
 
-            // Active hop push window (frames 4..12 -> 0.10..0.3667s):
-            // Preserve true obstacle physics; only supply gentle lateral hop follow-through when
-            // external displacement alone is smaller than the hop's natural speed (no stacking on 4 m/s blocks!).
+            // Active hop leap window (frames 4..12 -> 0.10..0.3667s):
+            // Scale sideways leap distance with real collision impact speed (~0.65..1.20m) * F1 SideHopLeapScale
             Vector3 hopMove = Vector3.zero;
             if (maneuver.Elapsed >= SideHopActiveStartTime
                 && maneuver.Elapsed <= SideHopActiveEndTime
                 && maneuver.HopDir.sqrMagnitude > 0.25f)
             {
+                float impactT = Mathf.InverseLerp(1.5f, 4.2f, maneuver.EntrySpeed);
+                float targetHopSpeed = Mathf.Lerp(SideHopMinLeapSpeed, SideHopMaxLeapSpeed, impactT) * mt.SideHopLeapScale;
                 float currentLatAlongHop = Mathf.Abs(vel.SignedLateralGroundSpeed);
-                float deficitSpeed = Mathf.Max(0f, SideHopFollowThroughSpeed - currentLatAlongHop);
-                hopMove = maneuver.HopDir * (deficitSpeed * dt);
+                float effectiveLeapSpeed = Mathf.Clamp(
+                    Mathf.Max(targetHopSpeed * 0.60f, targetHopSpeed - currentLatAlongHop * 0.50f),
+                    0f,
+                    targetHopSpeed);
+                hopMove = maneuver.HopDir * (effectiveLeapSpeed * dt);
             }
 
             Vector3 prevPos = pos.Value;
@@ -1274,10 +1427,23 @@ namespace WolfPack.Ecs
             UpdateGroundVelocityMetrics(dt, groundSpeedExpT, prevPos, pos.Value, in heading, ref vel);
             UpdateReverseStepMetrics(dt, ref vel);
 
+            // Smooth landing handoff: if lateral displacement/pressure persists near the end of the hop,
+            // blend directly into calm SideStep r03 instead of chaining awkward repeated hops in place!
+            if (maneuver.Elapsed >= SideHopHandoffTime && Mathf.Abs(vel.SignedLateralGroundSpeed) >= mt.SideStepEnterLatSpeed)
+            {
+                maneuver.Mode = maneuver.Mode == LocomotionManeuverState.ModeSideHopR
+                    ? LocomotionManeuverState.ModeSideStepR
+                    : LocomotionManeuverState.ModeSideStepL;
+                maneuver.Cooldown = mt.SideHopCooldownSeconds;
+                maneuver.SideStepHoldTimer = 0f;
+                maneuver.Revision++;
+                return true;
+            }
+
             if (maneuver.Elapsed >= SideHopDuration)
             {
                 maneuver.Mode = LocomotionManeuverState.ModeNone;
-                maneuver.Cooldown = SideHopCooldownSeconds;
+                maneuver.Cooldown = mt.SideHopCooldownSeconds;
             }
 
             return true;
@@ -1287,6 +1453,7 @@ namespace WolfPack.Ecs
             ProtoEntity entity,
             float dt,
             bool isMoving,
+            in ManeuverTuning mt,
             in Velocity vel,
             ref LocomotionManeuverState maneuver)
         {
@@ -1309,7 +1476,7 @@ namespace WolfPack.Ecs
                 isStationaryLocked = amb.IsLyingPose || amb.ClampHorizontalMotion;
             }
 
-            // 1. Directional crowd/obstacle SideStep_L / SideStep_R with hysteresis
+            // 1. Directional crowd/obstacle SideStep_L / SideStep_R with configurable anti-flicker hold
             float absLat = Mathf.Abs(vel.SignedLateralGroundSpeed);
             float absFwd = Mathf.Abs(vel.SignedForwardGroundSpeed);
             bool inSideStep = maneuver.Mode == LocomotionManeuverState.ModeSideStepL
@@ -1323,12 +1490,12 @@ namespace WolfPack.Ecs
                 if (inSideStep)
                 {
                     maneuver.SideStepHoldTimer += dt;
-                    if (absLat < SideStepExitLatSpeed && maneuver.SideStepHoldTimer >= SideStepMinHoldSeconds)
+                    if (absLat < mt.SideStepExitLatSpeed && maneuver.SideStepHoldTimer >= mt.SideStepHoldDuration)
                     {
                         maneuver.Mode = LocomotionManeuverState.ModeNone;
                         maneuver.SideStepHoldTimer = 0f;
                     }
-                    else if (maneuver.SideStepHoldTimer >= 0.20f && absLat >= SideStepEnterLatSpeed)
+                    else if (maneuver.SideStepHoldTimer >= mt.SideStepHoldDuration && absLat >= mt.SideStepEnterLatSpeed * 1.35f)
                     {
                         byte desiredSide = vel.SignedLateralGroundSpeed >= 0f
                             ? LocomotionManeuverState.ModeSideStepR
@@ -1347,7 +1514,7 @@ namespace WolfPack.Ecs
                         return;
                     }
                 }
-                else if (absLat >= SideStepEnterLatSpeed)
+                else if (absLat >= mt.SideStepEnterLatSpeed)
                 {
                     maneuver.Mode = vel.SignedLateralGroundSpeed >= 0f
                         ? LocomotionManeuverState.ModeSideStepR
@@ -1363,8 +1530,9 @@ namespace WolfPack.Ecs
                 maneuver.SideStepHoldTimer = 0f;
             }
 
-            // 2. Calm straight wandering Sniff_Walk (~50% of autonomous wander legs)
+            // 2. Calm straight wandering Sniff_Walk (configurable SniffWalkChance in F1)
             bool isAutonomousWander = isMoving
+                && mt.SniffWalkChance > 0.005f
                 && _aspect.WanderState.Has(entity)
                 && !_aspect.MoveOrderTag.Has(entity)
                 && !_aspect.AttackTargetRef.Has(entity)
@@ -1378,8 +1546,9 @@ namespace WolfPack.Ecs
             {
                 ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
                 ref MoveIntent intent = ref _aspect.MoveIntent.Get(entity);
-                int legHash = Mathf.FloorToInt(identity.WanderSeed + intent.Destination.x * 3.1f + intent.Destination.z * 2.7f);
-                bool sniffEligibleLeg = (legHash & 1) == 0;
+                int legHash = Mathf.FloorToInt(identity.WanderSeed * 17.3f + intent.Destination.x * 13.1f + intent.Destination.z * 29.7f);
+                int bucket = (legHash & 0x7FFFFFFF) % 100;
+                bool sniffEligibleLeg = bucket < Mathf.RoundToInt(mt.SniffWalkChance * 100f);
                 bool inSniff = maneuver.Mode == LocomotionManeuverState.ModeSniffWalk;
                 float turnLimit = inSniff ? SniffExitTurnMax : SniffEnterTurnMax;
                 bool speedOk = vel.RealWorldSpeed >= (inSniff ? 0.25f : SniffMinSpeed)

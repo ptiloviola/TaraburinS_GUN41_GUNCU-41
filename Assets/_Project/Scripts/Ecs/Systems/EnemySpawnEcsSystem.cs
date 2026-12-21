@@ -45,7 +45,7 @@ namespace WolfPack.Ecs
         {
             _world = systems.World();
             ref readonly WorldTargetsBalanceData cfg = ref _balanceService.WorldTargets;
-            int initialCount = Mathf.Min(cfg.InitialAttackTargets, 2); // Start with 1-2 hunters stepping out of the portal
+            int initialCount = Mathf.Max(0, cfg.InitialAttackTargets);
             _worldState.AttackTargetPool.Prewarm(Mathf.Max(cfg.TargetPrewarmCount, initialCount));
 
             for (int i = 0; i < initialCount; i++)

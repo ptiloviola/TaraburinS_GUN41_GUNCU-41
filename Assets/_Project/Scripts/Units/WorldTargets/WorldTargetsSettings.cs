@@ -33,7 +33,7 @@ namespace WolfPack.Units.WorldTargets
         [SerializeField] private WorldTargetsBalanceData _balance = new WorldTargetsBalanceData
         {
             SpawnAreaHalfExtents = new Vector2(22f, 22f),
-            InitialAttackTargets = 2,
+            InitialAttackTargets = 0,
             InitialResourcePoints = 2,
             TargetPrewarmCount = 5,
             AttackTargetMaxHealth = 120f,

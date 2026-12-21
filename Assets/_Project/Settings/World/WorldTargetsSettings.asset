@@ -15,7 +15,7 @@ MonoBehaviour:
   _settingsId: default_world_targets
   _balance:
     SpawnAreaHalfExtents: {x: 48, y: 48}
-    InitialAttackTargets: 4
+    InitialAttackTargets: 0
     InitialResourcePoints: 4
     TargetPrewarmCount: 10
     AttackTargetMaxHealth: 223.56325

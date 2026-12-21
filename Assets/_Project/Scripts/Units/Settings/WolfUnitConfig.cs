@@ -69,6 +69,46 @@ namespace WolfPack.Units
         [Tooltip("Калибровка темпа проигрывания клипа поворота под землю во время крутых дуг и разворота 180°")]
         [Range(0.50f, 2.20f)] public float UturnAnimSpeedScale;
 
+        [Header("Maneuvers: Pivot 90/180 & Wander Cone (v1.1)")]
+        [Tooltip("Мин. угол поворота для разворота на месте Pivot_90 (°)")]
+        [Range(40f, 115f)] public float Pivot90MinAngleDeg;
+        [Tooltip("Мин. угол поворота для разворота на месте Pivot_180 (°)")]
+        [Range(110f, 165f)] public float Pivot180MinAngleDeg;
+        [Tooltip("Макс. скорость хода для входа в разворот на месте (м/с)")]
+        [Range(0.3f, 3.0f)] public float PivotMaxEntrySpeed;
+        [Tooltip("Кулдаун между разворотами на месте (с)")]
+        [Range(0.2f, 4.0f)] public float PivotCooldownSeconds;
+        [Tooltip("Макс. теснота толпы впереди для разрешения Pivot (меньше = только на просторе)")]
+        [Range(0.05f, 1.5f)] public float PivotMaxCongestion;
+        [Tooltip("Полуширина конуса взгляда при свободном блуждании (±°)")]
+        [Range(25f, 180f)] public float WanderForwardConeDeg;
+
+        [Header("Maneuvers: Gallop Braking (BrakeToWalk / Skid)")]
+        [Tooltip("Мин. скорость галопа для запуска плавного торможения BrakeToWalk (м/с)")]
+        [Range(4.0f, 9.5f)] public float BrakeToWalkMinSpeed;
+        [Tooltip("Дистанция до цели для плавного торможения BrakeToWalk (м)")]
+        [Range(1.8f, 7.0f)] public float BrakeToWalkApproachDistance;
+        [Tooltip("Длительность плавного гашения скорости внутри BrakeToWalk (с)")]
+        [Range(0.25f, 0.72f)] public float BrakeToWalkDecelDuration;
+        [Tooltip("Целевая скорость выхода из BrakeToWalk в шаг (м/с)")]
+        [Range(1.4f, 3.6f)] public float BrakeToWalkExitSpeed;
+        [Tooltip("Угол резкого разворота на галопе для экстренного юза Run_Stop_Skid (°)")]
+        [Range(95f, 175f)] public float SkidReversalAngleDeg;
+
+        [Header("Maneuvers: Dodges & Sniff (SideHop / SideStep / Sniff)")]
+        [Tooltip("Мин. скорость бокового толчка блока/турникета для отпрыжки SideHop (м/с)")]
+        [Range(0.7f, 3.5f)] public float SideHopMinImpactSpeed;
+        [Tooltip("Множитель дистанции/импульса боковой отпрыжки SideHop (1.0 = базовый прыжок)")]
+        [Range(0.4f, 2.2f)] public float SideHopLeapScale;
+        [Tooltip("Кулдаун между боковыми отпрыжками SideHop (с)")]
+        [Range(0.2f, 2.5f)] public float SideHopCooldownSeconds;
+        [Tooltip("Порог боковой скорости для включения переступа SideStep (м/с)")]
+        [Range(0.10f, 0.80f)] public float SideStepEnterSpeed;
+        [Tooltip("Мин. время удержания стороны SideStep (анти-дребезг в толпе, с)")]
+        [Range(0.15f, 1.0f)] public float SideStepHoldDuration;
+        [Tooltip("Шанс включения Sniff_Walk на прямой прогулке в блуждании (0..1)")]
+        [Range(0f, 1f)] public float SniffWalkChance;
+
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
@@ -207,6 +247,23 @@ namespace WolfPack.Units
             MovingUturnRadius = 1.40f,
             UturnAngularSpeed = 90f,
             UturnAnimSpeedScale = 0.95f,
+            Pivot90MinAngleDeg = 65f,
+            Pivot180MinAngleDeg = 132f,
+            PivotMaxEntrySpeed = 1.15f,
+            PivotCooldownSeconds = 1.25f,
+            PivotMaxCongestion = 0.35f,
+            WanderForwardConeDeg = 65f,
+            BrakeToWalkMinSpeed = 6.20f,
+            BrakeToWalkApproachDistance = 3.85f,
+            BrakeToWalkDecelDuration = 0.56f,
+            BrakeToWalkExitSpeed = 2.35f,
+            SkidReversalAngleDeg = 135f,
+            SideHopMinImpactSpeed = 1.35f,
+            SideHopLeapScale = 1.00f,
+            SideHopCooldownSeconds = 0.65f,
+            SideStepEnterSpeed = 0.22f,
+            SideStepHoldDuration = 0.40f,
+            SniffWalkChance = 0.50f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,

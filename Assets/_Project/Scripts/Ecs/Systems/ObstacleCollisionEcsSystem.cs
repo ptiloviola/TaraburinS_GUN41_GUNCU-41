@@ -4,6 +4,7 @@ using Leopotam.EcsProto;
 using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Ecs.FlowField;
+using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 using WolfPack.Units;
 using WolfPack.Units.Vfx;
@@ -40,18 +41,21 @@ namespace WolfPack.Ecs
         private readonly DynamicObstacleRegistry _obstacleRegistry;
         private readonly FlowFieldWorldMap _worldMap;
         private readonly PackVfxService _vfxService;
+        private readonly RuntimeBalanceService _balanceService;
         private float _corpseGrindVfxCooldown;
 
         public ObstacleCollisionEcsSystem(
             WolfPackAspect aspect,
             DynamicObstacleRegistry obstacleRegistry,
             FlowFieldWorldMap worldMap,
-            PackVfxService vfxService)
+            PackVfxService vfxService,
+            RuntimeBalanceService balanceService)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _obstacleRegistry = obstacleRegistry ?? throw new ArgumentNullException(nameof(obstacleRegistry));
             _worldMap = worldMap ?? throw new ArgumentNullException(nameof(worldMap));
             _vfxService = vfxService ?? throw new ArgumentNullException(nameof(vfxService));
+            _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
         }
 
         public void Run()
@@ -252,7 +256,7 @@ namespace WolfPack.Ecs
                         }
                     }
 
-                    PushWolvesOutOfTargetCircle(targetPos.Value, EnemyBodyRadius);
+                    PushWolvesOutOfTargetCircle(targetPos.Value, EnemyBodyRadius, dt, allowReaction: true);
                 }
             }
 
@@ -280,20 +284,21 @@ namespace WolfPack.Ecs
                         if (foodView != null) foodView.transform.position = targetPos.Value;
                     }
 
-                    PushWolvesOutOfTargetCircle(targetPos.Value, FoodBodyRadius);
+                    PushWolvesOutOfTargetCircle(targetPos.Value, FoodBodyRadius, dt, allowReaction: true);
                 }
             }
 
             // 4. Corpses (wolf, hunter & sheep!) as physical obstacles: living wolves step around them; blocks & turnstiles shove/spin & smear blood!
             if (_aspect.CorpseTag.Len() > 0 || _aspect.HunterCorpseTag.Len() > 0 || _aspect.CorpseMeat.Len() > 0)
             {
-                ResolveCorpsesPhysics(blocks, turnstiles);
+                ResolveCorpsesPhysics(blocks, turnstiles, dt);
             }
         }
 
         private void ResolveCorpsesPhysics(
             IReadOnlyList<MovingObstacle> blocks,
-            IReadOnlyList<RotatingTurnstile> turnstiles)
+            IReadOnlyList<RotatingTurnstile> turnstiles,
+            float dt)
         {
             foreach (ProtoEntity corpse in _aspect.Corpses)
             {
@@ -387,7 +392,7 @@ namespace WolfPack.Ecs
                 }
 
                 // Living wolves gently step around resting corpses (compact radius so narrow maze corridors never plug)
-                PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.62f);
+                PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.62f, dt, allowReaction: true);
             }
 
             // Hunter corpses: blocks & turnstiles shove, spin & grind them with bloody trails just like wolf corpses!
@@ -478,8 +483,8 @@ namespace WolfPack.Ecs
                     view.transform.SetPositionAndRotation(corpsePos.Value, Quaternion.Euler(0f, corpseHeading.YawDeg, 0f));
                 }
 
-                PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.65f);
-                PushWolvesOutOfTargetCircle(torsoPos, CorpseBodyRadius * 0.65f);
+                PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.65f, dt, allowReaction: true);
+                PushWolvesOutOfTargetCircle(torsoPos, CorpseBodyRadius * 0.65f, dt, allowReaction: true);
             }
 
             // Sheep corpses: full corpse physics (moving blocks & turnstiles shove, spin & smear blood; living wolves step around!)
@@ -554,7 +559,7 @@ namespace WolfPack.Ecs
                     view.transform.SetPositionAndRotation(corpsePos.Value, Quaternion.Euler(0f, corpseHeading.YawDeg, 0f));
                 }
 
-                PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.62f);
+                PushWolvesOutOfTargetCircle(corpsePos.Value, CorpseBodyRadius * 0.62f, dt, allowReaction: true);
             }
         }
 
@@ -651,7 +656,7 @@ namespace WolfPack.Ecs
             }
         }
 
-        private void PushWolvesOutOfTargetCircle(Vector3 targetPos, float targetRadius)
+        private void PushWolvesOutOfTargetCircle(Vector3 targetPos, float targetRadius, float dt, bool allowReaction)
         {
             float broadR = targetRadius + WolfSpineBroadphaseRadius + 0.35f;
             float broadRSqr = broadR * broadR;
@@ -710,7 +715,137 @@ namespace WolfPack.Ecs
 
                 if (bestPushSqr > 0.000001f)
                 {
+                    Vector3 startPos = pos.Value;
                     ApplyNavClampedPositionPush(ref pos, bestPush);
+                    if (allowReaction)
+                    {
+                        ApplySoftTargetPushReaction(entity, pos.Value - startPos, dt);
+                    }
+                }
+            }
+        }
+
+        private void ApplySoftTargetPushReaction(ProtoEntity entity, Vector3 actualPush, float dt)
+        {
+            actualPush.y = 0f;
+            float actualDist = actualPush.magnitude;
+            if (actualDist < 0.0005f)
+            {
+                return;
+            }
+
+            if (_aspect.DeadWolfState.Has(entity)
+                || _aspect.DuelState.Has(entity)
+                || _aspect.HowlState.Has(entity)
+                || _aspect.ReturningToBaseState.Has(entity))
+            {
+                return;
+            }
+
+            // Do not override active biting / eating animations around a target ring
+            if (_aspect.AttackTargetRef.Has(entity)
+                && _aspect.AttackTargetRef.Get(entity).Phase >= AttackTargetRef.PhaseWindUp)
+            {
+                return;
+            }
+
+            if (_aspect.EatTargetRef.Has(entity)
+                && _aspect.EatTargetRef.Get(entity).Phase >= EatTargetRef.PhaseStarting)
+            {
+                return;
+            }
+
+            if (_aspect.EatCorpseRef.Has(entity)
+                && _aspect.EatCorpseRef.Get(entity).Phase >= EatCorpseRef.PhaseStarting)
+            {
+                return;
+            }
+
+            bool isStationaryLocked = false;
+            if (_aspect.AmbientAnimState.Has(entity))
+            {
+                ref AmbientAnimState amb = ref _aspect.AmbientAnimState.Get(entity);
+                isStationaryLocked = amb.IsLyingPose || amb.ClampHorizontalMotion;
+            }
+
+            if (isStationaryLocked)
+            {
+                return;
+            }
+
+            ref readonly WolfBalanceData wolfCfg = ref _balanceService.Wolf;
+            float sideStepEnter = Mathf.Clamp(
+                wolfCfg.SideStepEnterSpeed > 0.02f ? wolfCfg.SideStepEnterSpeed : 0.22f,
+                0.10f,
+                0.80f);
+            float sideStepHold = Mathf.Clamp(
+                wolfCfg.SideStepHoldDuration > 0.05f ? wolfCfg.SideStepHoldDuration : 0.40f,
+                0.15f,
+                1.00f);
+
+            Vector3 pushDir = actualPush / actualDist;
+            float pushSpeed = actualDist / dt;
+
+            ref Velocity vel = ref _aspect.Velocity.Get(entity);
+            ref Heading heading = ref _aspect.Heading.Get(entity);
+            Vector3 rightFwd = new Vector3(heading.Forward.z, 0f, -heading.Forward.x);
+            float fwdDotPush = Vector3.Dot(heading.Forward, pushDir);
+            float latDotPush = Vector3.Dot(rightFwd, pushDir);
+            float signedPushSpeed = pushSpeed * fwdDotPush;
+            float signedLatPushSpeed = Mathf.Clamp(pushSpeed * latDotPush, -2.4f, 2.4f);
+            float latSmoothT = 1f - Mathf.Exp(-10.0f * dt);
+
+            vel.RealWorldSpeed = Mathf.Max(vel.RealWorldSpeed, Mathf.Min(pushSpeed, 2.6f));
+            vel.SignedLateralGroundSpeed = Mathf.Lerp(vel.SignedLateralGroundSpeed, signedLatPushSpeed, latSmoothT);
+            vel.LateralGroundSpeed = Mathf.Max(vel.LateralGroundSpeed, Mathf.Abs(vel.SignedLateralGroundSpeed));
+
+            bool isPredominantlySideways = Mathf.Abs(latDotPush) >= 0.42f
+                                           && Mathf.Abs(latDotPush) >= Mathf.Abs(fwdDotPush);
+
+            if (!isPredominantlySideways && fwdDotPush < ReverseStepBackwardDotThreshold)
+            {
+                float backSpd = Mathf.Min(-signedPushSpeed, 2.4f);
+                vel.SignedForwardGroundSpeed = Mathf.Min(vel.SignedForwardGroundSpeed, -backSpd);
+                vel.BackwardPushSpeed = Mathf.Max(vel.BackwardPushSpeed, backSpd);
+                if (backSpd > ReverseStepPushSpeedThreshold)
+                {
+                    float targetRev = Mathf.Clamp01((backSpd - ReverseStepPushSpeedThreshold) / 1.4f);
+                    vel.ReverseStepIntensity = Mathf.Max(vel.ReverseStepIntensity, targetRev);
+                }
+            }
+            else if (isPredominantlySideways
+                     && pushSpeed >= sideStepEnter
+                     && vel.ForwardSpeed < 1.25f
+                     && _aspect.LocomotionManeuverState.Has(entity))
+            {
+                ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
+                bool inLockedPhase = maneuver.Mode == LocomotionManeuverState.ModeRunStopSkid
+                                     || maneuver.Mode == LocomotionManeuverState.ModeRunBrakeToWalk
+                                     || maneuver.Mode == LocomotionManeuverState.ModePivot90R
+                                     || maneuver.Mode == LocomotionManeuverState.ModePivot90L
+                                     || maneuver.Mode == LocomotionManeuverState.ModePivot180R
+                                     || maneuver.Mode == LocomotionManeuverState.ModePivot180L
+                                     || maneuver.Mode == LocomotionManeuverState.ModeSideHopL
+                                     || maneuver.Mode == LocomotionManeuverState.ModeSideHopR;
+                if (!inLockedPhase)
+                {
+                    byte targetSide = signedLatPushSpeed >= 0f
+                        ? LocomotionManeuverState.ModeSideStepR
+                        : LocomotionManeuverState.ModeSideStepL;
+                    bool inSideStep = maneuver.Mode == LocomotionManeuverState.ModeSideStepL
+                                      || maneuver.Mode == LocomotionManeuverState.ModeSideStepR;
+                    if (!inSideStep)
+                    {
+                        maneuver.Mode = targetSide;
+                        maneuver.SideStepHoldTimer = 0f;
+                        maneuver.Revision++;
+                    }
+                    else if (maneuver.Mode != targetSide && maneuver.SideStepHoldTimer >= sideStepHold)
+                    {
+                        maneuver.Mode = targetSide;
+                        maneuver.SideStepHoldTimer = 0f;
+                        maneuver.Revision++;
+                    }
                 }
             }
         }
@@ -900,15 +1035,26 @@ namespace WolfPack.Ecs
                                          || maneuver.Mode == LocomotionManeuverState.ModeSideHopR;
                     if (!inLockedPhase)
                     {
+                        ref readonly WolfBalanceData wolfCfg = ref _balanceService.Wolf;
+                        float sideHopMinImpact = Mathf.Clamp(
+                            wolfCfg.SideHopMinImpactSpeed > 0.1f ? wolfCfg.SideHopMinImpactSpeed : 1.35f,
+                            0.7f,
+                            3.5f);
+                        float sideStepHold = Mathf.Clamp(
+                            wolfCfg.SideStepHoldDuration > 0.05f ? wolfCfg.SideStepHoldDuration : 0.40f,
+                            0.15f,
+                            1.00f);
+
                         bool isRightPush = signedLatPushSpeed >= 0f;
-                        if (pushSpeed >= 1.35f && maneuver.Cooldown <= 0f)
+                        if (pushSpeed >= sideHopMinImpact && maneuver.Cooldown <= 0f)
                         {
-                            // REQ-M3: energetic lateral SideHop on fast dynamic obstacle shove
+                            // REQ-M3: impact-scaled lateral SideHop on fast dynamic obstacle shove
                             maneuver.Mode = isRightPush
                                 ? LocomotionManeuverState.ModeSideHopR
                                 : LocomotionManeuverState.ModeSideHopL;
                             maneuver.Elapsed = 0f;
                             maneuver.Duration = 0.500f;
+                            maneuver.EntrySpeed = Mathf.Clamp(pushSpeed, 1.6f, 4.5f);
                             maneuver.HopDir = isRightPush ? rightFwd : -rightFwd;
                             maneuver.SideStepHoldTimer = 0f;
                             maneuver.Revision++;
@@ -920,13 +1066,15 @@ namespace WolfPack.Ecs
                             byte targetSide = isRightPush
                                 ? LocomotionManeuverState.ModeSideStepR
                                 : LocomotionManeuverState.ModeSideStepL;
-                            if (maneuver.Mode != targetSide)
+                            bool inSideStep = maneuver.Mode == LocomotionManeuverState.ModeSideStepL
+                                              || maneuver.Mode == LocomotionManeuverState.ModeSideStepR;
+                            if (!inSideStep || (maneuver.Mode != targetSide && maneuver.SideStepHoldTimer >= sideStepHold))
                             {
                                 maneuver.Mode = targetSide;
+                                maneuver.SideStepHoldTimer = 0f;
                                 maneuver.Revision++;
                             }
 
-                            maneuver.SideStepHoldTimer = 0f;
                             vel.ForwardSpeed = Mathf.Min(vel.ForwardSpeed, 0.75f);
                         }
                     }

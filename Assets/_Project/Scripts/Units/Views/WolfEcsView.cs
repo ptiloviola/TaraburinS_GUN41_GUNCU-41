@@ -224,12 +224,21 @@ namespace WolfPack.Units
                                || motionOverrideRevision != _lastMotionOverrideRevision;
                 if (changed)
                 {
+                    int prevHash = _activeMotionOverrideHash;
                     _activeMotionOverrideHash = motionOverrideHash;
                     _lastMotionOverrideRevision = motionOverrideRevision;
                     _isInLocomotionState = false;
+                    float effectiveFade = motionOverrideFade > 0.005f ? motionOverrideFade : 0.10f;
+                    // Smooth landing blend from SideHop into calm SideStep r03
+                    if ((prevHash == GameConstants.AnimatorStates.T1SideHopL || prevHash == GameConstants.AnimatorStates.T1SideHopR)
+                        && (motionOverrideHash == GameConstants.AnimatorStates.T1SideStepL || motionOverrideHash == GameConstants.AnimatorStates.T1SideStepR))
+                    {
+                        effectiveFade = 0.14f;
+                    }
+
                     _animatorView.CrossFade(
                         motionOverrideHash,
-                        motionOverrideFade > 0.005f ? motionOverrideFade : 0.10f,
+                        effectiveFade,
                         motionOverrideForceRestart,
                         motionOverrideExactStart);
                 }
@@ -283,12 +292,14 @@ namespace WolfPack.Units
                     {
                         float enterFade = previousOverrideHash == GameConstants.AnimatorStates.T3SniffWalk
                             ? 0.24f
-                            : (previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90R
-                               || previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90L
-                               || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopL
-                               || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopR
-                                ? 0.09f
-                                : (exitedOverride ? 0.12f : balance.DefaultCrossFadeDuration));
+                            : (previousOverrideHash == GameConstants.AnimatorStates.T1RunStopSkid
+                                ? 0.18f
+                                : (previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90R
+                                   || previousOverrideHash == GameConstants.AnimatorStates.T1Pivot90L
+                                   || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopL
+                                   || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopR
+                                    ? 0.09f
+                                    : (exitedOverride ? 0.12f : balance.DefaultCrossFadeDuration)));
                         _animatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, enterFade);
                     }
                 }

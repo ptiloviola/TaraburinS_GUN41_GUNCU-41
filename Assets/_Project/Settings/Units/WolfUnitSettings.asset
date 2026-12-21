@@ -44,6 +44,23 @@ MonoBehaviour:
     MovingUturnRadius: 1.4
     UturnAngularSpeed: 90
     UturnAnimSpeedScale: 0.95
+    Pivot90MinAngleDeg: 65
+    Pivot180MinAngleDeg: 132
+    PivotMaxEntrySpeed: 1.15
+    PivotCooldownSeconds: 1.25
+    PivotMaxCongestion: 0.35
+    WanderForwardConeDeg: 65
+    BrakeToWalkMinSpeed: 6.2
+    BrakeToWalkApproachDistance: 3.85
+    BrakeToWalkDecelDuration: 0.56
+    BrakeToWalkExitSpeed: 2.35
+    SkidReversalAngleDeg: 135
+    SideHopMinImpactSpeed: 1.35
+    SideHopLeapScale: 1
+    SideHopCooldownSeconds: 0.65
+    SideStepEnterSpeed: 0.22
+    SideStepHoldDuration: 0.4
+    SniffWalkChance: 0.5
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
     PostCommandIdleMinDuration: 3.5

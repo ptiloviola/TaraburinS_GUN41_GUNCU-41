@@ -191,6 +191,73 @@ namespace WolfPack.UI.Presenters
                 b => b.LocomotionTurnDampTime > 0.02f ? b.LocomotionTurnDampTime : 0.12f,
                 (ref WolfBalanceData b, float v) => b.LocomotionTurnDampTime = v, true);
 
+            _windowView.CreateSectionHeader(0, "МАНЁВРЫ: РАЗВОРОТЫ НА МЕСТЕ (PIVOT 90/180)", true);
+            AddWolfSlider(0, "Мин. угол Pivot_90 (°)", 40f, 115f, "0", "°",
+                b => b.Pivot90MinAngleDeg > 1f ? b.Pivot90MinAngleDeg : 65f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.Pivot90MinAngleDeg = v;
+                    if (b.Pivot180MinAngleDeg > 1f && b.Pivot180MinAngleDeg < v + 15f)
+                        b.Pivot180MinAngleDeg = Mathf.Min(165f, v + 15f);
+                }, true);
+            AddWolfSlider(0, "Мин. угол Pivot_180 (°)", 110f, 165f, "0", "°",
+                b => b.Pivot180MinAngleDeg > 1f ? b.Pivot180MinAngleDeg : 132f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.Pivot180MinAngleDeg = v;
+                    if (b.Pivot90MinAngleDeg > v - 15f)
+                        b.Pivot90MinAngleDeg = Mathf.Max(40f, v - 15f);
+                }, true);
+            AddWolfSlider(0, "Макс. скорость входа в Pivot", 0.3f, 3.0f, "0.00", " м/с",
+                b => b.PivotMaxEntrySpeed > 0.05f ? b.PivotMaxEntrySpeed : 1.15f,
+                (ref WolfBalanceData b, float v) => b.PivotMaxEntrySpeed = v, true);
+            AddWolfSlider(0, "Кулдаун между Pivot (с)", 0.2f, 4.0f, "0.00", " с",
+                b => b.PivotCooldownSeconds > 0.05f ? b.PivotCooldownSeconds : 1.25f,
+                (ref WolfBalanceData b, float v) => b.PivotCooldownSeconds = v, true);
+            AddWolfSlider(0, "Лимит тесноты для Pivot", 0.05f, 1.5f, "0.00", "",
+                b => b.PivotMaxCongestion > 0.01f ? b.PivotMaxCongestion : 0.35f,
+                (ref WolfBalanceData b, float v) => b.PivotMaxCongestion = v, true);
+            AddWolfSlider(0, "Конус взгляда блуждания (±°)", 25f, 180f, "0", "°",
+                b => b.WanderForwardConeDeg > 5f ? b.WanderForwardConeDeg : 65f,
+                (ref WolfBalanceData b, float v) => b.WanderForwardConeDeg = v, true);
+
+            _windowView.CreateSectionHeader(0, "МАНЁВРЫ: ТОРМОЖЕНИЕ (BRAKE2WALK / SKID)", true);
+            AddWolfSlider(0, "Мин. галоп для BrakeToWalk", 4.0f, 9.5f, "0.0", " м/с",
+                b => b.BrakeToWalkMinSpeed > 0.5f ? b.BrakeToWalkMinSpeed : 6.2f,
+                (ref WolfBalanceData b, float v) => b.BrakeToWalkMinSpeed = v, true);
+            AddWolfSlider(0, "Дистанция BrakeToWalk до цели", 1.8f, 7.0f, "0.00", " м",
+                b => b.BrakeToWalkApproachDistance > 0.5f ? b.BrakeToWalkApproachDistance : 3.85f,
+                (ref WolfBalanceData b, float v) => b.BrakeToWalkApproachDistance = v, true);
+            AddWolfSlider(0, "Длит. гашения BrakeToWalk", 0.25f, 0.72f, "0.00", " с",
+                b => b.BrakeToWalkDecelDuration > 0.05f ? b.BrakeToWalkDecelDuration : 0.56f,
+                (ref WolfBalanceData b, float v) => b.BrakeToWalkDecelDuration = v, true);
+            AddWolfSlider(0, "Скорость выхода в шаг", 1.4f, 3.6f, "0.00", " м/с",
+                b => b.BrakeToWalkExitSpeed > 0.5f ? b.BrakeToWalkExitSpeed : 2.35f,
+                (ref WolfBalanceData b, float v) => b.BrakeToWalkExitSpeed = v, true);
+            AddWolfSlider(0, "Угол реверса для юза Skid", 95f, 175f, "0", "°",
+                b => b.SkidReversalAngleDeg > 10f ? b.SkidReversalAngleDeg : 135f,
+                (ref WolfBalanceData b, float v) => b.SkidReversalAngleDeg = v, true);
+
+            _windowView.CreateSectionHeader(0, "МАНЁВРЫ: УКЛОНЕНИЯ И ОБНЮХИВАНИЕ (v1.1)", true);
+            AddWolfSlider(0, "Мин. удар для отпрыжки SideHop", 0.7f, 3.5f, "0.00", " м/с",
+                b => b.SideHopMinImpactSpeed > 0.1f ? b.SideHopMinImpactSpeed : 1.35f,
+                (ref WolfBalanceData b, float v) => b.SideHopMinImpactSpeed = v, true);
+            AddWolfSlider(0, "Сила/дальность прыжка SideHop", 0.4f, 2.2f, "0.00", "x",
+                b => b.SideHopLeapScale > 0.1f ? b.SideHopLeapScale : 1.0f,
+                (ref WolfBalanceData b, float v) => b.SideHopLeapScale = v, true);
+            AddWolfSlider(0, "Кулдаун между SideHop", 0.2f, 2.5f, "0.00", " с",
+                b => b.SideHopCooldownSeconds > 0.05f ? b.SideHopCooldownSeconds : 0.65f,
+                (ref WolfBalanceData b, float v) => b.SideHopCooldownSeconds = v, true);
+            AddWolfSlider(0, "Порог переступа SideStep", 0.10f, 0.80f, "0.00", " м/с",
+                b => b.SideStepEnterSpeed > 0.02f ? b.SideStepEnterSpeed : 0.22f,
+                (ref WolfBalanceData b, float v) => b.SideStepEnterSpeed = v, true);
+            AddWolfSlider(0, "Удержание стороны SideStep", 0.15f, 1.0f, "0.00", " с",
+                b => b.SideStepHoldDuration > 0.05f ? b.SideStepHoldDuration : 0.40f,
+                (ref WolfBalanceData b, float v) => b.SideStepHoldDuration = v, true);
+            AddWolfSlider(0, "Шанс Sniff_Walk в блуждании", 0f, 1f, "0.00", "",
+                b => b.SniffWalkChance,
+                (ref WolfBalanceData b, float v) => b.SniffWalkChance = v, true);
+
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
             AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);

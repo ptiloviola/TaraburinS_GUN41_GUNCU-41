@@ -400,7 +400,7 @@ namespace WolfPack.Units
             else if (IsPhaseExactState(_previousStateHash))
             {
                 // Keep clean, honest exit crossfades without excessive masking
-                effectiveFade = Mathf.Clamp(fadeDuration, 0.07f, 0.14f);
+                effectiveFade = Mathf.Clamp(fadeDuration, 0.07f, 0.18f);
             }
             else if (IsLyingOrLongIdle(_previousStateHash))
             {

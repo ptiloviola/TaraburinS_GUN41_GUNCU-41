@@ -29,8 +29,9 @@ namespace WolfPack.Ecs
         private const float LieDownChance = 0.22f;
         private const float LieDownMinRemainingIdle = 3.6f;
         private const float PostCommandMinVarietyChance = 0.78f;
-        private const int WanderCandidateAttempts = 4;
-        private const float MinWanderDistSqr = 1.44f; // 1.2 m
+        private const int WanderCandidateAttempts = 6;
+        private const float MinWanderDistSqr = 2.25f; // 1.5 m
+        private const float DefaultWanderForwardConeDeg = 65f;
 
         // WaitRandomD (curl-up sleep) is reserved EXCLUSIVELY for deep sleep in WolfRestEcsSystem
         private static readonly int[] OneShotWaitHashes =
@@ -263,17 +264,77 @@ namespace WolfPack.Ecs
         private void StartFreeWander(ProtoEntity entity, in WolfBalanceData balance, System.Random rng)
         {
             Vector3 selfPos = _aspect.Position.Get(entity).Value;
+            Vector3 selfForward = _aspect.Heading.Has(entity) ? _aspect.Heading.Get(entity).Forward : Vector3.forward;
+            selfForward.y = 0f;
+            if (selfForward.sqrMagnitude < 0.01f)
+            {
+                selfForward = Vector3.forward;
+            }
+            else
+            {
+                selfForward.Normalize();
+            }
+
             Vector3 anchor = _aspect.HomeAnchor.Has(entity) ? _aspect.HomeAnchor.Get(entity).Origin : selfPos;
             float patrolRadius = Mathf.Max(2.5f, balance.PatrolRadius);
 
+            Vector3 toAnchor = anchor - selfPos;
+            toAnchor.y = 0f;
+            float distFromAnchor = toAnchor.magnitude;
+            bool farFromAnchor = distFromAnchor > patrolRadius * 0.78f;
+
+            // Natural forward-biased wandering: wolves stroll toward what is in front of their eyes
+            // instead of randomly snapping 180 deg behind themselves every few seconds!
+            Vector3 preferredDir = selfForward;
+            if (farFromAnchor && distFromAnchor > 0.1f)
+            {
+                Vector3 homeDir = toAnchor / distFromAnchor;
+                // Blend gently toward HomeAnchor while still favoring forward arc
+                Vector3 blended = selfForward * 0.45f + homeDir * 0.55f;
+                preferredDir = blended.sqrMagnitude > 0.01f ? blended.normalized : homeDir;
+            }
+
+            float baseYawRad = Mathf.Atan2(preferredDir.x, preferredDir.z);
+            float coneDeg = Mathf.Clamp(
+                balance.WanderForwardConeDeg > 5f ? balance.WanderForwardConeDeg : DefaultWanderForwardConeDeg,
+                25f,
+                180f);
+            float forwardConeHalfRad = coneDeg * Mathf.Deg2Rad;
+            float wideConeHalfRad = Mathf.Min(180f, coneDeg + 30f) * Mathf.Deg2Rad;
             Vector3 chosenPoint = selfPos;
             bool found = false;
 
             for (int attempt = 0; attempt < WanderCandidateAttempts; attempt++)
             {
-                double angle = rng.NextDouble() * Math.PI * 2.0;
-                float dist = Mathf.Sqrt((float)rng.NextDouble()) * patrolRadius;
-                Vector3 candidate = anchor + new Vector3(Mathf.Cos((float)angle) * dist, 0f, Mathf.Sin((float)angle) * dist);
+                float candidateYaw;
+                if (attempt < 3)
+                {
+                    // First 3 attempts: calm forward cone (+/- WanderForwardConeDeg)
+                    candidateYaw = baseYawRad + ((float)rng.NextDouble() * 2f - 1f) * forwardConeHalfRad;
+                }
+                else if (attempt < 5)
+                {
+                    // Next 2 attempts: wider side cone if facing a wall
+                    candidateYaw = baseYawRad + ((float)rng.NextDouble() * 2f - 1f) * wideConeHalfRad;
+                }
+                else
+                {
+                    // Last fallback only if boxed into a dead-end corner
+                    candidateYaw = (float)(rng.NextDouble() * Math.PI * 2.0);
+                }
+
+                float minStep = Mathf.Min(patrolRadius * 0.35f, 3.0f);
+                float maxStep = Mathf.Min(patrolRadius * 0.85f, 9.5f);
+                float dist = NextRange(rng, Mathf.Max(2.0f, minStep), Mathf.Max(3.5f, maxStep));
+                Vector3 candidate = selfPos + new Vector3(Mathf.Sin(candidateYaw) * dist, 0f, Mathf.Cos(candidateYaw) * dist);
+
+                // Keep candidate inside soft patrol radius around HomeAnchor
+                Vector3 fromAnchor = candidate - anchor;
+                fromAnchor.y = 0f;
+                if (fromAnchor.magnitude > patrolRadius)
+                {
+                    candidate = anchor + fromAnchor.normalized * (patrolRadius * 0.88f);
+                }
 
                 if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 3.0f, NavMesh.AllAreas))
                 {

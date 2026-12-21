@@ -26,7 +26,7 @@ namespace WolfPack.Ecs
         private const float TurnstileMinSpinDegPerSec = 2.0f;
         private const float TurnstileDangerMarginMeters = 1.45f;
         private const float TurnstileExitExtraMeters = 2.0f;
-        private const float DodgeDistanceMeters = 3.2f;
+        private const float DodgeDistanceMeters = 4.2f;
         private const float DodgeMinValidDistSqr = 0.64f;
         private const float DodgeSpeedMultiplier = 0.95f; // Pure Walk for tight ~0.5m turn radius instead of wide Trot arcs!
         private const float DodgeStoppingDistance = 0.45f;

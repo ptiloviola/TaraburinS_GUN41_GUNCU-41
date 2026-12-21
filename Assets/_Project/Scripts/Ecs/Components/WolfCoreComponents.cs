@@ -484,6 +484,8 @@ namespace WolfPack.Ecs
         public float TargetDeltaYawDeg;
         public float EntrySpeed;
         public float ExitSpeed;
+        public float PostBrakeSpeedCap;
+        public Vector3 PostBrakeGoalSnapshot;
         public float Cooldown;
         public float SniffCooldown;
         public float SideStepHoldTimer;
