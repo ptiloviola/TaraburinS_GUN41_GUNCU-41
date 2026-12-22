@@ -1,14 +1,15 @@
 using System;
 using Leopotam.EcsProto;
 using UnityEngine;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 
 namespace WolfPack.Ecs
 {
     /// <summary>
-    /// EcsProto feature module: Procedural Head Look-At, Humble View transform, animator,
-    /// selection ring, patrol flag, health bar &amp; rank indicator synchronization.
+    /// EcsProto feature module: Procedural Head Look-At, Terrain Slope Alignment, Humble View transform,
+    /// animator, selection ring, patrol flag, health bar &amp; rank indicator synchronization.
     /// </summary>
     public sealed class ViewSyncEcsModule : IProtoModule
     {
@@ -19,10 +20,11 @@ namespace WolfPack.Ecs
             WolfPackAspect aspect,
             RuntimeBalanceService balanceService,
             DynamicObstacleRegistry obstacleRegistry,
+            FlowFieldWorldMap worldMap,
             Camera sceneCamera)
         {
             _lookAtSystem = new WolfLookAtEcsSystem(aspect, balanceService, obstacleRegistry, sceneCamera);
-            _viewSyncSystem = new WolfViewSyncEcsSystem(aspect, balanceService, sceneCamera);
+            _viewSyncSystem = new WolfViewSyncEcsSystem(aspect, balanceService, worldMap, sceneCamera);
         }
 
         public void Init(IProtoSystems systems)

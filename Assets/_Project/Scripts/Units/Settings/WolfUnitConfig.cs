@@ -141,6 +141,12 @@ namespace WolfPack.Units
         [Tooltip("Макс. продольный наклон корпуса при старте галопа и торможении (°)")]
         [Range(0f, 10f)] public float BodyPitchLeanMaxDegrees;
 
+        [Header("Terrain Slope Alignment (1.5c)")]
+        [Tooltip("Сила выравнивания корпуса волка по уклону холмов Hill_* (0 = строго горизонтально, 1 = полный уклон)")]
+        [Range(0f, 1f)] public float SlopeAlignmentStrength;
+        [Tooltip("Макс. угол наклона корпуса волка на крутых склонах (°)")]
+        [Range(0f, 35f)] public float SlopeAlignmentMaxDeg;
+
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
@@ -310,6 +316,8 @@ namespace WolfPack.Units
             HeadLookLodDistanceMeters = 55f,
             HeadLookMaxActiveWolves = 45,
             BodyPitchLeanMaxDegrees = 4.5f,
+            SlopeAlignmentStrength = 1.0f,
+            SlopeAlignmentMaxDeg = 28f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,

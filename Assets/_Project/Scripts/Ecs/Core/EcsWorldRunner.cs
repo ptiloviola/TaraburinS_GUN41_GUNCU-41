@@ -89,7 +89,7 @@ namespace WolfPack.Ecs
             _patrolModule = new PatrolEcsModule(_aspect, _inputBuffer, _worldState, _balanceService, _flowFieldCache);
             _socialModule = new SocialEcsModule(_aspect, _worldState, _balanceService, _obstacleRegistry, _vfxService);
             _movementModule = new MovementEcsModule(_aspect, _flowFieldCache, _obstacleRegistry, _balanceService, _vfxService, _inputService, _flowFieldDebugView);
-            _viewSyncModule = new ViewSyncEcsModule(_aspect, _balanceService, _obstacleRegistry, _sceneCamera);
+            _viewSyncModule = new ViewSyncEcsModule(_aspect, _balanceService, _obstacleRegistry, _flowFieldCache.Map, _sceneCamera);
 
             _systems
                 .AddModule(_squadModule)

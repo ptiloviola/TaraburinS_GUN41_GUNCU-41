@@ -160,8 +160,7 @@ namespace WolfPack.Units
         }
 
         // Centralized post-animator pass invoked by LateTick() (zero per-wolf LateUpdate overhead).
-        // Applies horizontal root clamp AND 3-bone True Aim-IK (Spine_2 + Neck_1 + Head) on top of evaluated animation:
-        // measures the actual current snout world aim and computes the exact delta yaw/pitch to align eyes/nose with target!
+        // Applies horizontal root clamp AND 2-bone World-Space True Aim-IK (Neck_1 + Head only, never Spine_2).
         public void ApplyPostAnimatorCorrections(
             float deltaTime,
             float lookYawDeg = 0f,
@@ -201,7 +200,7 @@ namespace WolfPack.Units
                 }
             }
 
-            // 3-Bone World-Space True Aim-IK (Spine_2 + Neck_1 + Head):
+            // 2-Bone World-Space True Aim-IK (Neck_1 + Head ONLY):
             // - Measures actual snout orientation AFTER Animator evaluation (accounts for bowed head in A Wait / Move_Walk
             //   and curve head offset in Walk_Curve_L/R!)
             // - Computes exact deltaYaw / deltaPitch so snout aims straight along the look ray on EVERY clip

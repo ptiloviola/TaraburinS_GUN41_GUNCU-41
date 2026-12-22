@@ -27,6 +27,7 @@ namespace WolfPack.Units
         private uint _lastAmbientRevision;
         private int _activeMotionOverrideHash;
         private uint _lastMotionOverrideRevision;
+        private Vector3 _smoothedGroundNormal = Vector3.up;
 
         public Transform CachedTransform => _cachedTransform != null ? _cachedTransform : (_cachedTransform = transform);
         public int BoundEntityId => _boundEntityId;
@@ -67,6 +68,7 @@ namespace WolfPack.Units
             _lastAmbientRevision = 0;
             _activeMotionOverrideHash = 0;
             _lastMotionOverrideRevision = 0;
+            _smoothedGroundNormal = Vector3.up;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
@@ -88,6 +90,7 @@ namespace WolfPack.Units
             _lastAmbientRevision = 0;
             _activeMotionOverrideHash = 0;
             _lastMotionOverrideRevision = 0;
+            _smoothedGroundNormal = Vector3.up;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
@@ -109,6 +112,7 @@ namespace WolfPack.Units
             _lastAmbientRevision = 0;
             _activeMotionOverrideHash = 0;
             _lastMotionOverrideRevision = 0;
+            _smoothedGroundNormal = Vector3.up;
             _animatorView.SetClampHorizontalMotion(false, 0.45f);
             _selectionVisual.SetSelected(false);
             if (_patrolFlagIndicator != null) _patrolFlagIndicator.SetActive(false);
@@ -199,7 +203,37 @@ namespace WolfPack.Units
 
         public void SyncTransform(Vector3 position, Quaternion rotation)
         {
+            _smoothedGroundNormal = Vector3.up;
             CachedTransform.SetPositionAndRotation(position, rotation);
+        }
+
+        public void SyncTransformWithSlope(Vector3 position, float yawDeg, Vector3 targetGroundNormal, float deltaTime)
+        {
+            if (targetGroundNormal.sqrMagnitude < 0.01f)
+            {
+                targetGroundNormal = Vector3.up;
+            }
+
+            if (_smoothedGroundNormal.y >= 0.9999f && targetGroundNormal.y >= 0.9999f)
+            {
+                _smoothedGroundNormal = Vector3.up;
+                CachedTransform.SetPositionAndRotation(position, Quaternion.Euler(0f, yawDeg, 0f));
+                return;
+            }
+
+            float dt = Mathf.Min(Mathf.Max(0f, deltaTime), 0.05f);
+            float expT = 1f - Mathf.Exp(-10.0f * dt);
+            _smoothedGroundNormal = Vector3.Slerp(_smoothedGroundNormal, targetGroundNormal, expT).normalized;
+            if (_smoothedGroundNormal.y >= 0.9998f && targetGroundNormal.y >= 0.9998f)
+            {
+                _smoothedGroundNormal = Vector3.up;
+            }
+
+            Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
+            Quaternion finalRot = _smoothedGroundNormal.y >= 0.9999f
+                ? yawRot
+                : Quaternion.FromToRotation(Vector3.up, _smoothedGroundNormal) * yawRot;
+            CachedTransform.SetPositionAndRotation(position, finalRot);
         }
 
         public void SyncLocomotionAnimation(

@@ -311,6 +311,14 @@ namespace WolfPack.UI.Presenters
                 b => b.BodyPitchLeanMaxDegrees,
                 (ref WolfBalanceData b, float v) => b.BodyPitchLeanMaxDegrees = v, true);
 
+            _windowView.CreateSectionHeader(0, "АДАПТАЦИЯ К РЕЛЬЕФУ ХОЛМОВ (1.5c)", true);
+            AddWolfSlider(0, "Наклон корпуса на холмах (0=выкл)", 0f, 1f, "0.00", "",
+                b => b.SlopeAlignmentStrength,
+                (ref WolfBalanceData b, float v) => b.SlopeAlignmentStrength = v, true);
+            AddWolfSlider(0, "Макс. угол наклона по рельефу", 0f, 35f, "0", "°",
+                b => b.SlopeAlignmentMaxDeg > 0.5f ? b.SlopeAlignmentMaxDeg : 28f,
+                (ref WolfBalanceData b, float v) => b.SlopeAlignmentMaxDeg = v, true);
+
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
             AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);

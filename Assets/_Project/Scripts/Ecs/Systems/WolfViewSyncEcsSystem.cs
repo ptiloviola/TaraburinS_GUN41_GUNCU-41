@@ -1,6 +1,7 @@
 using System;
 using Leopotam.EcsProto;
 using UnityEngine;
+using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Input;
@@ -13,16 +14,19 @@ namespace WolfPack.Ecs
     {
         private readonly WolfPackAspect _aspect;
         private readonly RuntimeBalanceService _balanceService;
+        private readonly FlowFieldWorldMap _worldMap;
         private readonly Camera _sceneCamera;
         private readonly RtsCameraController _rtsCameraController;
 
         public WolfViewSyncEcsSystem(
             WolfPackAspect aspect,
             RuntimeBalanceService balanceService,
+            FlowFieldWorldMap worldMap,
             Camera sceneCamera)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _worldMap = worldMap;
             _sceneCamera = sceneCamera != null ? sceneCamera : throw new ArgumentNullException(nameof(sceneCamera));
             _rtsCameraController = _sceneCamera.GetComponent<RtsCameraController>();
         }
@@ -31,6 +35,9 @@ namespace WolfPack.Ecs
         {
             float dt = Time.deltaTime;
             ref readonly WolfBalanceData balance = ref _balanceService.Wolf;
+            float slopeStrength = Mathf.Clamp01(balance.SlopeAlignmentStrength);
+            float slopeMaxDeg = Mathf.Clamp(balance.SlopeAlignmentMaxDeg > 0.5f ? balance.SlopeAlignmentMaxDeg : 28f, 0f, 35f);
+            bool useSlopeAlignment = slopeStrength > 0.01f && slopeMaxDeg > 0.5f && _worldMap != null && _worldMap.IsBaked;
 
             foreach (ProtoEntity entity in _aspect.WolvesWithView)
             {
@@ -45,7 +52,20 @@ namespace WolfPack.Ecs
                 ref Velocity vel = ref _aspect.Velocity.Get(entity);
                 ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
 
-                view.SyncTransform(pos.Value, Quaternion.Euler(0f, heading.YawDeg, 0f));
+                if (useSlopeAlignment)
+                {
+                    Vector3 groundNormal = _worldMap.SampleSurfaceNormal(pos.Value, slopeMaxDeg);
+                    if (slopeStrength < 0.999f && groundNormal.y < 0.9999f)
+                    {
+                        groundNormal = Vector3.Slerp(Vector3.up, groundNormal, slopeStrength);
+                    }
+
+                    view.SyncTransformWithSlope(pos.Value, heading.YawDeg, groundNormal, dt);
+                }
+                else
+                {
+                    view.SyncTransform(pos.Value, Quaternion.Euler(0f, heading.YawDeg, 0f));
+                }
                 view.SetSelected(_aspect.SelectedTag.Has(entity));
                 view.SetPatrolling(_aspect.PatrolRouteState.Has(entity));
 

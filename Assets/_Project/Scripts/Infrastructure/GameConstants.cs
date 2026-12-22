@@ -101,6 +101,14 @@ namespace WolfPack.Infrastructure
             public const string Head = "Head";
             public const string Chin = "Chin";
             public const string ChinEnd = "Chin_end";
+            public const string ToeFL = "Toe_1_FL";
+            public const string ToeFLEnd = "Toe_1_FL_end";
+            public const string ToeFR = "Toe_1_FR";
+            public const string ToeFREnd = "Toe_1_FR_end";
+            public const string ToeBL = "Toe_1_BL";
+            public const string ToeBLEnd = "Toe_1_BL_end";
+            public const string ToeBR = "Toe_1_BR";
+            public const string ToeBREnd = "Toe_1_BR_end";
         }
 
         public static class Physics

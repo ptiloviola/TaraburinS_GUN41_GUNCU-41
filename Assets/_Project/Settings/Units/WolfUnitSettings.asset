@@ -75,6 +75,8 @@ MonoBehaviour:
     HeadLookLodDistanceMeters: 55
     HeadLookMaxActiveWolves: 45
     BodyPitchLeanMaxDegrees: 4.5
+    SlopeAlignmentStrength: 1
+    SlopeAlignmentMaxDeg: 28
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
     PostCommandIdleMinDuration: 3.5
