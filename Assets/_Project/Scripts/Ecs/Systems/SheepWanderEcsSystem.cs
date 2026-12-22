@@ -67,27 +67,20 @@ namespace WolfPack.Ecs
                     continue;
                 }
 
-                // Carried upside-down on a wolf's back!
+                // Phase 3 HeavyDrag: sheep is claimed & positioned on the ground by ResourceGatherCycleEcsSystem.LateRun()!
                 if (ai.Mode == SheepAiState.ModeCarried)
                 {
                     if (ai.CarrierWolf.TryUnpack(_world, out ProtoEntity wolf)
                         && _aspect.WolfTag.Has(wolf)
                         && !_aspect.DeadWolfState.Has(wolf)
-                        && (_aspect.ReturningToBaseState.Has(wolf) || _aspect.DepositingResourceState.Has(wolf)))
+                        && (_aspect.HarvestingResourceState.Has(wolf)
+                            || _aspect.ReturningToBaseState.Has(wolf)
+                            || _aspect.DepositingResourceState.Has(wolf)))
                     {
-                        Vector3 wolfPos = _aspect.Position.Get(wolf).Value;
-                        float wolfYaw = _aspect.Heading.Get(wolf).YawDeg;
-                        pos.Value = wolfPos;
-                        if (view != null)
-                        {
-                            view.SyncCarriedOnWolfBack(wolfPos, Quaternion.Euler(0f, wolfYaw, 0f));
-                            view.SyncAnimation(SheepEcsView.AnimIdle, 0.15f, ai.AnimRevision, 0.4f);
-                        }
-
                         continue;
                     }
 
-                    // Carrier wolf died or order cancelled -> gently drop sheep back onto NavMesh!
+                    // Carrier wolf died or order cancelled -> gently restore sheep back onto NavMesh!
                     ai.Mode = SheepAiState.ModeIdle;
                     ai.StateTimer = 1.5f;
                     if (NavMesh.SamplePosition(pos.Value, out NavMeshHit dropHit, 3.0f, NavMesh.AllAreas))

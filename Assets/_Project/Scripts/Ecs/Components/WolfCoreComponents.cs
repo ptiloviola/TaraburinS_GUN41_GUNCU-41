@@ -105,6 +105,13 @@ namespace WolfPack.Ecs
         public int AnimHash;
         public uint AnimRevision;
         public byte Mode;
+        // Ground blood smearing state (carried heavy-drag streaks + wandering wool/hoof smears)
+        public float SmearCharge;
+        public float SmearStepAccum;
+        public float SmearPickupTimer;
+        public Color SmearPaintColor;
+        public Vector3 LastSmearPos;
+        public bool LastSmearPosInit;
     }
 
     // Strict TZ 4-stage worker resource cycle: each stage is its own ECS component!
@@ -119,22 +126,57 @@ namespace WolfPack.Ecs
     {
         public ProtoPackedEntity TargetResource;
         public ResourceType DesiredType;
+        public CarryStrategyKind CarryStrategy;
         public float HarvestTimer;
+        public float Elapsed;
+        public bool GripAttached;
+        public uint AnimRevision;
     }
 
     public struct ReturningToBaseState
     {
+        public const byte DragPauseNone = 0;
+        public const byte DragPauseReleasing = 1;
+        public const byte DragPausePivotToLair = 2;
+        public const byte DragPauseSurveying = 3;
+        public const byte DragPausePivotToCarcass = 4;
+        public const byte DragPauseRegrabbing = 5;
+
         public ResourceType CarriedType;
+        public CarryStrategyKind CarryStrategy;
         public ProtoPackedEntity CarriedSheepEntity;
         public bool HasCarriedSheep;
+        public uint AnimRevision;
+        public float DragCyclePhase;
+        public float DragAnimSpeed;
+        public float DragSwayDeg;
+        public Vector3 DraggedItemWorldPos;
+        public float DraggedItemYawDeg;
+        public bool DraggedItemPosInit;
+        public byte DragPausePhase;
+        public float DragPauseTimer;
+        public float DragPauseElapsed;
+        public float DragPauseDuration;
+        public float DragDistanceUntilPause;
+        public float DragSurveyYawDeg;
+        public float DragSurveyTurnSign;
+        public int DragPivotAnimHash;
+        public float DragPivotStartYawDeg;
+        public float DragPivotDeltaYawDeg;
+        public Vector3 DragSurveyLookTarget;
     }
 
     public struct DepositingResourceState
     {
         public ResourceType CarriedType;
+        public CarryStrategyKind CarryStrategy;
         public ProtoPackedEntity CarriedSheepEntity;
+        public Vector3 DropGroundPos;
         public bool HasCarriedSheep;
+        public bool GripReleased;
         public float DepositTimer;
+        public float Elapsed;
+        public uint AnimRevision;
     }
 
     public struct EatCorpseRef
@@ -189,6 +231,9 @@ namespace WolfPack.Ecs
         public Color SurfaceColor;
         public ResourceType ResourceType;
         public bool IsCarriableWhole;
+        // Data-driven carry physical properties (Phase 3+): resolved dynamically against carrier wolf scale
+        public float CarryMassKg;
+        public float CarryRadiusMeters;
     }
 
     public struct FoodViewRef

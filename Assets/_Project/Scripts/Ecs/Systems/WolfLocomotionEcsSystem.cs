@@ -6,6 +6,7 @@ using UnityEngine.AI;
 using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Units;
+using WolfPack.Units.WorldTargets;
 
 namespace WolfPack.Ecs
 {
@@ -23,6 +24,7 @@ namespace WolfPack.Ecs
     public sealed class WolfLocomotionEcsSystem : IProtoRunSystem
     {
         private const float MaxSimDeltaTime = 0.05f;
+        private const float MinMoveStepSqrMagnitude = 1e-10f;
 
         // Balance fallbacks & safety bounds
         private const float DefaultMoveAcceleration = 10.5f;
@@ -404,7 +406,9 @@ namespace WolfPack.Ecs
                     || extPhys.StaggerTimer > 0f
                     || _aspect.DuelState.Has(entity)
                     || _aspect.HowlState.Has(entity)
-                    || _aspect.ReturningToBaseState.Has(entity);
+                    || _aspect.HarvestingResourceState.Has(entity)
+                    || _aspect.ReturningToBaseState.Has(entity)
+                    || _aspect.DepositingResourceState.Has(entity);
                 bool isMoving = !isDead && _aspect.MovingTag.Has(entity);
 
                 if (hasManeuver)
@@ -566,6 +570,19 @@ namespace WolfPack.Ecs
                         UpdateContextualLoopManeuver(entity, dt, isMoving: false, in mt, in vel, ref maneuver);
                     }
                     continue;
+                }
+
+                // Phase 3 HeavyDrag backward locomotion: wolf faces the dragged carcass (-travelDir)
+                // while pulling backward in uneven, animation-synced heaves along the FlowField toward the Lair!
+                if (_aspect.ReturningToBaseState.Has(entity))
+                {
+                    ref ReturningToBaseState retState = ref _aspect.ReturningToBaseState.Get(entity);
+                    if (retState.CarryStrategy == CarryStrategyKind.HeavyDrag)
+                    {
+                        ref WolfIdentity dragIdentity = ref _aspect.WolfIdentity.Get(entity);
+                        StepHeavyDragReturn(dt, groundSpeedExpT, idleDecayExpT, in dragIdentity, in intent, in guidance, ref retState, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut);
+                        continue;
+                    }
                 }
 
                 // Soft crowded-finish & dodge-stuck settle:
@@ -1059,7 +1076,7 @@ namespace WolfPack.Ecs
             Vector3 coastMove = vel.ForwardSpeed > 0.05f ? heading.Forward * (vel.ForwardSpeed * dt) : Vector3.zero;
             Vector3 move = coastMove + extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
             move.y = 0f;
-            if (move.sqrMagnitude > 0.00001f)
+            if (move.sqrMagnitude > MinMoveStepSqrMagnitude)
             {
                 Vector3 prevPos = pos.Value;
                 pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + move, out _);
@@ -1461,7 +1478,7 @@ namespace WolfPack.Ecs
             Vector3 prevPos = pos.Value;
             Vector3 move = extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
             move.y = 0f;
-            if (move.sqrMagnitude > 0.00001f)
+            if (move.sqrMagnitude > MinMoveStepSqrMagnitude)
             {
                 pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + move, out _);
             }
@@ -1526,7 +1543,7 @@ namespace WolfPack.Ecs
             Vector3 prevPos = pos.Value;
             Vector3 move = hopMove + extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
             move.y = 0f;
-            if (move.sqrMagnitude > 0.00001f)
+            if (move.sqrMagnitude > MinMoveStepSqrMagnitude)
             {
                 pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + move, out _);
             }
@@ -1645,7 +1662,7 @@ namespace WolfPack.Ecs
             Vector3 prevPos = pos.Value;
             Vector3 move = pounceDir * (pounceSpeed * dt) + extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
             move.y = 0f;
-            if (move.sqrMagnitude > 0.00001f)
+            if (move.sqrMagnitude > MinMoveStepSqrMagnitude)
             {
                 pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + move, out bool hitWall);
                 if (hitWall && t >= 0.30f)
@@ -1800,6 +1817,188 @@ namespace WolfPack.Ecs
                 maneuver.Mode = LocomotionManeuverState.ModeNone;
                 maneuver.SniffCooldown = SniffReenterCooldownSeconds;
             }
+        }
+
+        private void StepHeavyDragReturn(
+            float dt,
+            float groundSpeedExpT,
+            float idleDecayExpT,
+            in WolfIdentity identity,
+            in MoveIntent intent,
+            in PathGuidance guidance,
+            ref ReturningToBaseState ret,
+            ref Position pos,
+            ref Heading heading,
+            ref Velocity vel,
+            ref ExternalPhysics extPhys,
+            ref SteeringState steerState,
+            in SteeringOutput steerOut)
+        {
+            // Handle mid-drag rest & route-survey pause subphases with authentic paw animations:
+            // 1) Releasing (T2_DragHeavy_End): brake smoothly to a stop while releasing the carcass
+            // 2) PivotToLair (T1_Pivot_180_L/R or T1_Pivot_90_L/R): SmoothStep paw-stepping turn straight toward Lair
+            // 3) Surveying (Notice + procedural searching head pendulum): feet planted, head scans left->right->Lair
+            // 4) PivotToCarcass (T1_Pivot_180_L/R or T1_Pivot_90_L/R): SmoothStep paw-stepping turn back to carcass
+            // 5) Regrabbing (T2_DragHeavy_Start): tiny facing micro-trim, bite (0.70s), initial pull (0.80..1.267s)
+            if (ret.DragPausePhase != ReturningToBaseState.DragPauseNone)
+            {
+                CarryProfile dragProfile = CarryStrategyResolver.GetProfile(CarryStrategyKind.HeavyDrag);
+                Vector3 pausePrevPos = pos.Value;
+                Vector3 pauseMove = extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
+
+                if (ret.DragPausePhase == ReturningToBaseState.DragPauseReleasing)
+                {
+                    vel.ForwardSpeed = Mathf.MoveTowards(vel.ForwardSpeed, 0f, 3.4f * dt);
+                    if (ret.DragPauseElapsed < dragProfile.DropBrakeEndTime && vel.ForwardSpeed > 0.02f)
+                    {
+                        pauseMove += (-heading.Forward) * (vel.ForwardSpeed * dt);
+                    }
+                    vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
+                }
+                else if (ret.DragPausePhase == ReturningToBaseState.DragPausePivotToLair
+                         || ret.DragPausePhase == ReturningToBaseState.DragPausePivotToCarcass)
+                {
+                    // Exact manifest SmoothStep yaw_delta_deg(t) matching T1_Pivot_180 (0.09..0.81s) / T1_Pivot_90 (0.067..0.533s)
+                    vel.ForwardSpeed = Mathf.MoveTowards(vel.ForwardSpeed, 0f, 8.0f * dt);
+                    bool is180 = ret.DragPauseDuration > 0.75f;
+                    float rotStart = is180 ? Pivot180TurnStartTime : Pivot90TurnStartTime;
+                    float rotSpan = is180 ? Pivot180TurnSpanTime : Pivot90TurnSpanTime;
+                    float u = Mathf.Clamp01((ret.DragPauseElapsed - rotStart) / rotSpan);
+                    float smoothT = u * u * (3f - 2f * u);
+                    float targetYaw = (ret.DragPivotStartYawDeg + ret.DragPivotDeltaYawDeg * smoothT + 360f) % 360f;
+                    float appliedDelta = Mathf.DeltaAngle(heading.YawDeg, targetYaw);
+                    heading.YawDeg = targetYaw;
+                    float pRad = heading.YawDeg * Mathf.Deg2Rad;
+                    heading.Forward = new Vector3(Mathf.Sin(pRad), 0f, Mathf.Cos(pRad));
+                    vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, appliedDelta / Mathf.Max(0.001f, dt), idleDecayExpT);
+                }
+                else if (ret.DragPausePhase == ReturningToBaseState.DragPauseSurveying)
+                {
+                    // Feet stay firmly planted in Notice while the head/neck runs its searching pendulum!
+                    vel.ForwardSpeed = Mathf.MoveTowards(vel.ForwardSpeed, 0f, 6.0f * dt);
+                    vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
+                }
+                else if (ret.DragPausePhase == ReturningToBaseState.DragPauseRegrabbing)
+                {
+                    if (ret.DragPauseElapsed < dragProfile.GripAttachTime)
+                    {
+                        vel.ForwardSpeed = Mathf.MoveTowards(vel.ForwardSpeed, 0f, 6.0f * dt);
+                        Vector3 toCarcass = ret.DraggedItemWorldPos - pos.Value;
+                        toCarcass.y = 0f;
+                        if (toCarcass.sqrMagnitude > 0.001f)
+                        {
+                            // Gentle micro-alignment only (already turned via PivotToCarcass!)
+                            float targetYaw = Mathf.Atan2(toCarcass.x, toCarcass.z) * Mathf.Rad2Deg;
+                            float regrabDelta = Mathf.DeltaAngle(heading.YawDeg, targetYaw);
+                            float regrabStep = Mathf.Clamp(regrabDelta, -65f * dt, 65f * dt);
+                            heading.YawDeg = (heading.YawDeg + regrabStep + 360f) % 360f;
+                            float rRad = heading.YawDeg * Mathf.Deg2Rad;
+                            heading.Forward = new Vector3(Mathf.Sin(rRad), 0f, Mathf.Cos(rRad));
+                            vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, regrabStep / Mathf.Max(0.001f, dt), idleDecayExpT);
+                        }
+                    }
+                    else if (ret.DragPauseElapsed >= dragProfile.PickupPullStartTime)
+                    {
+                        float pullT = Mathf.Clamp01((ret.DragPauseElapsed - dragProfile.PickupPullStartTime) / 0.42f);
+                        float initPullSpd = Mathf.Lerp(0f, dragProfile.NaturalCarrySpeed * 1.15f, pullT);
+                        vel.ForwardSpeed = Mathf.Lerp(vel.ForwardSpeed, initPullSpd, 1f - Mathf.Exp(-8.0f * dt));
+                        pauseMove += (-heading.Forward) * (vel.ForwardSpeed * dt);
+                        vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
+                    }
+                    else
+                    {
+                        vel.ForwardSpeed = Mathf.MoveTowards(vel.ForwardSpeed, 0f, 6.0f * dt);
+                        vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
+                    }
+                }
+
+                vel.LinearAcceleration = 0f;
+                vel.TurnNormalized = Mathf.Clamp(vel.AngularVelocity / 95f, -1f, 1f);
+                vel.TurnSharpness = 0f;
+                steerState.IsPivotingInPlace = false;
+                steerState.LockedPivotSign = 0f;
+
+                pauseMove.y = 0f;
+                if (pauseMove.sqrMagnitude > MinMoveStepSqrMagnitude)
+                {
+                    pos.Value = ResolveGroundedNavMeshMove(pausePrevPos, pausePrevPos + pauseMove, out _);
+                }
+
+                DecayExternalVelocity(dt, ref extPhys);
+                UpdateGroundVelocityMetrics(dt, groundSpeedExpT, pausePrevPos, pos.Value, in heading, ref vel);
+                vel.ReverseStepIntensity = 0f;
+                vel.BackwardPushSpeed = 0f;
+                return;
+            }
+
+            Vector3 travelDir = steerOut.ContextSteerDir.sqrMagnitude > MinDirSqrMagnitude
+                ? steerOut.ContextSteerDir
+                : (guidance.DesiredPathDir.sqrMagnitude > MinDirSqrMagnitude ? guidance.DesiredPathDir : -heading.Forward);
+            travelDir.y = 0f;
+            if (travelDir.sqrMagnitude > 0.0004f)
+            {
+                travelDir.Normalize();
+            }
+            else
+            {
+                travelDir = -heading.Forward;
+            }
+
+            // Wolf faces BACKWARD toward the heavy load (-travelDir) while pulling backward along +travelDir!
+            // Advance T2_DragHeavy_Loop phase strictly synced with DragAnimSpeed so heave surges match hind-paw pushes.
+            float baseAvgSpeed = Mathf.Clamp(intent.DesiredSpeed, 0.45f, 1.55f);
+            float baseAnimSpeed = Mathf.Clamp((baseAvgSpeed / 0.45f) * 0.68f, 0.90f, 1.58f);
+
+            Vector3 desiredFacing = -travelDir;
+            float baseSignedTurn = Vector3.SignedAngle(heading.Forward, desiredFacing, Vector3.up);
+            float absTurn = Mathf.Abs(baseSignedTurn);
+            float alignFactor = Mathf.Lerp(1.0f, 0.30f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(22f, 95f, absTurn)));
+
+            ret.DragAnimSpeed = Mathf.Lerp(
+                ret.DragAnimSpeed > 0.1f ? ret.DragAnimSpeed : baseAnimSpeed,
+                baseAnimSpeed * Mathf.Lerp(0.78f, 1.0f, alignFactor),
+                1f - Mathf.Exp(-5.0f * dt));
+            ret.DragCyclePhase += (dt * ret.DragAnimSpeed) / CarryStrategyResolver.HeavyDragLoopDurationSeconds;
+
+            float pulse = CarryStrategyResolver.EvaluateHeavyDragPulse(ret.DragCyclePhase, identity.WanderSeed, out float swayDeg);
+            ret.DragSwayDeg = swayDeg;
+
+            // Add subtle left/right shoulder-heave yaw sway on straight drags so each pull reads as physical effort
+            float swayBlend = 1f - Mathf.Clamp01((absTurn - 12f) / 30f);
+            float desiredYawWithSway = Mathf.Atan2(desiredFacing.x, desiredFacing.z) * Mathf.Rad2Deg + swayDeg * swayBlend;
+            float signedTurn = Mathf.DeltaAngle(heading.YawDeg, desiredYawWithSway);
+
+            // Turn faster during replant pauses, slightly stiffer at peak heave tension
+            float maxDragTurnRate = Mathf.Lerp(135f, 90f, Mathf.InverseLerp(0.4f, 1.5f, pulse));
+            float yawStep = Mathf.Clamp(signedTurn, -maxDragTurnRate * dt, maxDragTurnRate * dt);
+            heading.YawDeg = (heading.YawDeg + yawStep + 360f) % 360f;
+            float rad = heading.YawDeg * Mathf.Deg2Rad;
+            heading.Forward = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+
+            float targetDragSpeed = baseAvgSpeed * alignFactor * pulse;
+            // Fast response on surges & troughs (10 Hz) so the uneven heave-and-brace rhythm is clearly visible!
+            vel.ForwardSpeed = Mathf.Lerp(vel.ForwardSpeed, targetDragSpeed, 1f - Mathf.Exp(-10.5f * dt));
+            vel.LinearAcceleration = 0f;
+            vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, yawStep / Mathf.Max(0.001f, dt), idleDecayExpT);
+            vel.TurnNormalized = Mathf.Clamp(vel.AngularVelocity / 95f, -1f, 1f);
+            vel.TurnSharpness = 0f;
+            steerState.IsPivotingInPlace = false;
+            steerState.LockedPivotSign = 0f;
+
+            Vector3 pullDir = -heading.Forward;
+            Vector3 prevPos = pos.Value;
+            Vector3 move = pullDir * (vel.ForwardSpeed * dt) + extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
+            move.y = 0f;
+            if (move.sqrMagnitude > MinMoveStepSqrMagnitude)
+            {
+                pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + move, out _);
+            }
+
+            DecayExternalVelocity(dt, ref extPhys);
+            UpdateGroundVelocityMetrics(dt, groundSpeedExpT, prevPos, pos.Value, in heading, ref vel);
+            // ReverseStepIntensity stays 0 because T2_DragHeavy_Loop is driven via explicit carry override
+            vel.ReverseStepIntensity = 0f;
+            vel.BackwardPushSpeed = 0f;
         }
 
         private static void UpdateGroundVelocityMetrics(

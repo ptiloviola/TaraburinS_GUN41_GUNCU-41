@@ -49,6 +49,28 @@ namespace WolfPack.Units.WorldTargets
             ApplyGrowthScale();
         }
 
+        public void SyncCarriedAtMouthSocket(Vector3 mouthWorldPos, Quaternion mouthRot)
+        {
+            // Keep burger upright-biased while following live Head/Chin_end bob & pickup/drop motion!
+            Vector3 flatFwd = mouthRot * Vector3.forward;
+            flatFwd.y *= 0.45f;
+            Quaternion carryRot = flatFwd.sqrMagnitude > 0.001f
+                ? Quaternion.LookRotation(flatFwd.normalized, Vector3.up)
+                : mouthRot;
+            Vector3 seatedPos = mouthWorldPos + Vector3.down * 0.14f;
+            if (seatedPos.y < 0.02f) seatedPos.y = 0.02f;
+            transform.SetPositionAndRotation(seatedPos, carryRot);
+
+            if (!IsCarried)
+            {
+                IsCarried = true;
+                Transform target = _visualRoot != null ? _visualRoot : transform;
+                target.localScale = Vector3.one;
+                if (_healthBarView != null) _healthBarView.gameObject.SetActive(false);
+                if (_bodyCollider != null) _bodyCollider.enabled = false;
+            }
+        }
+
         public void SyncCarriedInWolfMouth(Vector3 wolfPos, Quaternion wolfRot)
         {
             // Hold full-size burger right in front of the tip of the wolf's snout!

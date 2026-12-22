@@ -59,6 +59,7 @@ namespace WolfPack.Ecs
 
         public void LateRun()
         {
+            _resourceGatherSystem.LateRun();
             _foodSpawnSystem.LateRun();
         }
     }

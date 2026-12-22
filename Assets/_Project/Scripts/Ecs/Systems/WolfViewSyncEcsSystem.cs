@@ -7,6 +7,7 @@ using WolfPack.Infrastructure.Balance;
 using WolfPack.Input;
 using WolfPack.Units;
 using WolfPack.Units.Vfx;
+using WolfPack.Units.WorldTargets;
 
 namespace WolfPack.Ecs
 {
@@ -75,7 +76,11 @@ namespace WolfPack.Ecs
                     && _aspect.MoveIntent.Has(entity)
                     && _aspect.MoveIntent.Get(entity).ReactionDelay > 0f
                     && vel.ForwardSpeed <= 0.35f;
-                bool isMoving = !isDying && _aspect.MovingTag.Has(entity) && !isWaitingStandingReaction;
+                bool isDragSurveyPause = !isDying
+                    && _aspect.ReturningToBaseState.Has(entity)
+                    && _aspect.ReturningToBaseState.Get(entity).CarryStrategy == CarryStrategyKind.HeavyDrag
+                    && _aspect.ReturningToBaseState.Get(entity).DragPausePhase == ReturningToBaseState.DragPauseSurveying;
+                bool isMoving = !isDying && _aspect.MovingTag.Has(entity) && !isWaitingStandingReaction && !isDragSurveyPause;
                 int ambientHash = 0;
                 float ambientFade = balance.DefaultCrossFadeDuration;
                 bool ambientForceRestart = false;
@@ -102,7 +107,102 @@ namespace WolfPack.Ecs
                 bool motionOverrideExactStart = false;
                 uint motionOverrideRevision = 0;
 
-                if (!isDying && _aspect.LocomotionManeuverState.Has(entity))
+                // Phase 3 CarryStrategy animation overrides (data-driven CarryMouth & DragHeavy sequences)
+                if (!isDying)
+                {
+                    if (_aspect.HarvestingResourceState.Has(entity))
+                    {
+                        ref HarvestingResourceState harv = ref _aspect.HarvestingResourceState.Get(entity);
+                        CarryProfile profile = CarryStrategyResolver.GetProfile(harv.CarryStrategy);
+                        motionOverrideHash = profile.PickupAnimHash;
+                        motionOverrideFade = 0.10f;
+                        motionOverrideSpeed = 1f;
+                        motionOverrideForceRestart = true;
+                        motionOverrideExactStart = true;
+                        motionOverrideRevision = 100000u + harv.AnimRevision;
+                    }
+                    else if (_aspect.ReturningToBaseState.Has(entity))
+                    {
+                        ref ReturningToBaseState ret = ref _aspect.ReturningToBaseState.Get(entity);
+                        CarryProfile profile = CarryStrategyResolver.GetProfile(ret.CarryStrategy);
+                        if (ret.CarryStrategy == CarryStrategyKind.HeavyDrag)
+                        {
+                            if (ret.DragPausePhase == ReturningToBaseState.DragPauseReleasing)
+                            {
+                                motionOverrideHash = profile.DropAnimHash;
+                                motionOverrideFade = 0.08f;
+                                motionOverrideSpeed = 1f;
+                                motionOverrideForceRestart = true;
+                                motionOverrideExactStart = true;
+                                motionOverrideRevision = 210000u + ret.AnimRevision;
+                            }
+                            else if (ret.DragPausePhase == ReturningToBaseState.DragPausePivotToLair
+                                     || ret.DragPausePhase == ReturningToBaseState.DragPausePivotToCarcass)
+                            {
+                                // Real paw-stepping Pivot_180_L/R or Pivot_90_L/R turn-in-place (zero foot sliding!)
+                                motionOverrideHash = ret.DragPivotAnimHash != 0
+                                    ? ret.DragPivotAnimHash
+                                    : GameConstants.AnimatorStates.T1Pivot180R;
+                                motionOverrideFade = 0.08f;
+                                motionOverrideSpeed = 1f;
+                                motionOverrideForceRestart = true;
+                                motionOverrideExactStart = true;
+                                motionOverrideRevision = 215000u + ret.AnimRevision;
+                            }
+                            else if (ret.DragPausePhase == ReturningToBaseState.DragPauseSurveying)
+                            {
+                                // Upright alert stance (Notice) so the wolf scans left->right->Lair with True Aim-IK!
+                                motionOverrideHash = 0;
+                                ambientHash = GameConstants.AnimatorStates.Notice;
+                                ambientFade = 0.16f;
+                                ambientForceRestart = false;
+                                ambientRevision = 220000u + ret.AnimRevision;
+                            }
+                            else if (ret.DragPausePhase == ReturningToBaseState.DragPauseRegrabbing)
+                            {
+                                motionOverrideHash = profile.PickupAnimHash;
+                                motionOverrideFade = 0.10f;
+                                motionOverrideSpeed = 1f;
+                                motionOverrideForceRestart = true;
+                                motionOverrideExactStart = true;
+                                motionOverrideRevision = 230000u + ret.AnimRevision;
+                            }
+                            else
+                            {
+                                // Phase-locked to ReturningToBaseState.DragCyclePhase so physical heave surges match T2_DragHeavy_Loop steps
+                                motionOverrideHash = profile.CarryLoopAnimHash;
+                                motionOverrideFade = 0.08f;
+                                motionOverrideSpeed = ret.DragAnimSpeed > 0.1f ? ret.DragAnimSpeed : 1.42f;
+                                motionOverrideForceRestart = false;
+                                motionOverrideExactStart = true;
+                                motionOverrideRevision = 200000u + ret.AnimRevision;
+                            }
+                        }
+                        else
+                        {
+                            motionOverrideHash = profile.CarryLoopAnimHash;
+                            motionOverrideFade = 0.08f;
+                            float natSpd = Mathf.Max(0.15f, profile.NaturalCarrySpeed);
+                            motionOverrideSpeed = Mathf.Clamp(vel.RealWorldSpeed / natSpd, 0.70f, 1.85f);
+                            motionOverrideForceRestart = false;
+                            motionOverrideExactStart = false;
+                            motionOverrideRevision = 200000u + ret.AnimRevision;
+                        }
+                    }
+                    else if (_aspect.DepositingResourceState.Has(entity))
+                    {
+                        ref DepositingResourceState dep = ref _aspect.DepositingResourceState.Get(entity);
+                        CarryProfile profile = CarryStrategyResolver.GetProfile(dep.CarryStrategy);
+                        motionOverrideHash = profile.DropAnimHash;
+                        motionOverrideFade = 0.08f;
+                        motionOverrideSpeed = 1f;
+                        motionOverrideForceRestart = true;
+                        motionOverrideExactStart = true;
+                        motionOverrideRevision = 300000u + dep.AnimRevision;
+                    }
+                }
+
+                if (motionOverrideHash == 0 && !isDying && _aspect.LocomotionManeuverState.Has(entity))
                 {
                     ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
                     switch (maneuver.Mode)

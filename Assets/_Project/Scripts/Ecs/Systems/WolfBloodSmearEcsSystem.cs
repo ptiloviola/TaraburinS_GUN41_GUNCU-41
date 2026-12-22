@@ -21,6 +21,13 @@ namespace WolfPack.Ecs
         private const float MinActiveCharge = 0.05f;
         private const float PawPrintSizeMultiplier = 0.34f;
         private const float PawPrintSpreadIntensity = 0.22f;
+        // Sheep blood smearing (dragged carcasses smear wide streaks like blocks/turnstiles; wandering sheep smear softer tracks)
+        private const float DraggedSheepPickupRadiusMeters = 0.90f;
+        private const float DraggedSheepStepSpacingMeters = 0.38f;
+        private const float DraggedSheepDrainDistanceMeters = 9.5f;
+        private const float WalkSheepPickupRadiusMeters = 0.62f;
+        private const float WalkSheepStepSpacingMeters = 0.54f;
+        private const float WalkSheepDrainDistanceMeters = 4.8f;
 
         private readonly WolfPackAspect _aspect;
         private readonly PackVfxService _vfxService;
@@ -97,6 +104,84 @@ namespace WolfPack.Ecs
                 }
 
                 smear.Charge = Mathf.Max(0f, smear.Charge - stepDist / PawSmearDrainDistanceMeters);
+            }
+
+            // Sheep blood smearing: dragged carcasses smear wide crimson trails across snow just like moving blocks/turnstiles!
+            if (_aspect.SheepAiState.Len() > 0)
+            {
+                TickSheepBloodSmearing(dt);
+            }
+        }
+
+        private void TickSheepBloodSmearing(float dt)
+        {
+            foreach (ProtoEntity sheep in _aspect.ActiveSheep)
+            {
+                ref SheepAiState ai = ref _aspect.SheepAiState.Get(sheep);
+                if (ai.Mode == SheepAiState.ModeDead)
+                {
+                    continue;
+                }
+
+                Vector3 pos = _aspect.Position.Get(sheep).Value;
+                if (_aspect.FoodViewRef.Has(sheep)
+                    && _aspect.FoodViewRef.Get(sheep).View is WolfPack.Units.WorldTargets.SheepEcsView sheepView)
+                {
+                    Vector3 bodyCenter = sheepView.VisualBodyWorldCenter;
+                    pos.x = bodyCenter.x;
+                    pos.z = bodyCenter.z;
+                }
+                if (!ai.LastSmearPosInit)
+                {
+                    ai.LastSmearPos = pos;
+                    ai.LastSmearPosInit = true;
+                    continue;
+                }
+
+                bool isDragged = ai.Mode == SheepAiState.ModeCarried;
+                Vector3 delta = pos - ai.LastSmearPos;
+                delta.y = 0f;
+                float stepDist = delta.magnitude;
+                ai.LastSmearPos = pos;
+
+                // Only pick up & smear when the sheep is actually moving across the snow
+                if (stepDist < 0.0002f)
+                {
+                    continue;
+                }
+
+                float pickupRadius = isDragged ? DraggedSheepPickupRadiusMeters : WalkSheepPickupRadiusMeters;
+                float stepSpacing = isDragged ? DraggedSheepStepSpacingMeters : WalkSheepStepSpacingMeters;
+                float drainDist = isDragged ? DraggedSheepDrainDistanceMeters : WalkSheepDrainDistanceMeters;
+
+                ai.SmearPickupTimer -= dt;
+                if (ai.SmearPickupTimer <= 0f)
+                {
+                    ai.SmearPickupTimer = 0.08f;
+                    if (_vfxService.TryPickUpSmearPaintAtPoint(pos, pickupRadius, out Color pickedColor))
+                    {
+                        ai.SmearPaintColor = ai.SmearCharge > 0.1f
+                            ? Color.Lerp(ai.SmearPaintColor, pickedColor, 0.60f)
+                            : pickedColor;
+                        ai.SmearCharge = 1.0f;
+                    }
+                }
+
+                if (ai.SmearCharge <= MinActiveCharge)
+                {
+                    continue;
+                }
+
+                ai.SmearStepAccum += stepDist;
+                if (ai.SmearStepAccum >= stepSpacing)
+                {
+                    ai.SmearStepAccum -= stepSpacing;
+                    Vector3 travelDir = delta / stepDist;
+                    float visualCharge = isDragged ? ai.SmearCharge * 0.96f : ai.SmearCharge * 0.52f;
+                    _vfxService.SpawnSmearTrailDecal(pos, travelDir, ai.SmearPaintColor, visualCharge);
+                }
+
+                ai.SmearCharge = Mathf.Max(0f, ai.SmearCharge - stepDist / drainDist);
             }
         }
     }

@@ -231,6 +231,9 @@ namespace WolfPack.Ecs
                 : new Color(0.76f, 0.08f, 0.08f, 1f);
             food.ResourceType = type;
             food.IsCarriableWhole = true;
+            // Data-driven carry profile: Burgers (3 kg) -> MouthCarry; Sheep (45 kg) -> HeavyDrag
+            food.CarryMassKg = type == ResourceType.Burger ? 3.0f : 45.0f;
+            food.CarryRadiusMeters = type == ResourceType.Burger ? 0.55f : 1.20f;
 
             ref InteractionRing ring = ref _aspect.InteractionRing.Add(entity);
             ring.Radius = radius;
@@ -256,6 +259,18 @@ namespace WolfPack.Ecs
 
         private bool IsBurgerStillCarried(ProtoEntity burgerEntity)
         {
+            foreach (ProtoEntity wolf in _aspect.WorkersHarvesting)
+            {
+                ref HarvestingResourceState harv = ref _aspect.HarvestingResourceState.Get(wolf);
+                if (harv.GripAttached
+                    && harv.DesiredType == ResourceType.Burger
+                    && harv.TargetResource.TryUnpack(_world, out ProtoEntity carried)
+                    && carried == burgerEntity)
+                {
+                    return true;
+                }
+            }
+
             foreach (ProtoEntity wolf in _aspect.WorkersReturningToBase)
             {
                 ref ReturningToBaseState ret = ref _aspect.ReturningToBaseState.Get(wolf);

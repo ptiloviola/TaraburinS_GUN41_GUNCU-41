@@ -257,8 +257,81 @@ namespace WolfPack.Ecs
                 float desiredWeight = 0f;
                 WolfAttentionStimulus stimulus = WolfAttentionStimulus.None;
 
+                // Priority 5 (HeavyDrag Route Check): wolf pivots toward Lair & scans left->right->lock with a searching head pendulum!
+                if (_aspect.ReturningToBaseState.Has(entity))
+                {
+                    ref ReturningToBaseState retLook = ref _aspect.ReturningToBaseState.Get(entity);
+                    if (retLook.CarryStrategy == WolfPack.Units.WorldTargets.CarryStrategyKind.HeavyDrag
+                        && (retLook.DragPausePhase == ReturningToBaseState.DragPausePivotToLair
+                            || retLook.DragPausePhase == ReturningToBaseState.DragPauseSurveying))
+                    {
+                        float scanSign = retLook.DragSurveyTurnSign != 0f ? retLook.DragSurveyTurnSign : 1f;
+                        ComputeClampedLookAngles(
+                            eyePos,
+                            forward,
+                            retLook.DragSurveyLookTarget,
+                            tierMaxYaw,
+                            tierMaxPitchUp,
+                            tierMaxPitchDown,
+                            out _,
+                            out float basePitch,
+                            out _);
+
+                        if (retLook.DragPausePhase == ReturningToBaseState.DragPausePivotToLair)
+                        {
+                            // While executing Pivot_180/90 toward Lair, lead eagerly with head/neck in turn direction
+                            // with a gentle searching arc so eyes scan ahead of the turning shoulders!
+                            float pivotT = Mathf.Clamp01(retLook.DragPauseElapsed / Mathf.Max(0.1f, retLook.DragPauseDuration));
+                            float leadYaw = scanSign * Mathf.Lerp(0.88f, 0.42f, pivotT) * tierMaxYaw;
+                            desiredYaw = Mathf.Clamp(leadYaw, -tierMaxYaw, tierMaxYaw);
+                            desiredPitch = Mathf.Clamp(basePitch + 4f, -tierMaxPitchDown, tierMaxPitchUp);
+                            desiredWeight = 0.92f;
+                        }
+                        else
+                        {
+                            // Standing in Notice facing the Lair: searching pendulum (overshoot side A -> scan side B -> lock on Lair!)
+                            float surveyT = Mathf.Clamp01(retLook.DragPauseElapsed / Mathf.Max(0.25f, retLook.DragPauseDuration));
+                            float pendulumOffsetDeg;
+                            float pitchSwayDeg;
+                            if (surveyT < 0.34f)
+                            {
+                                // Beat 1: glance slightly past side A (+34 deg)
+                                float s = Mathf.SmoothStep(0f, 1f, surveyT / 0.34f);
+                                pendulumOffsetDeg = Mathf.Lerp(scanSign * 14f, scanSign * 36f, s);
+                                pitchSwayDeg = 3.5f * s;
+                            }
+                            else if (surveyT < 0.72f)
+                            {
+                                // Beat 2: sweep across to side B (-32 deg) checking the opposite flank
+                                float s = Mathf.SmoothStep(0f, 1f, (surveyT - 0.34f) / 0.38f);
+                                pendulumOffsetDeg = Mathf.Lerp(scanSign * 36f, -scanSign * 32f, s);
+                                pitchSwayDeg = 2.0f + 3.0f * Mathf.Sin(s * Mathf.PI);
+                            }
+                            else
+                            {
+                                // Beat 3: settle cleanly dead-on onto LairPosition ("spotted the Lair!")
+                                float s = Mathf.SmoothStep(0f, 1f, (surveyT - 0.72f) / 0.28f);
+                                pendulumOffsetDeg = Mathf.Lerp(-scanSign * 32f, 0f, s);
+                                pitchSwayDeg = Mathf.Lerp(2.0f, 0f, s);
+                            }
+
+                            Vector3 toSurvey = retLook.DragSurveyLookTarget - eyePos;
+                            toSurvey.y = 0f;
+                            float baseLairYaw = toSurvey.sqrMagnitude > 0.04f
+                                ? Vector3.SignedAngle(forward, toSurvey.normalized, Vector3.up)
+                                : 0f;
+
+                            desiredYaw = Mathf.Clamp(baseLairYaw + pendulumOffsetDeg, -tierMaxYaw, tierMaxYaw);
+                            desiredPitch = Mathf.Clamp(basePitch + pitchSwayDeg, -tierMaxPitchDown, tierMaxPitchUp);
+                            desiredWeight = 1.0f;
+                        }
+
+                        stimulus = WolfAttentionStimulus.OrderAnticipation;
+                    }
+                }
+
                 // Priority 4-5: Immediate physical threat (hunter, moving block, rotating turnstile)
-                if (hasThreat)
+                if (stimulus == WolfAttentionStimulus.None && hasThreat)
                 {
                     ComputeClampedLookAngles(
                         eyePos,
@@ -360,10 +433,21 @@ namespace WolfPack.Ecs
                 || _aspect.HowlState.Has(entity)
                 || _aspect.DuelState.Has(entity)
                 || _aspect.HarvestingResourceState.Has(entity)
-                || _aspect.ReturningToBaseState.Has(entity)
                 || _aspect.DepositingResourceState.Has(entity))
             {
                 return true;
+            }
+
+            if (_aspect.ReturningToBaseState.Has(entity))
+            {
+                ref ReturningToBaseState ret = ref _aspect.ReturningToBaseState.Get(entity);
+                bool isSurveyingOrPivoting = ret.CarryStrategy == WolfPack.Units.WorldTargets.CarryStrategyKind.HeavyDrag
+                                             && (ret.DragPausePhase == ReturningToBaseState.DragPausePivotToLair
+                                                 || ret.DragPausePhase == ReturningToBaseState.DragPauseSurveying);
+                if (!isSurveyingOrPivoting)
+                {
+                    return true;
+                }
             }
 
             if (_aspect.AttackTargetRef.Has(entity)
@@ -401,6 +485,17 @@ namespace WolfPack.Ecs
 
         private WolfLookPostureTier EvaluatePostureTier(ProtoEntity entity, in WolfBalanceData cfg)
         {
+            if (_aspect.ReturningToBaseState.Has(entity))
+            {
+                ref ReturningToBaseState ret = ref _aspect.ReturningToBaseState.Get(entity);
+                if (ret.CarryStrategy == WolfPack.Units.WorldTargets.CarryStrategyKind.HeavyDrag
+                    && (ret.DragPausePhase == ReturningToBaseState.DragPausePivotToLair
+                        || ret.DragPausePhase == ReturningToBaseState.DragPauseSurveying))
+                {
+                    return WolfLookPostureTier.AlertLevel;
+                }
+            }
+
             if (_aspect.LocomotionManeuverState.Has(entity))
             {
                 byte mode = _aspect.LocomotionManeuverState.Get(entity).Mode;

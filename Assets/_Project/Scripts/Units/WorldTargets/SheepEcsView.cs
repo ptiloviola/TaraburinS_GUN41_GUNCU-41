@@ -19,25 +19,48 @@ namespace WolfPack.Units.WorldTargets
         [SerializeField] private Collider _bodyCollider;
 
         private Transform _cachedTransform;
+        private Renderer _bodyRenderer;
         private int _lastAnimHash;
         private uint _lastAnimRevision;
-        private bool _isCarriedUpsideDown;
+        private bool _isCarriedPoseActive;
 
         public ResourceType Type => _sheepType;
         public bool IsDead { get; private set; }
+
+        /// <summary>
+        /// Exact world-space center of the sheep's rendered mesh (matches lying flank torso center 1:1 for blood smearing).
+        /// </summary>
+        public Vector3 VisualBodyWorldCenter
+        {
+            get
+            {
+                if (_bodyRenderer == null)
+                {
+                    _bodyRenderer = GetComponentInChildren<Renderer>();
+                }
+
+                if (_bodyRenderer != null)
+                {
+                    return _bodyRenderer.bounds.center;
+                }
+
+                return _cachedTransform != null ? _cachedTransform.position : transform.position;
+            }
+        }
 
         protected override void Awake()
         {
             base.Awake();
             _cachedTransform = transform;
+            _bodyRenderer = GetComponentInChildren<Renderer>();
         }
 
         public void SyncTransform(Vector3 worldPos, Quaternion worldRot)
         {
             if (_cachedTransform == null) _cachedTransform = transform;
-            if (_isCarriedUpsideDown)
+            if (_isCarriedPoseActive)
             {
-                _isCarriedUpsideDown = false;
+                _isCarriedPoseActive = false;
                 if (_visualRoot != null)
                 {
                     _visualRoot.localPosition = Vector3.zero;
@@ -48,16 +71,46 @@ namespace WolfPack.Units.WorldTargets
             _cachedTransform.SetPositionAndRotation(worldPos, worldRot);
         }
 
+        /// <summary>
+        /// Phase 3 HeavyDrag presentation: lays the sheep cleanly on its flank on the snow
+        /// and slides it along the ground behind the dragging wolf's jaws (replaces old upside-down back carry!).
+        /// </summary>
+        public void SyncDraggedOnGround(Vector3 groundWorldPos, float dragYawDeg)
+        {
+            if (_cachedTransform == null) _cachedTransform = transform;
+            _cachedTransform.SetPositionAndRotation(groundWorldPos, Quaternion.Euler(0f, dragYawDeg, 0f));
+
+            if (!_isCarriedPoseActive)
+            {
+                _isCarriedPoseActive = true;
+                if (_visualRoot != null)
+                {
+                    // +90 deg Z roll rotates the upright scaled torso (+Y ~0.75m) to -X; offset +0.74m X re-centers
+                    // the sheep's lying body squarely on transform.position so jaws & blood smears align dead-center!
+                    _visualRoot.localPosition = new Vector3(0.74f, 0.34f, 0f);
+                    _visualRoot.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                }
+
+                if (_healthBarView != null) _healthBarView.gameObject.SetActive(false);
+                if (_bodyCollider != null) _bodyCollider.enabled = false;
+                if (_animator != null && _animator.enabled)
+                {
+                    _animator.speed = 0.25f;
+                    _lastAnimHash = AnimIdle;
+                    _animator.CrossFadeInFixedTime(AnimIdle, 0.12f, 0);
+                }
+            }
+        }
+
         public void SyncCarriedOnWolfBack(Vector3 wolfPos, Quaternion wolfRot)
         {
             if (_cachedTransform == null) _cachedTransform = transform;
-            // Rest the sheep upside-down cleanly ON TOP of the wolf's back (pivot is at hooves, so +1.88m places body onto spine!)
             Vector3 backWorldPos = wolfPos + Vector3.up * 1.88f + (wolfRot * Vector3.back) * 0.06f;
             _cachedTransform.SetPositionAndRotation(backWorldPos, wolfRot);
 
-            if (!_isCarriedUpsideDown)
+            if (!_isCarriedPoseActive)
             {
-                _isCarriedUpsideDown = true;
+                _isCarriedPoseActive = true;
                 if (_visualRoot != null)
                 {
                     _visualRoot.localPosition = Vector3.zero;
@@ -113,7 +166,7 @@ namespace WolfPack.Units.WorldTargets
             IsDead = false;
             _lastAnimHash = 0;
             _lastAnimRevision = 0;
-            _isCarriedUpsideDown = false;
+            _isCarriedPoseActive = false;
 
             if (_visualRoot != null)
             {
@@ -144,7 +197,7 @@ namespace WolfPack.Units.WorldTargets
         {
             base.OnDespawned();
             IsDead = false;
-            _isCarriedUpsideDown = false;
+            _isCarriedPoseActive = false;
             if (_visualRoot != null)
             {
                 _visualRoot.localPosition = Vector3.zero;

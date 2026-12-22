@@ -34,6 +34,12 @@ namespace WolfPack.Units
         public Vector3 HeadWorldPosition => _animatorView != null && _animatorView.HeadBoneTransform != null
             ? _animatorView.HeadBoneTransform.position
             : (CachedTransform.position + Vector3.up * 0.90f + CachedTransform.forward * 0.55f);
+        public Vector3 MouthWorldPosition => _animatorView != null
+            ? _animatorView.MouthWorldPosition
+            : (CachedTransform.position + Vector3.up * 0.55f + CachedTransform.forward * 1.35f);
+        public Quaternion MouthWorldRotation => _animatorView != null
+            ? _animatorView.MouthWorldRotation
+            : CachedTransform.rotation;
 
         private void Awake()
         {

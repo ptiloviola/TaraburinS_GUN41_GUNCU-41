@@ -26,6 +26,7 @@ namespace WolfPack.Units
         private Transform _spine2Bone;
         private Transform _neckBone;
         private Transform _headBone;
+        private Transform _chinEndBone;
         private Vector3 _headSnoutLocalDir = Vector3.forward;
         private Vector3 _headRightLocalAxis = Vector3.right;
         private float _snoutPitchCalibrationDeg;
@@ -48,6 +49,44 @@ namespace WolfPack.Units
         public Transform NeckBoneTransform => _neckBone;
         public Transform HeadBoneTransform => _headBone;
         public Transform ModelTransform => _modelTransform;
+
+        /// <summary>
+        /// Live world position of the wolf's front jaws (derived from Head + Chin_end + calibrated snout axis)
+        /// so MouthCarry items lift, bob, and lower in exact sync with Pickup_Grab_Mouth / Walk_CarryMouth / Drop_Deposit_Mouth!
+        /// </summary>
+        public Vector3 MouthWorldPosition
+        {
+            get
+            {
+                if (_headBone != null)
+                {
+                    Vector3 snoutDir = GetCurrentSnoutWorldDirection();
+                    Vector3 jawBase = _chinEndBone != null
+                        ? Vector3.Lerp(_headBone.position, _chinEndBone.position, 0.72f)
+                        : _headBone.position;
+                    float scale = _rootTransform != null ? _rootTransform.lossyScale.y : 1f;
+                    return jawBase + snoutDir * (0.28f * scale);
+                }
+
+                Transform fallback = _rootTransform != null ? _rootTransform : transform;
+                return fallback.position + Vector3.up * 0.55f + fallback.forward * 1.35f;
+            }
+        }
+
+        public Quaternion MouthWorldRotation
+        {
+            get
+            {
+                Vector3 snoutDir = GetCurrentSnoutWorldDirection();
+                if (snoutDir.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 upRef = _rootTransform != null ? _rootTransform.up : Vector3.up;
+                    return Quaternion.LookRotation(snoutDir, upRef);
+                }
+
+                return _rootTransform != null ? _rootTransform.rotation : transform.rotation;
+            }
+        }
 
         public Vector3 GetCurrentSnoutWorldDirection()
         {
@@ -100,6 +139,10 @@ namespace WolfPack.Units
             _spine2Bone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Spine2);
             _neckBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Neck1);
             _headBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Head);
+            _chinEndBone = _headBone != null
+                ? (FindDescendantByName(_headBone, GameConstants.BoneNames.ChinEnd)
+                   ?? FindDescendantByName(_headBone, GameConstants.BoneNames.Chin))
+                : null;
             CalibrateHeadSnoutAxis();
 
             _previousForward = GetFlatForward();
