@@ -174,6 +174,8 @@ namespace WolfPack.Ecs
                 identity.SpeedMultiplier = speedMult;
                 identity.IsAlpha = isAlpha;
                 identity.WanderSeed = (float)(rng.NextDouble() * 1000.0);
+                identity.CadenceTrait = (float)(rng.NextDouble() * 2.0 - 1.0);
+                identity.GaitPhaseOffset = (float)rng.NextDouble();
                 identity.PersonalSpaceScale = 1.0f;
                 identity.YieldResistance = isAlpha ? 0.35f : 0.0f;
 
@@ -227,6 +229,7 @@ namespace WolfPack.Ecs
                 moveIntent.IsSprint = true;
                 moveIntent.LastSteerAngleDeg = 0f;
                 moveIntent.ClosestDistToGoal = float.MaxValue;
+                moveIntent.ReactionDelay = 0f;
 
                 ref PathGuidance guidance = ref _aspect.PathGuidance.Add(entity);
                 guidance.DesiredPathDir = forward;
@@ -251,7 +254,7 @@ namespace WolfPack.Ecs
                 maneuver = default;
 
                 WolfEcsView view = _worldState.WolfViewPool.Spawn(spawnPos, rot);
-                view.BindEntity((int)entity, visualScale, rng, vitals.CoatVariation);
+                view.BindEntity((int)entity, visualScale, rng, vitals.CoatVariation, identity.CadenceTrait, identity.GaitPhaseOffset);
 
                 ref WolfViewRef viewRef = ref _aspect.WolfViewRef.Add(entity);
                 viewRef.View = view;

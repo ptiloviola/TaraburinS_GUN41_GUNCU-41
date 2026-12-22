@@ -61,6 +61,11 @@ MonoBehaviour:
     SideStepEnterSpeed: 0.22
     SideStepHoldDuration: 0.4
     SniffWalkChance: 0.5
+    AlphaReactionDelayMax: 0.05
+    ReactionWaveSpatialWeight: 0.65
+    ReactionRankPriority: 0.5
+    GaitPhaseDesyncAmount: 1
+    IndividualCadenceSpread: 0.05
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
     PostCommandIdleMinDuration: 3.5
@@ -77,7 +82,7 @@ MonoBehaviour:
     AlphaChance: 0.16
     AlphaRankThreshold: 80
     AlphaVisualScaleBonus: 0.14
-    MaxReactionDelay: 0.22
+    MaxReactionDelay: 0.25
     IndividualSpeedSpread: 0.1
     DominancePerAttackHit: 3.5
     DominancePerKillBonus: 12

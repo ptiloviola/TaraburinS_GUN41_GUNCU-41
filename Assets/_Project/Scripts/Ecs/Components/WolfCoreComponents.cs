@@ -387,6 +387,10 @@ namespace WolfPack.Ecs
         public float SpeedMultiplier;
         public bool IsAlpha;
         public float WanderSeed;
+        // Per-wolf locomotion individuality (Phase 1.5, 0 GC):
+        // CadenceTrait in [-1..+1], GaitPhaseOffset in [0..1]
+        public float CadenceTrait;
+        public float GaitPhaseOffset;
         // Social / activity spacing hooks for future Utility AI, duels, eating rings & resting:
         // PersonalSpaceScale: 1.0 = normal, ~0.65 = tight duel/eating ring, ~1.35 = sleeping/resting
         // YieldResistance: 0.0 = yields easily to pack, 1.0 = anchored (eating/sleeping/attacking)
@@ -405,6 +409,7 @@ namespace WolfPack.Ecs
         public bool IsSprint;
         public float LastSteerAngleDeg;
         public float ClosestDistToGoal;
+        public float ReactionDelay;
     }
 
     public struct PathGuidance

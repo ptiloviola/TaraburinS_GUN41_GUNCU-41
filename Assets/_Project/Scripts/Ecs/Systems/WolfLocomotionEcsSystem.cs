@@ -412,6 +412,15 @@ namespace WolfPack.Ecs
                         maneuver.SniffCooldown = Mathf.Max(0f, maneuver.SniffCooldown - dt);
                     }
 
+                    if (isMoving && _aspect.MoveIntent.Has(entity))
+                    {
+                        ref MoveIntent activeIntent = ref _aspect.MoveIntent.Get(entity);
+                        if (activeIntent.ReactionDelay > 0f && maneuver.Mode != LocomotionManeuverState.ModeNone)
+                        {
+                            activeIntent.ReactionDelay = Mathf.Max(0f, activeIntent.ReactionDelay - dt);
+                        }
+                    }
+
                     if (isManeuverBlocked)
                     {
                         maneuver.Mode = LocomotionManeuverState.ModeNone;
@@ -454,6 +463,10 @@ namespace WolfPack.Ecs
 
                 if (!isMoving || extPhys.StaggerTimer > 0f)
                 {
+                    if (_aspect.MoveIntent.Has(entity))
+                    {
+                        _aspect.MoveIntent.Get(entity).ReactionDelay = 0f;
+                    }
                     StepIdleOrStaggered(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut);
                     if (hasManeuver)
                     {
@@ -470,12 +483,36 @@ namespace WolfPack.Ecs
                 ref MoveIntent intent = ref _aspect.MoveIntent.Get(entity);
                 ref PathGuidance guidance = ref _aspect.PathGuidance.Get(entity);
 
+                // Organic order-reaction wave (Phase 1.5):
+                // - Standing wolf holds cleanly in Idle/Wait until its wave slot arrives
+                // - Already-running wolf coasts naturally along its current heading for ~0.05..0.25s before banking
+                if (intent.ReactionDelay > 0f)
+                {
+                    intent.ReactionDelay = Mathf.Max(0f, intent.ReactionDelay - dt);
+                    if (vel.ForwardSpeed <= 0.35f)
+                    {
+                        StepIdleOrStaggered(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut);
+                        if (hasManeuver && !isManeuverBlocked)
+                        {
+                            ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(entity);
+                            UpdateContextualLoopManeuver(entity, dt, isMoving: false, in mt, in vel, ref maneuver);
+                        }
+                    }
+                    else
+                    {
+                        StepReactionDelayCoast(dt, groundSpeedExpT, idleDecayExpT, wallBlockExpT, ref pos, in heading, ref vel, ref extPhys, in steerOut);
+                    }
+
+                    continue;
+                }
+
                 Vector3 toGoal = intent.Destination - pos.Value;
                 toGoal.y = 0f;
                 float distToGoal = toGoal.magnitude;
 
                 if (distToGoal <= intent.StoppingDistance)
                 {
+                    intent.ReactionDelay = 0f;
                     steerState.StuckProgressTimer = 0f;
                     _arrivedScratch.Add(entity);
                     if (hasManeuver)
@@ -1008,6 +1045,38 @@ namespace WolfPack.Ecs
             }
 
             DecayExternalVelocity(dt, ref extPhys);
+            UpdateReverseStepMetrics(dt, ref vel);
+        }
+
+        private void StepReactionDelayCoast(
+            float dt,
+            float groundSpeedExpT,
+            float idleDecayExpT,
+            float wallBlockExpT,
+            ref Position pos,
+            in Heading heading,
+            ref Velocity vel,
+            ref ExternalPhysics extPhys,
+            in SteeringOutput steerOut)
+        {
+            vel.LinearAcceleration = 0f;
+            vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
+            vel.TurnNormalized = Mathf.Lerp(vel.TurnNormalized, 0f, idleDecayExpT);
+            vel.TurnSharpness = Mathf.Lerp(vel.TurnSharpness, 0f, idleDecayExpT);
+
+            Vector3 prevPos = pos.Value;
+            Vector3 desiredMove = (heading.Forward * vel.ForwardSpeed + extPhys.ExternalVelocity) * dt + steerOut.HardDepenetration;
+            desiredMove.y = 0f;
+            pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + desiredMove, out bool hitWall);
+
+            DecayExternalVelocity(dt, ref extPhys);
+            UpdateGroundVelocityMetrics(dt, groundSpeedExpT, prevPos, pos.Value, in heading, ref vel);
+
+            if (hitWall && vel.SignedForwardGroundSpeed < vel.ForwardSpeed * WallBlockSpeedRatio)
+            {
+                vel.ForwardSpeed = Mathf.Lerp(vel.ForwardSpeed, Mathf.Max(0f, vel.SignedForwardGroundSpeed), wallBlockExpT);
+            }
+
             UpdateReverseStepMetrics(dt, ref vel);
         }
 

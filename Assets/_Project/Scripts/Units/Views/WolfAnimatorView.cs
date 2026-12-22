@@ -7,8 +7,7 @@ namespace WolfPack.Units
     public sealed class WolfAnimatorView : MonoBehaviour
     {
         private const float DefaultMaxLungeDistance = 0.45f;
-        private const float MinAnimatorSpeedMultiplier = 0.86f;
-        private const float MaxAnimatorSpeedMultiplier = 1.16f;
+        private const float DefaultInitialCadenceSpread = 0.05f;
         private const float MaxTurnRateDegPerSec = 95f;
         private const float TurnDampTime = 0.12f;
         private const float WalkBlendY = 0.33f;
@@ -30,6 +29,8 @@ namespace WolfPack.Units
         private bool _hasCurrentState;
         private float _maxHorizontalOffset = DefaultMaxLungeDistance;
         private float _baseRandomSpeed = 1f;
+        private float _cadenceTrait;
+        private float _gaitPhaseOffset;
         private float _currentBankAngle;
         private bool _isInTemporaryReverseStep;
         private System.Random _rng;
@@ -113,7 +114,19 @@ namespace WolfPack.Units
         public void InitializeRandomization(System.Random rng)
         {
             _rng = rng;
+            if (_rng != null)
+            {
+                _cadenceTrait = (float)(_rng.NextDouble() * 2.0 - 1.0);
+                _gaitPhaseOffset = (float)_rng.NextDouble();
+            }
+
             ApplyRandomSpeed();
+        }
+
+        public void SetIndividualGaitTraits(float cadenceTrait, float gaitPhaseOffset)
+        {
+            _cadenceTrait = Mathf.Clamp(cadenceTrait, -1f, 1f);
+            _gaitPhaseOffset = Mathf.Repeat(gaitPhaseOffset, 1f);
         }
 
         public void UpdateLocomotion(
@@ -263,6 +276,10 @@ namespace WolfPack.Units
             _animator.SetFloat(GameConstants.AnimatorStates.TurnParam, turnNorm, effectiveTurnDamp, deltaTime);
 
             bool isLocomotion = _hasCurrentState && _currentStateHash == GameConstants.AnimatorStates.Locomotion;
+            // Live per-wolf stride cadence spread driven by SO/F1 IndividualCadenceSpread (e.g. +/- 5%)
+            float cadenceSpread = Mathf.Clamp(balance.IndividualCadenceSpread, 0f, 0.25f);
+            float individualCadence = Mathf.Clamp(1f + _cadenceTrait * cadenceSpread, 0.75f, 1.25f);
+
             if (isLocomotion)
             {
                 float walkScale = balance.WalkAnimSpeedScale > 0.1f ? balance.WalkAnimSpeedScale : 1.0f;
@@ -273,13 +290,13 @@ namespace WolfPack.Units
                 float targetAnimSpeed;
                 if (isPivotingInPlace)
                 {
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * pivotScale, 0.70f, 2.40f);
+                    targetAnimSpeed = Mathf.Clamp(individualCadence * pivotScale, 0.70f, 2.40f);
                 }
                 else if (isReverseStepping)
                 {
                     // Calibrated to T1_Walk_Reverse_Clean natural ground speed (0.825 m/s)
                     float pushRatio = Mathf.Clamp(backwardPushSpeed / CleanReverseNaturalSpeed, 0.55f, 1.85f);
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * pushRatio, 0.55f, 1.90f);
+                    targetAnimSpeed = Mathf.Clamp(individualCadence * pushRatio, 0.55f, 1.90f);
                 }
                 else
                 {
@@ -310,7 +327,7 @@ namespace WolfPack.Units
 
                     float smoothSharpness = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((turnSharpness - 0.15f) / 0.85f));
                     float uturnScaleFactor = Mathf.Lerp(1f, uturnAnimScale, smoothSharpness);
-                    targetAnimSpeed = Mathf.Clamp(_baseRandomSpeed * gaitCalibration * groundMatch * uturnScaleFactor, 0.45f, 2.00f);
+                    targetAnimSpeed = Mathf.Clamp(individualCadence * gaitCalibration * groundMatch * uturnScaleFactor, 0.45f, 2.00f);
                 }
 
                 float cadenceLerp = (isPivotingInPlace || isReverseStepping) ? 10.0f : 8.5f;
@@ -319,7 +336,7 @@ namespace WolfPack.Units
             }
             else
             {
-                _animator.speed = Mathf.Lerp(_animator.speed, _baseRandomSpeed, 1f - Mathf.Exp(-6.5f * deltaTime));
+                _animator.speed = Mathf.Lerp(_animator.speed, individualCadence, 1f - Mathf.Exp(-6.5f * deltaTime));
             }
 
             // Subtle inward body bank lean on curved movement (zeroed while pivoting, reversing, or idle)
@@ -367,7 +384,12 @@ namespace WolfPack.Units
             _animator.CrossFadeInFixedTime(locomotionHash, Mathf.Clamp(fadeDuration, 0.04f, 0.14f), 0, fixedWalkTimeSeconds);
         }
 
-        public void CrossFade(int stateHash, float fadeDuration, bool forceRestart = false, bool disableMicroOffset = false)
+        public void CrossFade(
+            int stateHash,
+            float fadeDuration,
+            bool forceRestart = false,
+            bool disableMicroOffset = false,
+            float gaitPhaseDesync = 1f)
         {
             if (_animator == null || !_animator.enabled)
             {
@@ -422,6 +444,23 @@ namespace WolfPack.Units
             if (disableMicroOffset || IsPhaseExactState(stateHash))
             {
                 _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, 0f);
+            }
+            else if (stateHash == GameConstants.AnimatorStates.Locomotion)
+            {
+                // Exact normalized [0..1) stride-cycle phase offset across Move_Walk / Move_Trot / Move_Run,
+                // while preserving exact transition duration in seconds (0 = synchronized, 1 = full cycle spread).
+                float desync = Mathf.Clamp01(gaitPhaseDesync);
+                if (desync > 0.001f)
+                {
+                    float phaseNorm = Mathf.Repeat(_gaitPhaseOffset, 1f) * desync;
+                    float currentStateLen = Mathf.Max(0.25f, _animator.GetCurrentAnimatorStateInfo(0).length);
+                    float normalizedFade = Mathf.Clamp(effectiveFade / currentStateLen, 0.03f, 0.35f);
+                    _animator.CrossFade(stateHash, normalizedFade, 0, phaseNorm);
+                }
+                else
+                {
+                    _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, 0f);
+                }
             }
             else if (_rng != null && IsLoopingState(stateHash))
             {
@@ -478,13 +517,12 @@ namespace WolfPack.Units
 
         private void ApplyRandomSpeed()
         {
-            if (_animator == null || _rng == null)
+            if (_animator == null)
             {
                 return;
             }
 
-            _baseRandomSpeed = MinAnimatorSpeedMultiplier
-                               + (float)_rng.NextDouble() * (MaxAnimatorSpeedMultiplier - MinAnimatorSpeedMultiplier);
+            _baseRandomSpeed = Mathf.Clamp(1f + _cadenceTrait * DefaultInitialCadenceSpread, 0.85f, 1.15f);
             _animator.speed = _baseRandomSpeed;
         }
 

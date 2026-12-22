@@ -50,7 +50,12 @@ namespace WolfPack.Ecs
                 view.SetPatrolling(_aspect.PatrolRouteState.Has(entity));
 
                 bool isDying = _aspect.DeadWolfState.Has(entity);
-                bool isMoving = !isDying && _aspect.MovingTag.Has(entity);
+                bool isWaitingStandingReaction = !isDying
+                    && _aspect.MovingTag.Has(entity)
+                    && _aspect.MoveIntent.Has(entity)
+                    && _aspect.MoveIntent.Get(entity).ReactionDelay > 0f
+                    && vel.ForwardSpeed <= 0.35f;
+                bool isMoving = !isDying && _aspect.MovingTag.Has(entity) && !isWaitingStandingReaction;
                 int ambientHash = 0;
                 float ambientFade = balance.DefaultCrossFadeDuration;
                 bool ambientForceRestart = false;

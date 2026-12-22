@@ -386,6 +386,7 @@ namespace WolfPack.Ecs
             intent.FlowFieldId = FlowFieldCache.InvalidFieldId; // Local stroll: never pollutes global 8-slot FlowFieldCache!
             intent.IsSprint = false;
             intent.ClosestDistToGoal = float.MaxValue;
+            intent.ReactionDelay = 0f;
 
             ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
             steer.IsPivotingInPlace = false;

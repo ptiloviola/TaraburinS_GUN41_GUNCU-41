@@ -125,6 +125,8 @@ namespace WolfPack.Ecs
             int groupId = _worldState.NextGroupId++;
             // Exact OOP WolfMoveCommandState parity: single click = PatrolWalkSpeed * 1.25f, double click = SprintRunSpeed
             float baseSpeed = request.IsSprint ? wolfBalance.SprintRunSpeed : wolfBalance.PatrolWalkSpeed * 1.25f;
+            OrderReactionWaveHelper.ComputeDistanceRange(_aspect, _orderedEntities, sampledTarget, out float waveMinDist, out float waveMaxDist);
+            System.Random rng = _worldState.Rng;
 
             for (int i = 0; i < count; i++)
             {
@@ -160,6 +162,16 @@ namespace WolfPack.Ecs
                 intent.GroupId = groupId;
                 intent.IsSprint = request.IsSprint;
                 intent.ClosestDistToGoal = float.MaxValue;
+                intent.ReactionDelay = OrderReactionWaveHelper.ComputeDelay(
+                    in identity,
+                    wolfPos,
+                    sampledTarget,
+                    waveMinDist,
+                    waveMaxDist,
+                    count,
+                    in wolfBalance,
+                    rng,
+                    durationScale: keepTurnContinuity ? 0.35f : 1.0f);
 
                 ref SteeringState steer = ref _aspect.SteeringState.Get(entity);
                 steer.IsPivotingInPlace = false;

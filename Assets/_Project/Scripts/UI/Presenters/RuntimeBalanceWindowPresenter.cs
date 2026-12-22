@@ -258,6 +258,30 @@ namespace WolfPack.UI.Presenters
                 b => b.SniffWalkChance,
                 (ref WolfBalanceData b, float v) => b.SniffWalkChance = v, true);
 
+            _windowView.CreateSectionHeader(0, "ЖИВОСТЬ СТАИ: ВОЛНА РЕАКЦИИ И ФАЗЫ ЛАП (1.5)", true);
+            AddWolfSlider(0, "Макс. задержка волны приказа", 0f, 0.60f, "0.00", " с",
+                b => b.MaxReactionDelay,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.MaxReactionDelay = v;
+                    if (b.AlphaReactionDelayMax > v) b.AlphaReactionDelayMax = v;
+                }, true);
+            AddWolfSlider(0, "Макс. задержка Альфы", 0f, 0.25f, "0.00", " с",
+                b => b.AlphaReactionDelayMax,
+                (ref WolfBalanceData b, float v) => b.AlphaReactionDelayMax = Mathf.Min(v, b.MaxReactionDelay), true);
+            AddWolfSlider(0, "Вес дистанции в волне (0=случ.)", 0f, 1f, "0.00", "",
+                b => b.ReactionWaveSpatialWeight,
+                (ref WolfBalanceData b, float v) => b.ReactionWaveSpatialWeight = v, true);
+            AddWolfSlider(0, "Приоритет ранга в реакции", 0f, 1f, "0.00", "",
+                b => b.ReactionRankPriority,
+                (ref WolfBalanceData b, float v) => b.ReactionRankPriority = v, true);
+            AddWolfSlider(0, "Рассинхрон фаз лап (0..1)", 0f, 1f, "0.00", "",
+                b => b.GaitPhaseDesyncAmount,
+                (ref WolfBalanceData b, float v) => b.GaitPhaseDesyncAmount = v, true);
+            AddWolfSlider(0, "Разброс каденции лап (±)", 0f, 0.20f, "0.00", "",
+                b => b.IndividualCadenceSpread,
+                (ref WolfBalanceData b, float v) => b.IndividualCadenceSpread = v, true);
+
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
             AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);

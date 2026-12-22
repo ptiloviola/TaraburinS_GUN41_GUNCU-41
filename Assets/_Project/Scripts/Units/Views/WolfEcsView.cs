@@ -40,11 +40,18 @@ namespace WolfPack.Units
             if (_healthBarView == null) throw new InvalidOperationException($"{nameof(WolfEcsView)} on '{name}' requires {nameof(WorldHealthBarView)}.");
         }
 
-        public void BindEntity(int entityId, float visualScale, System.Random rng, float coatVariation = 0f)
+        public void BindEntity(
+            int entityId,
+            float visualScale,
+            System.Random rng,
+            float coatVariation = 0f,
+            float cadenceTrait = 0f,
+            float gaitPhaseOffset = 0f)
         {
             _boundEntityId = entityId;
             CachedTransform.localScale = Vector3.one * visualScale;
             _animatorView.InitializeRandomization(rng);
+            _animatorView.SetIndividualGaitTraits(cadenceTrait, gaitPhaseOffset);
             _animatorView.ResetAnimator();
             if (_coatVisual != null)
             {
@@ -300,7 +307,12 @@ namespace WolfPack.Units
                                    || previousOverrideHash == GameConstants.AnimatorStates.T1SideHopR
                                     ? 0.09f
                                     : (exitedOverride ? 0.12f : balance.DefaultCrossFadeDuration)));
-                        _animatorView.CrossFade(GameConstants.AnimatorStates.Locomotion, enterFade);
+                        _animatorView.CrossFade(
+                            GameConstants.AnimatorStates.Locomotion,
+                            enterFade,
+                            forceRestart: false,
+                            disableMicroOffset: false,
+                            gaitPhaseDesync: balance.GaitPhaseDesyncAmount);
                     }
                 }
                 else

@@ -109,6 +109,18 @@ namespace WolfPack.Units
         [Tooltip("Шанс включения Sniff_Walk на прямой прогулке в блуждании (0..1)")]
         [Range(0f, 1f)] public float SniffWalkChance;
 
+        [Header("Pack Liveliness: Reaction Wave & Gait Desync (1.5)")]
+        [Tooltip("Макс. задержка реакции Альфы на групповой приказ (с)")]
+        [Range(0f, 0.25f)] public float AlphaReactionDelayMax;
+        [Tooltip("Вес пространственной волны от точки клика (0 = случайный разброс, 1 = строгая волна от ближних к дальним)")]
+        [Range(0f, 1f)] public float ReactionWaveSpatialWeight;
+        [Tooltip("Приоритет высокого ранга в скорости реакции на приказ (0 = все равны, 1 = высокий ранг заметно быстрее)")]
+        [Range(0f, 1f)] public float ReactionRankPriority;
+        [Tooltip("Рассинхрон стартовой фазы шага/галопа по стае (0 = в ногу, 1 = полный разброс цикла 0..100%)")]
+        [Range(0f, 1f)] public float GaitPhaseDesyncAmount;
+        [Tooltip("Индивидуальный разброс темпа/каденции лап (±0.05 = ±5% между волками)")]
+        [Range(0f, 0.20f)] public float IndividualCadenceSpread;
+
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
@@ -264,6 +276,11 @@ namespace WolfPack.Units
             SideStepEnterSpeed = 0.22f,
             SideStepHoldDuration = 0.40f,
             SniffWalkChance = 0.50f,
+            AlphaReactionDelayMax = 0.05f,
+            ReactionWaveSpatialWeight = 0.65f,
+            ReactionRankPriority = 0.50f,
+            GaitPhaseDesyncAmount = 1.00f,
+            IndividualCadenceSpread = 0.05f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,
@@ -280,7 +297,7 @@ namespace WolfPack.Units
             AlphaChance = 0.16f,
             AlphaRankThreshold = 80f,
             AlphaVisualScaleBonus = 0.14f,
-            MaxReactionDelay = 0.22f,
+            MaxReactionDelay = 0.25f,
             IndividualSpeedSpread = 0.10f,
             DominancePerAttackHit = 3.5f,
             DominancePerKillBonus = 12.0f,

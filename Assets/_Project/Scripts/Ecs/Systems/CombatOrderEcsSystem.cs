@@ -117,13 +117,23 @@ namespace WolfPack.Ecs
                 : wolfBalance.PatrolWalkSpeed * WalkOrderSpeedMult;
             int groupId = _worldState.NextGroupId++;
             System.Random rng = _worldState.Rng;
+            OrderReactionWaveHelper.ComputeDistanceRange(_aspect, _selectedScratch, enemyPos, out float waveMinDist, out float waveMaxDist);
 
             for (int i = 0; i < count; i++)
             {
                 ProtoEntity wolf = _selectedScratch[i];
                 Vector3 rawSlot = i < _slotScratch.Count ? _slotScratch[i] : enemyPos;
                 Vector3 slot = NavMeshQueryHelper.SampleNavMeshOrFallback(rawSlot, enemyPos);
-                AssignWolfToAttackEnemy(wolf, enemyEntity, enemyPos, slot, baseSpeed, req.IsSprint, sharedFieldId, groupId, rng);
+                float reactionDelay = OrderReactionWaveHelper.ComputeDelay(
+                    in _aspect.WolfIdentity.Get(wolf),
+                    _aspect.Position.Get(wolf).Value,
+                    enemyPos,
+                    waveMinDist,
+                    waveMaxDist,
+                    count,
+                    in wolfBalance,
+                    rng);
+                AssignWolfToAttackEnemy(wolf, enemyEntity, enemyPos, slot, baseSpeed, req.IsSprint, sharedFieldId, groupId, rng, reactionDelay);
             }
 
             _selectedScratch.Clear();
@@ -150,6 +160,8 @@ namespace WolfPack.Ecs
                 : wolfBalance.PatrolWalkSpeed * WalkOrderSpeedMult;
             int groupId = _worldState.NextGroupId++;
             float spacing = Mathf.Max(MinAttackMoveSpacing, groupBalance.FormationUnitSpacing);
+            System.Random rng = _worldState.Rng;
+            OrderReactionWaveHelper.ComputeDistanceRange(_aspect, _selectedScratch, targetPos, out float waveMinDist, out float waveMaxDist);
 
             for (int i = 0; i < count; i++)
             {
@@ -181,6 +193,15 @@ namespace WolfPack.Ecs
                 intent.GroupId = groupId;
                 intent.IsSprint = req.IsSprint;
                 intent.ClosestDistToGoal = float.MaxValue;
+                intent.ReactionDelay = OrderReactionWaveHelper.ComputeDelay(
+                    in identity,
+                    wolfPos,
+                    targetPos,
+                    waveMinDist,
+                    waveMaxDist,
+                    count,
+                    in wolfBalance,
+                    rng);
 
                 ResetSteeringForNewOrder(wolf, wolfPos);
 
@@ -240,6 +261,7 @@ namespace WolfPack.Ecs
             int groupId = _worldState.NextGroupId++;
             System.Random rng = _worldState.Rng;
             ProtoPackedEntity packedFood = _world.PackEntity(foodEntity);
+            OrderReactionWaveHelper.ComputeDistanceRange(_aspect, _selectedScratch, foodPos, out float waveMinDist, out float waveMaxDist);
 
             for (int i = 0; i < count; i++)
             {
@@ -265,6 +287,15 @@ namespace WolfPack.Ecs
                 intent.GroupId = groupId;
                 intent.IsSprint = req.IsSprint;
                 intent.ClosestDistToGoal = float.MaxValue;
+                intent.ReactionDelay = OrderReactionWaveHelper.ComputeDelay(
+                    in identity,
+                    wolfPos,
+                    foodPos,
+                    waveMinDist,
+                    waveMaxDist,
+                    count,
+                    in wolfBalance,
+                    rng);
 
                 ResetSteeringForNewOrder(wolf, wolfPos);
 
@@ -295,7 +326,8 @@ namespace WolfPack.Ecs
             bool isSprint,
             int sharedFieldId,
             int groupId,
-            System.Random rng)
+            System.Random rng,
+            float reactionDelay = 0f)
         {
             ClearNonCombatBehaviors(wolf);
             if (_aspect.AttackMoveOrder.Has(wolf)) _aspect.AttackMoveOrder.Del(wolf);
@@ -315,6 +347,7 @@ namespace WolfPack.Ecs
             intent.GroupId = groupId;
             intent.IsSprint = isSprint;
             intent.ClosestDistToGoal = float.MaxValue;
+            intent.ReactionDelay = reactionDelay;
 
             ResetSteeringForNewOrder(wolf, wolfPos);
 
