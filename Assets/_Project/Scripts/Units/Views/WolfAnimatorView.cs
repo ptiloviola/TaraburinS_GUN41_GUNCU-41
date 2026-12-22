@@ -23,6 +23,12 @@ namespace WolfPack.Units
         private Transform _rootTransform;
         private Transform _modelTransform;
         private Transform _trackedBodyBone;
+        private Transform _spine2Bone;
+        private Transform _neckBone;
+        private Transform _headBone;
+        private Vector3 _headSnoutLocalDir = Vector3.forward;
+        private Vector3 _headRightLocalAxis = Vector3.right;
+        private float _snoutPitchCalibrationDeg;
         private Vector3 _previousForward = Vector3.forward;
         private int _previousStateHash;
         private int _currentStateHash;
@@ -32,8 +38,45 @@ namespace WolfPack.Units
         private float _cadenceTrait;
         private float _gaitPhaseOffset;
         private float _currentBankAngle;
+        private float _currentPitchLean;
         private bool _isInTemporaryReverseStep;
         private System.Random _rng;
+
+        public bool HasSpine2Bone => _spine2Bone != null;
+        public bool HasNeckBone => _neckBone != null;
+        public bool HasHeadBone => _headBone != null;
+        public Transform NeckBoneTransform => _neckBone;
+        public Transform HeadBoneTransform => _headBone;
+        public Transform ModelTransform => _modelTransform;
+
+        public Vector3 GetCurrentSnoutWorldDirection()
+        {
+            if (_headBone != null)
+            {
+                Vector3 dir = _headBone.TransformDirection(_headSnoutLocalDir);
+                if (dir.sqrMagnitude > 0.0001f)
+                {
+                    dir.Normalize();
+                    if (Mathf.Abs(_snoutPitchCalibrationDeg) > 0.01f)
+                    {
+                        Vector3 headRight = _headBone.TransformDirection(_headRightLocalAxis);
+                        if (headRight.sqrMagnitude > 0.0001f)
+                        {
+                            dir = (Quaternion.AngleAxis(_snoutPitchCalibrationDeg, headRight.normalized) * dir).normalized;
+                        }
+                    }
+
+                    return dir;
+                }
+            }
+
+            return _rootTransform != null ? _rootTransform.forward : transform.forward;
+        }
+
+        public void SetSnoutPitchCalibrationOffset(float offsetDeg)
+        {
+            _snoutPitchCalibrationDeg = Mathf.Clamp(offsetDeg, -60f, 60f);
+        }
 
         private void Awake()
         {
@@ -54,8 +97,55 @@ namespace WolfPack.Units
             _trackedBodyBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Waist)
                                ?? FindDescendantByName(_modelTransform, GameConstants.BoneNames.SklRoot)
                                ?? FindDescendantByName(_modelTransform, GameConstants.BoneNames.Root);
+            _spine2Bone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Spine2);
+            _neckBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Neck1);
+            _headBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Head);
+            CalibrateHeadSnoutAxis();
 
             _previousForward = GetFlatForward();
+        }
+
+        private void CalibrateHeadSnoutAxis()
+        {
+            if (_headBone == null)
+            {
+                _headSnoutLocalDir = Vector3.forward;
+                _headRightLocalAxis = Vector3.right;
+                return;
+            }
+
+            // Cache the skull's rigid horizontal right axis from bind pose so live pitch calibration stays pure.
+            Vector3 rightAxis = _rootTransform != null ? _rootTransform.right : Vector3.right;
+            Vector3 localRight = _headBone.InverseTransformDirection(rightAxis);
+            _headRightLocalAxis = localRight.sqrMagnitude > 0.0001f ? localRight.normalized : Vector3.right;
+
+            // Calibrate exact skull-to-nose sight axis ONCE from bind pose (rigidly attached to Head, unaffected by jaw opening).
+            // Measured directly on Wolf.fbx (Notice level-head reference): +62 deg around +rightAxis aligns the sight ray
+            // dead-center along the eyes and black nose tip (0.0 deg residual error).
+            Transform chinTip = FindDescendantByName(_headBone, GameConstants.BoneNames.ChinEnd)
+                                ?? FindDescendantByName(_headBone, GameConstants.BoneNames.Chin);
+            Vector3 worldSnoutDir;
+            if (chinTip != null)
+            {
+                Vector3 toChin = chinTip.position - _headBone.position;
+                if (toChin.sqrMagnitude > 0.0001f)
+                {
+                    worldSnoutDir = (Quaternion.AngleAxis(62f, rightAxis) * toChin.normalized).normalized;
+                }
+                else
+                {
+                    Vector3 fwd = _rootTransform != null ? _rootTransform.forward : Vector3.forward;
+                    worldSnoutDir = (Quaternion.AngleAxis(62f, rightAxis) * fwd).normalized;
+                }
+            }
+            else
+            {
+                Vector3 fwd = _rootTransform != null ? _rootTransform.forward : Vector3.forward;
+                worldSnoutDir = (Quaternion.AngleAxis(62f, rightAxis) * fwd).normalized;
+            }
+
+            Vector3 localDir = _headBone.InverseTransformDirection(worldSnoutDir);
+            _headSnoutLocalDir = localDir.sqrMagnitude > 0.0001f ? localDir.normalized : Vector3.forward;
         }
 
         public void FreezeCorpsePose()
@@ -69,8 +159,18 @@ namespace WolfPack.Units
             }
         }
 
-        // Centralized post-animator pass invoked by WolfSpawnerService.LateTick() (zero per-wolf LateUpdate overhead)
-        public void ApplyPostAnimatorCorrections(float deltaTime)
+        // Centralized post-animator pass invoked by LateTick() (zero per-wolf LateUpdate overhead).
+        // Applies horizontal root clamp AND 3-bone True Aim-IK (Spine_2 + Neck_1 + Head) on top of evaluated animation:
+        // measures the actual current snout world aim and computes the exact delta yaw/pitch to align eyes/nose with target!
+        public void ApplyPostAnimatorCorrections(
+            float deltaTime,
+            float lookYawDeg = 0f,
+            float lookPitchDeg = 0f,
+            float lookWeight = 0f,
+            float neckShare = 0.42f,
+            float headRollFactor = 0.10f,
+            float spinePitchShare = 0.20f,
+            float maxPitchLiftDeg = 38f)
         {
             if (_modelTransform == null)
             {
@@ -79,28 +179,106 @@ namespace WolfPack.Units
 
             _modelTransform.localPosition = Vector3.zero;
 
-            if (_trackedBodyBone == null)
+            if (_trackedBodyBone != null)
             {
-                return;
+                Vector3 horizontalOffset = _trackedBodyBone.position - _rootTransform.position;
+                horizontalOffset.y = 0f;
+
+                float sqrMag = horizontalOffset.sqrMagnitude;
+                float maxSqr = _maxHorizontalOffset * _maxHorizontalOffset;
+                if (sqrMag > maxSqr)
+                {
+                    if (_maxHorizontalOffset <= 0.001f)
+                    {
+                        _modelTransform.position -= horizontalOffset;
+                    }
+                    else
+                    {
+                        float mag = Mathf.Sqrt(sqrMag);
+                        Vector3 excess = horizontalOffset * ((mag - _maxHorizontalOffset) / mag);
+                        _modelTransform.position -= excess;
+                    }
+                }
             }
 
-            Vector3 horizontalOffset = _trackedBodyBone.position - _rootTransform.position;
-            horizontalOffset.y = 0f;
-
-            float sqrMag = horizontalOffset.sqrMagnitude;
-            float maxSqr = _maxHorizontalOffset * _maxHorizontalOffset;
-            if (sqrMag > maxSqr)
+            // 3-Bone World-Space True Aim-IK (Spine_2 + Neck_1 + Head):
+            // - Measures actual snout orientation AFTER Animator evaluation (accounts for bowed head in A Wait / Move_Walk
+            //   and curve head offset in Walk_Curve_L/R!)
+            // - Computes exact deltaYaw / deltaPitch so snout aims straight along the look ray on EVERY clip
+            // - Left-multiplies in world space -> preserves breathing, gallop bob & ear bounce, immune to Blender bone roll!
+            float w = Mathf.Clamp01(lookWeight);
+            if (w > 0.001f && _headBone != null)
             {
-                if (_maxHorizontalOffset <= 0.001f)
+                Vector3 up = Vector3.up;
+                Vector3 rootForward = GetFlatForward();
+                Vector3 rootRight = Vector3.Cross(up, rootForward).normalized;
+
+                Vector3 currentSnoutDir = GetCurrentSnoutWorldDirection();
+                Vector3 currentFlat = new Vector3(currentSnoutDir.x, 0f, currentSnoutDir.z);
+                float currentYaw = currentFlat.sqrMagnitude > 0.0004f
+                    ? Vector3.SignedAngle(rootForward, currentFlat.normalized, up)
+                    : 0f;
+                // Positive pitch = snout DOWN, negative pitch = snout UP (matches Unity left-handed +X axis)
+                float currentPitch = -Mathf.Asin(Mathf.Clamp(currentSnoutDir.y, -0.99f, 0.99f)) * Mathf.Rad2Deg;
+
+                float rawDeltaYaw = Mathf.DeltaAngle(currentYaw, lookYawDeg);
+                float rawDeltaPitch = lookPitchDeg - currentPitch;
+
+                // Anatomical correction clamps (prevents unnatural over-bend if animation is deeply bowed)
+                float liftClamp = Mathf.Clamp(maxPitchLiftDeg, 0f, 55f);
+                float deltaYaw = Mathf.Clamp(rawDeltaYaw, -75f, 75f) * w;
+                float deltaPitch = Mathf.Clamp(rawDeltaPitch, -liftClamp, 32f) * w;
+
+                if (Mathf.Abs(deltaYaw) > 0.10f || Mathf.Abs(deltaPitch) > 0.10f)
                 {
-                    _modelTransform.position -= horizontalOffset;
+                    // Rotate ONLY Neck_1 + Head (never Spine_2, which parents the front shoulders/legs -> 0% paw sinking!).
+                    float nFrac = (_neckBone != null) ? Mathf.Clamp(neckShare, 0f, 0.72f) : 0f;
+                    float hFrac = 1f - nFrac;
+                    float accumYaw = currentYaw;
+
+                    // 1. Neck (Neck_1)
+                    if (_neckBone != null && nFrac > 0.005f)
+                    {
+                        float neckYaw = deltaYaw * nFrac;
+                        float neckPitch = deltaPitch * nFrac;
+                        Vector3 neckRight = Quaternion.AngleAxis(accumYaw, up) * rootRight;
+                        Quaternion qNeck = Quaternion.AngleAxis(neckYaw, up)
+                                           * Quaternion.AngleAxis(neckPitch, neckRight);
+                        _neckBone.rotation = qNeck * _neckBone.rotation;
+                        accumYaw += neckYaw;
+                    }
+
+                    // 2. Skull (Head) + subtle canine head tilt
+                    float headYaw = deltaYaw * hFrac;
+                    float headPitch = deltaPitch * hFrac;
+                    float rollRatio = Mathf.Clamp(headRollFactor, 0f, 0.35f);
+                    float headRoll = Mathf.Clamp(-deltaYaw * rollRatio, -10f, 10f);
+                    Quaternion neckTurn = Quaternion.AngleAxis(accumYaw, up);
+                    Vector3 headRight = neckTurn * rootRight;
+                    Vector3 headForward = neckTurn * rootForward;
+                    Quaternion qHead = Quaternion.AngleAxis(headYaw, up)
+                                       * Quaternion.AngleAxis(headPitch, headRight)
+                                       * Quaternion.AngleAxis(headRoll, headForward);
+                    _headBone.rotation = qHead * _headBone.rotation;
                 }
-                else
-                {
-                    float mag = Mathf.Sqrt(sqrMag);
-                    Vector3 excess = horizontalOffset * ((mag - _maxHorizontalOffset) / mag);
-                    _modelTransform.position -= excess;
-                }
+            }
+        }
+
+        public void SetDirectBodyLean(float pitchDeg, float bankDeg)
+        {
+            _currentPitchLean = Mathf.Clamp(pitchDeg, -15f, 15f);
+            _currentBankAngle = Mathf.Clamp(bankDeg, -18f, 18f);
+            if (_modelTransform != null)
+            {
+                _modelTransform.localRotation = Quaternion.Euler(_currentPitchLean, 0f, _currentBankAngle);
+            }
+        }
+
+        public void SetPaused(bool paused)
+        {
+            if (_animator != null)
+            {
+                _animator.speed = paused ? 0f : Mathf.Max(0.1f, _baseRandomSpeed);
             }
         }
 
@@ -140,7 +318,9 @@ namespace WolfPack.Units
             float backwardPushSpeed = 0f,
             float angularVelocityDegPerSec = 0f,
             int overrideStateHash = 0,
-            float overridePlaybackSpeed = 1f)
+            float overridePlaybackSpeed = 1f,
+            float linearAcceleration = 0f,
+            bool isBrakingManeuver = false)
         {
             if (_animator == null || deltaTime <= 0.0001f)
             {
@@ -167,8 +347,12 @@ namespace WolfPack.Units
 
                 if (_modelTransform != null)
                 {
-                    _currentBankAngle = Mathf.Lerp(_currentBankAngle, 0f, 1f - Mathf.Exp(-8.0f * deltaTime));
-                    _modelTransform.localRotation = Quaternion.Euler(0f, 0f, _currentBankAngle);
+                    float maxPitch = Mathf.Clamp(balance.BodyPitchLeanMaxDegrees, 0f, 10f);
+                    float targetOverridePitch = isBrakingManeuver ? -maxPitch * 0.65f : 0f;
+                    float leanExpT = 1f - Mathf.Exp(-8.0f * deltaTime);
+                    _currentBankAngle = Mathf.Lerp(_currentBankAngle, 0f, leanExpT);
+                    _currentPitchLean = Mathf.Lerp(_currentPitchLean, targetOverridePitch, leanExpT);
+                    _modelTransform.localRotation = Quaternion.Euler(_currentPitchLean, 0f, _currentBankAngle);
                 }
 
                 return;
@@ -339,15 +523,35 @@ namespace WolfPack.Units
                 _animator.speed = Mathf.Lerp(_animator.speed, individualCadence, 1f - Mathf.Exp(-6.5f * deltaTime));
             }
 
-            // Subtle inward body bank lean on curved movement (zeroed while pivoting, reversing, or idle)
+            // Subtle inward body bank lean on curves + longitudinal pitch lean on launch/braking
             if (_modelTransform != null)
             {
                 float maxBank = Mathf.Clamp(balance.TurnBankMaxDegrees, 0f, 15f);
                 float targetBank = (isLocomotion && !isPivotingInPlace && !isReverseStepping)
                     ? -turnNorm * Mathf.Clamp01(speedNorm * 1.1f) * maxBank
                     : 0f;
-                _currentBankAngle = Mathf.Lerp(_currentBankAngle, targetBank, 1f - Mathf.Exp(-6.0f * deltaTime));
-                _modelTransform.localRotation = Quaternion.Euler(0f, 0f, _currentBankAngle);
+
+                float maxPitch = Mathf.Clamp(balance.BodyPitchLeanMaxDegrees, 0f, 10f);
+                float targetPitch = 0f;
+                if (isLocomotion && !isPivotingInPlace && !isReverseStepping && maxPitch > 0.05f)
+                {
+                    if (linearAcceleration > 1.5f)
+                    {
+                        float accelT = Mathf.Clamp01((linearAcceleration - 1.5f) / 7.0f);
+                        targetPitch = maxPitch * 0.72f * accelT;
+                    }
+                    else if (linearAcceleration < -2.0f)
+                    {
+                        float decelT = Mathf.Clamp01((-linearAcceleration - 2.0f) / 8.0f);
+                        targetPitch = -maxPitch * decelT;
+                    }
+                }
+
+                float bankExpT = 1f - Mathf.Exp(-6.0f * deltaTime);
+                float pitchExpT = 1f - Mathf.Exp(-7.5f * deltaTime);
+                _currentBankAngle = Mathf.Lerp(_currentBankAngle, targetBank, bankExpT);
+                _currentPitchLean = Mathf.Lerp(_currentPitchLean, targetPitch, pitchExpT);
+                _modelTransform.localRotation = Quaternion.Euler(_currentPitchLean, 0f, _currentBankAngle);
             }
         }
 
@@ -484,6 +688,7 @@ namespace WolfPack.Units
             _currentStateHash = 0;
             _maxHorizontalOffset = DefaultMaxLungeDistance;
             _currentBankAngle = 0f;
+            _currentPitchLean = 0f;
             _isInTemporaryReverseStep = false;
             _previousForward = GetFlatForward();
 

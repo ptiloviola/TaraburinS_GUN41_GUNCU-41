@@ -30,6 +30,9 @@ namespace WolfPack.Units
 
         public Transform CachedTransform => _cachedTransform != null ? _cachedTransform : (_cachedTransform = transform);
         public int BoundEntityId => _boundEntityId;
+        public Vector3 HeadWorldPosition => _animatorView != null && _animatorView.HeadBoneTransform != null
+            ? _animatorView.HeadBoneTransform.position
+            : (CachedTransform.position + Vector3.up * 0.90f + CachedTransform.forward * 0.55f);
 
         private void Awake()
         {
@@ -222,7 +225,8 @@ namespace WolfPack.Units
             float motionOverrideSpeed = 1f,
             bool motionOverrideForceRestart = false,
             bool motionOverrideExactStart = false,
-            uint motionOverrideRevision = 0)
+            uint motionOverrideRevision = 0,
+            float linearAcceleration = 0f)
         {
             bool hasValidOverride = motionOverrideHash != 0 && _animatorView.HasState(motionOverrideHash);
             if (hasValidOverride)
@@ -250,6 +254,8 @@ namespace WolfPack.Units
                         motionOverrideExactStart);
                 }
 
+                bool isBrakingOverride = _activeMotionOverrideHash == GameConstants.AnimatorStates.T1RunBrakeToWalk
+                                         || _activeMotionOverrideHash == GameConstants.AnimatorStates.T1RunStopSkid;
                 _animatorView.UpdateLocomotion(
                     realWorldSpeed,
                     in balance,
@@ -261,7 +267,9 @@ namespace WolfPack.Units
                     backwardPushSpeed: 0f,
                     angularVelocityDegPerSec: angularVelocityDegPerSec,
                     overrideStateHash: _activeMotionOverrideHash,
-                    overridePlaybackSpeed: motionOverrideSpeed);
+                    overridePlaybackSpeed: motionOverrideSpeed,
+                    linearAcceleration: linearAcceleration,
+                    isBrakingManeuver: isBrakingOverride);
                 return;
             }
 
@@ -351,7 +359,8 @@ namespace WolfPack.Units
                 isPivotingInPlace: isPivotingInPlace,
                 reverseStepIntensity: reverseStepIntensity,
                 backwardPushSpeed: backwardPushSpeed,
-                angularVelocityDegPerSec: angularVelocityDegPerSec);
+                angularVelocityDegPerSec: angularVelocityDegPerSec,
+                linearAcceleration: linearAcceleration);
         }
 
         public void ApplyPostAnimatorAndBillboards(
@@ -360,9 +369,20 @@ namespace WolfPack.Units
             float normalizedDominance,
             bool isAlpha,
             float satietyNormalized = 1f,
-            bool isDesperatelyHungry = false)
+            bool isDesperatelyHungry = false,
+            float lookYawDeg = 0f,
+            float lookPitchDeg = 0f,
+            float lookWeight = 0f,
+            float neckShare = 0.42f,
+            float maxPitchLiftDeg = 38f)
         {
-            _animatorView.ApplyPostAnimatorCorrections(deltaTime);
+            _animatorView.ApplyPostAnimatorCorrections(
+                deltaTime,
+                lookYawDeg,
+                lookPitchDeg,
+                lookWeight,
+                neckShare,
+                maxPitchLiftDeg: maxPitchLiftDeg);
             _healthBarView.SyncBillboard(cameraRotation);
             _rankIndicatorView.UpdateVisual(
                 normalizedDominance,

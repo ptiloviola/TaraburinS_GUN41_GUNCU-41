@@ -282,6 +282,35 @@ namespace WolfPack.UI.Presenters
                 b => b.IndividualCadenceSpread,
                 (ref WolfBalanceData b, float v) => b.IndividualCadenceSpread = v, true);
 
+            _windowView.CreateSectionHeader(0, "ВЗГЛЯД ГОЛОВОЙ И НАКЛОН КОРПУСА (1.5b)", true);
+            AddWolfSlider(0, "Макс. угол взгляда Yaw (0=выкл)", 0f, 65f, "0", "°",
+                b => b.HeadLookMaxYawDeg,
+                (ref WolfBalanceData b, float v) => b.HeadLookMaxYawDeg = v, true);
+            AddWolfSlider(0, "Макс. взгляд ВВЕРХ (Pitch Up)", 0f, 35f, "0", "°",
+                b => b.HeadLookMaxPitchUpDeg > 0.5f ? b.HeadLookMaxPitchUpDeg : 20f,
+                (ref WolfBalanceData b, float v) => b.HeadLookMaxPitchUpDeg = v, true);
+            AddWolfSlider(0, "Макс. взгляд ВНИЗ (Pitch Down)", 0f, 45f, "0", "°",
+                b => b.HeadLookMaxPitchDownDeg > 0.5f ? b.HeadLookMaxPitchDownDeg : 30f,
+                (ref WolfBalanceData b, float v) => b.HeadLookMaxPitchDownDeg = v, true);
+            AddWolfSlider(0, "Подъём головы на низких позах", 0f, 40f, "0", "°",
+                b => b.HeadLookLowPoseMaxLiftDeg > 0.5f ? b.HeadLookLowPoseMaxLiftDeg : 16f,
+                (ref WolfBalanceData b, float v) => b.HeadLookLowPoseMaxLiftDeg = v, true);
+            AddWolfSlider(0, "Доля поворота шеи (Neck/Head)", 0f, 0.70f, "0.00", "",
+                b => b.HeadLookNeckShare,
+                (ref WolfBalanceData b, float v) => b.HeadLookNeckShare = v, true);
+            AddWolfSlider(0, "Скорость поворота головы", 2f, 16f, "0.0", "",
+                b => b.HeadLookResponsiveness > 0.5f ? b.HeadLookResponsiveness : 7.5f,
+                (ref WolfBalanceData b, float v) => b.HeadLookResponsiveness = v, true);
+            AddWolfSlider(0, "Дистанция LOD взгляда (м)", 0f, 90f, "0", " м",
+                b => b.HeadLookLodDistanceMeters,
+                (ref WolfBalanceData b, float v) => b.HeadLookLodDistanceMeters = v, true);
+            AddWolfSlider(0, "Лимит волков со взглядом", 0f, 120f, "0", " шт",
+                b => b.HeadLookMaxActiveWolves,
+                (ref WolfBalanceData b, float v) => b.HeadLookMaxActiveWolves = Mathf.RoundToInt(v), true);
+            AddWolfSlider(0, "Наклон корпуса разгон/тормоз", 0f, 10f, "0.0", "°",
+                b => b.BodyPitchLeanMaxDegrees,
+                (ref WolfBalanceData b, float v) => b.BodyPitchLeanMaxDegrees = v, true);
+
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
             AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);

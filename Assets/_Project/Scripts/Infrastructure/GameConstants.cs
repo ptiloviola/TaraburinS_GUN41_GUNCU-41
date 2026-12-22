@@ -96,6 +96,11 @@ namespace WolfPack.Infrastructure
             public const string Waist = "Waist";
             public const string SklRoot = "Skl_Root";
             public const string Root = "Root";
+            public const string Spine2 = "Spine_2";
+            public const string Neck1 = "Neck_1";
+            public const string Head = "Head";
+            public const string Chin = "Chin";
+            public const string ChinEnd = "Chin_end";
         }
 
         public static class Physics

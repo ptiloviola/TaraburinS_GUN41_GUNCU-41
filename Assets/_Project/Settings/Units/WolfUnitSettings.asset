@@ -66,6 +66,15 @@ MonoBehaviour:
     ReactionRankPriority: 0.5
     GaitPhaseDesyncAmount: 1
     IndividualCadenceSpread: 0.05
+    HeadLookMaxYawDeg: 50
+    HeadLookMaxPitchUpDeg: 20
+    HeadLookMaxPitchDownDeg: 30
+    HeadLookLowPoseMaxLiftDeg: 16
+    HeadLookNeckShare: 0.42
+    HeadLookResponsiveness: 8
+    HeadLookLodDistanceMeters: 55
+    HeadLookMaxActiveWolves: 45
+    BodyPitchLeanMaxDegrees: 4.5
     IdleMinDuration: 2
     IdleMaxDuration: 4.5
     PostCommandIdleMinDuration: 3.5

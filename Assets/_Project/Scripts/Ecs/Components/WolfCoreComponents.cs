@@ -299,6 +299,7 @@ namespace WolfPack.Ecs
         public const byte PhaseLieDownStart = 2;
         public const byte PhaseLieDownLoop = 3;
         public const byte PhaseLieDownEnd = 4;
+        public const byte PhaseAlertStance = 5;
 
         public float TimeUntilNextActivity;
         public float AnimPhaseTimer;
@@ -526,6 +527,44 @@ namespace WolfPack.Ecs
         public float CurrentRadius;
         public float MaxRadius;
         public ProtoPackedEntity TargetEnemy;
+    }
+
+    public enum WolfAttentionStimulus : byte
+    {
+        None = 0,
+        AmbientCuriosity = 1,
+        LivingInterest = 2,
+        OrderAnticipation = 3,
+        ThreatHazard = 4,
+        ThreatEnemy = 5
+    }
+
+    public enum WolfLookPostureTier : byte
+    {
+        Suppressed = 0,
+        LowHead = 1,
+        AlertLevel = 2
+    }
+
+    /// <summary>
+    /// Extensible ECS attention, posture-tier &amp; procedural head aim state (Phase 1.5b+, 0 GC).
+    /// Decouples stimulus perception (WolfLookAtEcsSystem) from behavioral posture reactions
+    /// (WolfIdleWanderEcsSystem alert stance / WolfLocomotionEcsSystem sniff interrupt) and View Aim-IK.
+    /// </summary>
+    public struct WolfLookState
+    {
+        public float CurrentYawDeg;
+        public float CurrentPitchDeg;
+        public float CurrentWeight;
+        public float CurrentMaxLiftDeg;
+        public float TargetYawDeg;
+        public float TargetPitchDeg;
+        public float TargetWeight;
+        public float TargetMaxLiftDeg;
+        public float AlertHoldTimer;
+        public WolfAttentionStimulus StimulusKind;
+        public WolfLookPostureTier PostureTier;
+        public bool WantsAlertStance;
     }
 
     public struct WolfViewRef

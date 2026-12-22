@@ -253,6 +253,11 @@ namespace WolfPack.Ecs
                 ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Add(entity);
                 maneuver = default;
 
+                ref WolfLookState lookState = ref _aspect.WolfLookState.Add(entity);
+                lookState = default;
+                lookState.CurrentMaxLiftDeg = 38f;
+                lookState.TargetMaxLiftDeg = 38f;
+
                 WolfEcsView view = _worldState.WolfViewPool.Spawn(spawnPos, rot);
                 view.BindEntity((int)entity, visualScale, rng, vitals.CoatVariation, identity.CadenceTrait, identity.GaitPhaseOffset);
 

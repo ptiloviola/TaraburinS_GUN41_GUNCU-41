@@ -1599,8 +1599,12 @@ namespace WolfPack.Ecs
                 maneuver.SideStepHoldTimer = 0f;
             }
 
-            // 2. Calm straight wandering Sniff_Walk (configurable SniffWalkChance in F1)
+            // 2. Calm straight wandering Sniff_Walk (configurable SniffWalkChance in F1;
+            // automatically interrupted whenever attention detects a nearby threat so the wolf lifts its head!)
+            bool hasAttentionThreat = _aspect.WolfLookState.Has(entity)
+                && _aspect.WolfLookState.Get(entity).StimulusKind >= WolfAttentionStimulus.ThreatHazard;
             bool isAutonomousWander = isMoving
+                && !hasAttentionThreat
                 && mt.SniffWalkChance > 0.005f
                 && _aspect.WanderState.Has(entity)
                 && !_aspect.MoveOrderTag.Has(entity)

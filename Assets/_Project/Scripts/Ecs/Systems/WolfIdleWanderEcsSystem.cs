@@ -205,6 +205,51 @@ namespace WolfPack.Ecs
             in WolfBalanceData balance,
             System.Random rng)
         {
+            // Reactive Alert-Stance hook (Phase 1.5b+):
+            // When WolfLookAtEcsSystem detects a nearby threat (hunter / moving block / turnstile),
+            // standing idle wolves lift smoothly from relaxed A Wait into Alert Notice so Aim-IK
+            // tracks the threat naturally at full anatomical range without over-arching the neck.
+            bool wantsAlert = false;
+            WolfAttentionStimulus stimulus = WolfAttentionStimulus.None;
+            if (_aspect.WolfLookState.Has(entity))
+            {
+                ref WolfLookState look = ref _aspect.WolfLookState.Get(entity);
+                wantsAlert = look.WantsAlertStance;
+                stimulus = look.StimulusKind;
+            }
+
+            bool isLying = idle.AnimPhase == IdleState.PhaseLieDownStart
+                           || idle.AnimPhase == IdleState.PhaseLieDownLoop
+                           || idle.AnimPhase == IdleState.PhaseLieDownEnd;
+
+            if (wantsAlert && !isLying)
+            {
+                if (idle.AnimPhase != IdleState.PhaseAlertStance)
+                {
+                    idle.AnimPhase = IdleState.PhaseAlertStance;
+                    idle.AnimPhaseTimer = 1.4f;
+                    idle.TimeUntilNextActivity = Mathf.Max(idle.TimeUntilNextActivity, 1.8f);
+                    int alertHash = stimulus == WolfAttentionStimulus.ThreatEnemy
+                        ? GameConstants.AnimatorStates.Notice
+                        : (rng.NextDouble() < 0.65 ? GameConstants.AnimatorStates.Notice : GameConstants.AnimatorStates.NoticeHearing);
+                    SetAmbientAnim(entity, alertHash, 0.16f, true, false);
+                }
+                else
+                {
+                    idle.TimeUntilNextActivity = Mathf.Max(idle.TimeUntilNextActivity, 1.0f);
+                }
+
+                return;
+            }
+
+            if (idle.AnimPhase == IdleState.PhaseAlertStance)
+            {
+                idle.AnimPhase = IdleState.PhaseBaseWait;
+                idle.AnimPhaseTimer = NextRange(rng, 1.0f, 2.5f);
+                SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, 0.22f, false, false);
+                return;
+            }
+
             idle.AnimPhaseTimer -= dt;
             if (idle.AnimPhaseTimer > 0f)
             {

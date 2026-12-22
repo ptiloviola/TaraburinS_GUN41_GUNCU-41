@@ -121,6 +121,26 @@ namespace WolfPack.Units
         [Tooltip("Индивидуальный разброс темпа/каденции лап (±0.05 = ±5% между волками)")]
         [Range(0f, 0.20f)] public float IndividualCadenceSpread;
 
+        [Header("Pack Liveliness: Procedural Head Look-At & Body Pitch Lean (1.5b)")]
+        [Tooltip("Макс. горизонтальный угол поворота головы/шеи на цель или угрозу (°, 0 = выкл.)")]
+        [Range(0f, 65f)] public float HeadLookMaxYawDeg;
+        [Tooltip("Макс. угол взгляда ВВЕРХ относительно горизонта (°, напр. на высокого охотника)")]
+        [Range(0f, 35f)] public float HeadLookMaxPitchUpDeg;
+        [Tooltip("Макс. угол взгляда ВНИЗ относительно горизонта (°, напр. на бургер или овцу)")]
+        [Range(0f, 45f)] public float HeadLookMaxPitchDownDeg;
+        [Tooltip("Мягкий предел подъёма головы вверх на спокойных позах с опущенной мордой (A Wait / Move_Walk / Move_Trot)")]
+        [Range(0f, 40f)] public float HeadLookLowPoseMaxLiftDeg;
+        [Tooltip("Доля поворота, которую берёт шея Neck_1 (остальное добирает Head)")]
+        [Range(0f, 0.70f)] public float HeadLookNeckShare;
+        [Tooltip("Плавность/скорость поворота головы при слежении за целью")]
+        [Range(2f, 16f)] public float HeadLookResponsiveness;
+        [Tooltip("Дистанция от камеры, в пределах которой активен процедурный взгляд (м)")]
+        [Range(0f, 90f)] public float HeadLookLodDistanceMeters;
+        [Tooltip("Макс. количество ближайших к камере волков с активным взглядом (LOD бюджет)")]
+        [Range(0, 120)] public int HeadLookMaxActiveWolves;
+        [Tooltip("Макс. продольный наклон корпуса при старте галопа и торможении (°)")]
+        [Range(0f, 10f)] public float BodyPitchLeanMaxDegrees;
+
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
@@ -281,6 +301,15 @@ namespace WolfPack.Units
             ReactionRankPriority = 0.50f,
             GaitPhaseDesyncAmount = 1.00f,
             IndividualCadenceSpread = 0.05f,
+            HeadLookMaxYawDeg = 50f,
+            HeadLookMaxPitchUpDeg = 20f,
+            HeadLookMaxPitchDownDeg = 30f,
+            HeadLookLowPoseMaxLiftDeg = 16f,
+            HeadLookNeckShare = 0.42f,
+            HeadLookResponsiveness = 8.0f,
+            HeadLookLodDistanceMeters = 55f,
+            HeadLookMaxActiveWolves = 45,
+            BodyPitchLeanMaxDegrees = 4.5f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,

@@ -217,7 +217,8 @@ namespace WolfPack.Ecs
                     motionOverrideSpeed,
                     motionOverrideForceRestart,
                     motionOverrideExactStart,
-                    motionOverrideRevision);
+                    motionOverrideRevision,
+                    isDying ? 0f : vel.LinearAcceleration);
             }
         }
 
@@ -306,13 +307,34 @@ namespace WolfPack.Ecs
                     frostAmount,
                     worldBackDir);
 
+                float lookYaw = 0f;
+                float lookPitch = 0f;
+                float lookWeight = 0f;
+                float maxPitchLiftDeg = 38f;
+                if (_aspect.WolfLookState.Has(entity))
+                {
+                    ref WolfLookState look = ref _aspect.WolfLookState.Get(entity);
+                    lookYaw = look.CurrentYawDeg;
+                    lookPitch = look.CurrentPitchDeg;
+                    lookWeight = look.CurrentWeight;
+                    if (look.CurrentMaxLiftDeg > 0.1f)
+                    {
+                        maxPitchLiftDeg = look.CurrentMaxLiftDeg;
+                    }
+                }
+
                 view.ApplyPostAnimatorAndBillboards(
                     dt,
                     cameraRot,
                     normalizedDominance,
                     identity.IsAlpha,
                     satietyNorm,
-                    isDesperate);
+                    isDesperate,
+                    lookYaw,
+                    lookPitch,
+                    lookWeight,
+                    _balanceService.Wolf.HeadLookNeckShare,
+                    maxPitchLiftDeg);
             }
 
             if (_rtsCameraController != null)
