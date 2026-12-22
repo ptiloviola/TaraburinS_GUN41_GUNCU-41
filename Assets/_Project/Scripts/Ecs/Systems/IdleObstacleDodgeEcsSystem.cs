@@ -133,7 +133,7 @@ namespace WolfPack.Ecs
             _pendingDodges.Clear();
         }
 
-        private static bool TryFindBlockThreatDodge(
+        private bool TryFindBlockThreatDodge(
             Vector3 wolfPos,
             IReadOnlyList<MovingObstacle> blocks,
             out Vector3 dodgeTarget)
@@ -202,7 +202,7 @@ namespace WolfPack.Ecs
             return false;
         }
 
-        private static bool TryFindTurnstileThreatDodge(
+        private bool TryFindTurnstileThreatDodge(
             Vector3 wolfPos,
             IReadOnlyList<RotatingTurnstile> turnstiles,
             out Vector3 dodgeTarget)
@@ -253,7 +253,7 @@ namespace WolfPack.Ecs
             return false;
         }
 
-        private static bool TryPickClearDodgePoint(
+        private bool TryPickClearDodgePoint(
             Vector3 origin,
             Vector3 primaryDir,
             Vector3 secondaryDir,
@@ -273,7 +273,7 @@ namespace WolfPack.Ecs
             return false;
         }
 
-        private static bool TrySampleWalkableStep(
+        private bool TrySampleWalkableStep(
             Vector3 origin,
             Vector3 dir,
             float distance,
@@ -287,17 +287,49 @@ namespace WolfPack.Ecs
 
             if (NavMesh.SamplePosition(candidate, out NavMeshHit navHit, 2.2f, NavMesh.AllAreas))
             {
-                Vector3 delta = navHit.position - origin;
+                Vector3 chosen = PushDodgePointClearOfCorpses(navHit.position);
+                Vector3 delta = chosen - origin;
                 delta.y = 0f;
                 if (delta.sqrMagnitude >= DodgeMinValidDistSqr)
                 {
-                    result = navHit.position;
+                    result = chosen;
                     return true;
                 }
             }
 
             result = Vector3.zero;
             return false;
+        }
+
+        private Vector3 PushDodgePointClearOfCorpses(Vector3 candidate)
+        {
+            if (_aspect.CorpseMeat.Len() == 0)
+            {
+                return candidate;
+            }
+
+            const float minCorpseClearance = 1.65f;
+            const float minClearSqr = minCorpseClearance * minCorpseClearance;
+            Vector3 adjusted = candidate;
+
+            foreach (ProtoEntity corpse in _aspect.EdibleCorpses)
+            {
+                Vector3 corpsePos = _aspect.Position.Get(corpse).Value;
+                Vector3 away = adjusted - corpsePos;
+                away.y = 0f;
+                float dSqr = away.sqrMagnitude;
+                if (dSqr < minClearSqr)
+                {
+                    Vector3 pushDir = dSqr > 0.0004f ? away / Mathf.Sqrt(dSqr) : Vector3.right;
+                    Vector3 nudged = corpsePos + pushDir * (minCorpseClearance + 0.25f);
+                    if (NavMesh.SamplePosition(nudged, out NavMeshHit hit, 1.8f, NavMesh.AllAreas))
+                    {
+                        adjusted = hit.position;
+                    }
+                }
+            }
+
+            return adjusted;
         }
     }
 }

@@ -143,9 +143,35 @@ namespace WolfPack.Ecs
                 bool inContactRange = toFood.sqrMagnitude <= maxContactDist * maxContactDist;
                 bool isMoving = _aspect.MovingTag.Has(wolf);
 
-                // Hunting a living sheep ("Убить"): sprint to catch it, then kill it into an edible corpse!
+                // Hunting a living sheep ("Убить"): sprint & pounce to catch it, then kill it into an edible corpse!
                 if (isLivingSheep)
                 {
+                    bool isPouncingSheep = _aspect.LocomotionManeuverState.Has(wolf)
+                        && _aspect.LocomotionManeuverState.Get(wolf).Mode == LocomotionManeuverState.ModePounceLunge;
+
+                    if (isPouncingSheep)
+                    {
+                        float pounceElapsed = _aspect.LocomotionManeuverState.Get(wolf).Elapsed;
+                        if (inContactRange && pounceElapsed >= 0.45f)
+                        {
+                            ref SheepAiState sheepAi = ref _aspect.SheepAiState.Get(foodEntity);
+                            sheepAi.Mode = SheepAiState.ModeDead;
+                            sheepAi.CarrierWolf = default;
+                            _vfxService.SpawnDeathBloodPool(foodPos);
+                            _vfxService.SpawnBloodFleshBurst(foodPos + Vector3.up * 0.45f, Vector3.up, 1.65f);
+                            if (_aspect.FoodViewRef.Has(foodEntity) && _aspect.FoodViewRef.Get(foodEntity).View is SheepEcsView sheepView)
+                            {
+                                sheepView.SetDeadVisuals();
+                            }
+
+                            _killedSheepScratch.Add(foodEntity);
+                            _finishEatScratch.Add(wolf);
+                            if (isMoving) _stopMoveScratch.Add(wolf);
+                        }
+
+                        continue;
+                    }
+
                     if (inContactRange)
                     {
                         ref SheepAiState sheepAi = ref _aspect.SheepAiState.Get(foodEntity);
@@ -159,11 +185,42 @@ namespace WolfPack.Ecs
                         }
 
                         RotateHeadingTowards(wolf, toFood, 1.0f);
-                        SetAmbientAnim(wolf, GameConstants.AnimatorStates.AttackShort, 0.08f, true, false, true, 0.05f);
+                        int killBiteHash = rng.Next(2) == 0
+                            ? GameConstants.AnimatorStates.T2BiteShakeWide
+                            : GameConstants.AnimatorStates.T2BiteShakeNarrow;
+                        SetAmbientAnim(wolf, killBiteHash, 0.08f, true, false, true, 0.26f);
                         _killedSheepScratch.Add(foodEntity);
                         _finishEatScratch.Add(wolf);
                         if (isMoving) _stopMoveScratch.Add(wolf);
                         continue;
+                    }
+
+                    // Phase 2: Pounce leap onto fleeing sheep when cleanly aligned within [1.35..3.60 m] beyond contact ring!
+                    if (_aspect.LocomotionManeuverState.Has(wolf))
+                    {
+                        ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(wolf);
+                        if (maneuver.Mode == LocomotionManeuverState.ModeNone && maneuver.PounceCooldown <= 0f)
+                        {
+                            float distToSheep = toFood.magnitude;
+                            if (distToSheep >= ringRadius + 1.35f && distToSheep <= ringRadius + 3.60f)
+                            {
+                                Vector3 dirToSheep = toFood / distToSheep;
+                                if (Vector3.Dot(_aspect.Heading.Get(wolf).Forward, dirToSheep) >= 0.82f)
+                                {
+                                    float leapDist = Mathf.Clamp(distToSheep - ringRadius * 0.75f, 1.05f, 3.05f);
+                                    if (!NavMesh.Raycast(wolfPos, wolfPos + dirToSheep * leapDist, out _, NavMesh.AllAreas))
+                                    {
+                                        maneuver.Mode = LocomotionManeuverState.ModePounceLunge;
+                                        maneuver.Elapsed = 0f;
+                                        maneuver.Duration = 0.933f;
+                                        maneuver.HopDir = dirToSheep;
+                                        maneuver.EntrySpeed = leapDist;
+                                        maneuver.Revision++;
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     eat.RepathTimer -= dt;

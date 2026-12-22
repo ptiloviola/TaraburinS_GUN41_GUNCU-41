@@ -206,9 +206,11 @@ namespace WolfPack.Ecs
         public ProtoPackedEntity TargetEntity;
         public Vector3 AssignedSlot;
         public float PhaseTimer;
+        public float ImpactTimer;
         public float RepathTimer;
         public byte Phase;
         public bool IsSprint;
+        public bool ImpactDealt;
         public bool UseLongNext;
     }
 
@@ -482,6 +484,8 @@ namespace WolfPack.Ecs
         public const byte ModeRunBrakeToWalk = 9;
         public const byte ModeSideHopL = 10;
         public const byte ModeSideHopR = 11;
+        public const byte ModeBulletStagger = 12;
+        public const byte ModePounceLunge = 13;
 
         public byte Mode;
         public float Elapsed;
@@ -493,6 +497,7 @@ namespace WolfPack.Ecs
         public float PostBrakeSpeedCap;
         public Vector3 PostBrakeGoalSnapshot;
         public float Cooldown;
+        public float PounceCooldown;
         public float SniffCooldown;
         public float SideStepHoldTimer;
         public Vector3 HopDir;

@@ -195,6 +195,22 @@ namespace WolfPack.Ecs
                             motionOverrideExactStart = false;
                             motionOverrideRevision = maneuver.Revision;
                             break;
+                        case LocomotionManeuverState.ModeBulletStagger:
+                            motionOverrideHash = GameConstants.AnimatorStates.T3StaggerBulletHit;
+                            motionOverrideFade = 0.05f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModePounceLunge:
+                            motionOverrideHash = GameConstants.AnimatorStates.T2PounceLunge;
+                            motionOverrideFade = 0.07f;
+                            motionOverrideSpeed = 1f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
                     }
                 }
 

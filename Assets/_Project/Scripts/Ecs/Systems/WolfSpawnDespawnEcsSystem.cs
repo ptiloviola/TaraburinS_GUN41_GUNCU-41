@@ -375,17 +375,27 @@ namespace WolfPack.Ecs
                 if (_aspect.EatTargetRef.Has(entity)) _aspect.EatTargetRef.Del(entity);
                 if (_aspect.DuelState.Has(entity)) _aspect.DuelState.Del(entity);
 
+                if (_aspect.LocomotionManeuverState.Has(entity))
+                {
+                    _aspect.LocomotionManeuverState.Get(entity).Mode = LocomotionManeuverState.ModeNone;
+                }
+
                 ref DeadWolfState dead = ref _aspect.DeadWolfState.GetOrAdd(entity);
-                dead.DespawnTimer = deathDur;
+                dead.DespawnTimer = Mathf.Max(1.25f, deathDur);
                 dead.IsCorpseFrozen = false;
 
+                // Rotate across all 3 death animations on K test-kill so every corpse pose can be verified quickly
+                int variant = i % 3;
+                int deathHash = variant == 0
+                    ? GameConstants.AnimatorStates.T2DeathShotKnockback
+                    : (variant == 1 ? GameConstants.AnimatorStates.T2DeathSideB : GameConstants.AnimatorStates.Dead);
                 ref AmbientAnimState amb = ref _aspect.AmbientAnimState.GetOrAdd(entity);
-                amb.StateHash = GameConstants.AnimatorStates.Dead;
-                amb.CrossFadeDuration = 0.12f;
+                amb.StateHash = deathHash;
+                amb.CrossFadeDuration = 0.09f;
                 amb.ForceRestart = true;
                 amb.IsLyingPose = true;
                 amb.ClampHorizontalMotion = true;
-                amb.MaxHorizontalOffset = 0.0f;
+                amb.MaxHorizontalOffset = variant < 2 ? 0.28f : 0.0f;
                 amb.Revision++;
             }
 

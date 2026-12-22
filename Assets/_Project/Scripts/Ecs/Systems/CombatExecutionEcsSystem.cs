@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Leopotam.EcsProto;
 using Leopotam.EcsProto.QoL;
 using UnityEngine;
+using UnityEngine.AI;
 using WolfPack.Ecs.FlowField;
 using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
@@ -28,6 +29,10 @@ namespace WolfPack.Ecs
         private const float WaitingYieldResistance = 0.28f;
         private const float AlphaBaseYieldResistance = 0.35f;
         private const float WalkOrderSpeedMult = 1.25f;
+        private const float PounceMinGapMeters = 1.35f;
+        private const float PounceMaxGapMeters = 3.60f;
+        private const float PounceMinForwardDot = 0.82f; // <= 35 deg
+        private const float Phase2AttackWaistClearance = 0.28f;
 
         private readonly WolfPackAspect _aspect;
         private readonly EcsWorldState _worldState;
@@ -136,6 +141,13 @@ namespace WolfPack.Ecs
 
                 if (atk.Phase == AttackTargetRef.PhaseApproaching)
                 {
+                    bool isPouncing = _aspect.LocomotionManeuverState.Has(wolf)
+                        && _aspect.LocomotionManeuverState.Get(wolf).Mode == LocomotionManeuverState.ModePounceLunge;
+                    if (isPouncing)
+                    {
+                        continue;
+                    }
+
                     Vector3 toSlot = atk.AssignedSlot - wolfPos;
                     toSlot.y = 0f;
                     bool reachedSlot = !isMoving || toSlot.sqrMagnitude <= SlotArrivalDistSqr;
@@ -143,8 +155,29 @@ namespace WolfPack.Ecs
 
                     if (inContactRange && (reachedSlot || currentSpeed < 0.25f))
                     {
-                        BeginWindUp(wolf, ref atk, in balance, rng);
+                        bool justLandedPounce = _aspect.LocomotionManeuverState.Has(wolf)
+                            && _aspect.LocomotionManeuverState.Get(wolf).PounceCooldown > 3.0f;
+                        if (justLandedPounce)
+                        {
+                            // Smooth pounce landing -> immediate bite strike without redundant wind-up pause!
+                            atk.Phase = AttackTargetRef.PhaseStriking;
+                            ref WolfIdentity landId = ref _aspect.WolfIdentity.Get(wolf);
+                            landId.YieldResistance = StrikingYieldResistance;
+                            landId.PersonalSpaceScale = 0.85f;
+                            PlayNextStrike(wolf, ref atk, in balance, rng);
+                        }
+                        else
+                        {
+                            BeginWindUp(wolf, ref atk, in balance, rng);
+                        }
+
                         if (isMoving) _stopMoveScratch.Add(wolf);
+                        continue;
+                    }
+
+                    // Phase 2: T2_Pounce_Lunge closing leap when hunter is cleanly in front within [1.35..3.60 m] beyond contact ring
+                    if (!inContactRange && TryStartPounceLunge(wolf, wolfPos, enemyPos, toEnemy, ringRadius))
+                    {
                         continue;
                     }
 
@@ -229,54 +262,66 @@ namespace WolfPack.Ecs
 
                 RotateHeadingTowards(wolf, toEnemy, dt);
                 atk.PhaseTimer -= dt;
-                if (atk.PhaseTimer > 0f)
-                {
-                    continue;
-                }
 
                 if (atk.Phase == AttackTargetRef.PhaseWindUp)
                 {
-                    atk.Phase = AttackTargetRef.PhaseStriking;
+                    if (atk.PhaseTimer <= 0f)
+                    {
+                        atk.Phase = AttackTargetRef.PhaseStriking;
+                        PlayNextStrike(wolf, ref atk, in balance, rng);
+                    }
+
+                    continue;
+                }
+
+                // Phase 2 impact-synced strike: emit DamageEvent + blood burst at exact bite/paw peak frame
+                // (0.34s for BiteShake, 0.88s for RearUpAttack) while letting the clip's shake/landing finish cleanly!
+                if (!atk.ImpactDealt)
+                {
+                    atk.ImpactTimer -= dt;
+                    if (atk.ImpactTimer <= 0f)
+                    {
+                        atk.ImpactDealt = true;
+
+                        ref WolfIdentity attackerId = ref _aspect.WolfIdentity.Get(wolf);
+                        ref WolfVitals vitals = ref _aspect.WolfVitals.Get(wolf);
+
+                        float powerMult = 1f
+                            + Mathf.Clamp01(attackerId.Dominance / 100f) * balance.RankDamageBonusMax
+                            + Mathf.Clamp01(vitals.Satiety / 100f) * balance.SatietyDamageBonusMax;
+                        float damage = Mathf.Max(1f, balance.AttackDamagePerHit * powerMult);
+
+                        Vector3 bitePoint = Vector3.Lerp(wolfPos, enemyPos, 0.58f) + Vector3.up * 0.72f;
+                        Vector3 sprayDir = (toEnemy.sqrMagnitude > 0.01f ? -toEnemy.normalized : Vector3.up) + Vector3.up * 0.70f;
+
+                        _aspect.DamageEvent.NewEntity(out ProtoEntity evEntity);
+                        ref DamageEvent ev = ref _aspect.DamageEvent.Get(evEntity);
+                        ev.Attacker = _world.PackEntity(wolf);
+                        ev.Target = atk.TargetEntity;
+                        ev.Amount = damage;
+                        ev.HitPoint = bitePoint;
+                        ev.SprayDirection = sprayDir;
+
+                        attackerId.Dominance = Mathf.Min(100f, attackerId.Dominance + balance.DominancePerAttackHit);
+                        if (attackerId.Dominance >= balance.AlphaRankThreshold)
+                        {
+                            attackerId.IsAlpha = true;
+                        }
+
+                        vitals.Satiety = Mathf.Min(100f, vitals.Satiety + balance.SatietyPerAttackHit);
+
+                        if (vitals.Satiety >= balance.SatietyFullThreshold)
+                        {
+                            _toRestScratch.Add(wolf);
+                            continue;
+                        }
+                    }
+                }
+
+                if (atk.PhaseTimer <= 0f)
+                {
                     PlayNextStrike(wolf, ref atk, in balance, rng);
-                    continue;
                 }
-
-                // Strike impact! Emit single-frame DamageEvent -> DamageAndDeathEcsSystem applies HP + blood VFX
-                ref WolfIdentity attackerId = ref _aspect.WolfIdentity.Get(wolf);
-                ref WolfVitals vitals = ref _aspect.WolfVitals.Get(wolf);
-
-                float powerMult = 1f
-                    + Mathf.Clamp01(attackerId.Dominance / 100f) * balance.RankDamageBonusMax
-                    + Mathf.Clamp01(vitals.Satiety / 100f) * balance.SatietyDamageBonusMax;
-                float damage = Mathf.Max(1f, balance.AttackDamagePerHit * powerMult);
-
-                Vector3 bitePoint = Vector3.Lerp(wolfPos, enemyPos, 0.58f) + Vector3.up * 0.72f;
-                Vector3 sprayDir = (toEnemy.sqrMagnitude > 0.01f ? -toEnemy.normalized : Vector3.up) + Vector3.up * 0.70f;
-
-                _aspect.DamageEvent.NewEntity(out ProtoEntity evEntity);
-                ref DamageEvent ev = ref _aspect.DamageEvent.Get(evEntity);
-                ev.Attacker = _world.PackEntity(wolf);
-                ev.Target = atk.TargetEntity;
-                ev.Amount = damage;
-                ev.HitPoint = bitePoint;
-                ev.SprayDirection = sprayDir;
-
-                attackerId.Dominance = Mathf.Min(100f, attackerId.Dominance + balance.DominancePerAttackHit);
-                if (attackerId.Dominance >= balance.AlphaRankThreshold)
-                {
-                    attackerId.IsAlpha = true;
-                }
-
-                vitals.Satiety = Mathf.Min(100f, vitals.Satiety + balance.SatietyPerAttackHit);
-
-                // Satiated wolf peels off to rest, freeing its ring slot for hungry packmates!
-                if (vitals.Satiety >= balance.SatietyFullThreshold)
-                {
-                    _toRestScratch.Add(wolf);
-                    continue;
-                }
-
-                PlayNextStrike(wolf, ref atk, in balance, rng);
             }
 
             // Apply structural changes strictly outside iteration
@@ -328,13 +373,101 @@ namespace WolfPack.Ecs
 
         private void PlayNextStrike(ProtoEntity wolf, ref AttackTargetRef atk, in WolfBalanceData balance, System.Random rng)
         {
-            int hash = atk.UseLongNext
-                ? GameConstants.AnimatorStates.AttackLong
-                : GameConstants.AnimatorStates.AttackShort;
-            atk.UseLongNext = !atk.UseLongNext;
-            atk.PhaseTimer = Mathf.Max(0.25f, balance.AttackCycleDuration * NextRange(rng, 0.82f, 1.22f));
+            bool isAlpha = _aspect.WolfIdentity.Has(wolf) && _aspect.WolfIdentity.Get(wolf).IsAlpha;
+            bool isHungry = _aspect.WolfVitals.Has(wolf) && _aspect.WolfVitals.Get(wolf).Satiety < 55f;
 
-            SetAmbientAnim(wolf, hash, balance.DefaultCrossFadeDuration, true, false, true, balance.MaxAttackLungeDistance);
+            // Phase 2 combat variety synced to ANIMATION_MANIFEST.json peak frames:
+            // - T2_RearUpAttack (1.533s, impact 0.88s): tall hunter slash/snap (favored by Alphas)
+            // - T2_BiteShake_Wide (1.167s, impact 0.34s): aggressive wide stance (Alphas / hungry wolves)
+            // - T2_BiteShake_Narrow (1.167s, impact 0.34s): compact crowded-ring bite & shake
+            // - AttackShort (~10%): brisk snap for natural pack rhythm variation
+            double roll = rng.NextDouble();
+            float rearUpChance = isAlpha ? 0.42f : 0.28f;
+            float wideChance = (isAlpha || isHungry) ? 0.36f : 0.26f;
+
+            int hash;
+            float baseDur;
+            float impactAt;
+            if (roll < rearUpChance)
+            {
+                hash = GameConstants.AnimatorStates.T2RearUpAttack;
+                baseDur = 1.48f;
+                impactAt = 0.88f;
+            }
+            else if (roll < rearUpChance + wideChance)
+            {
+                hash = GameConstants.AnimatorStates.T2BiteShakeWide;
+                baseDur = 1.16f;
+                impactAt = 0.34f;
+            }
+            else if (roll < 0.90)
+            {
+                hash = GameConstants.AnimatorStates.T2BiteShakeNarrow;
+                baseDur = 1.16f;
+                impactAt = 0.34f;
+            }
+            else
+            {
+                hash = GameConstants.AnimatorStates.AttackShort;
+                baseDur = 0.82f;
+                impactAt = 0.32f;
+            }
+
+            atk.UseLongNext = !atk.UseLongNext;
+            float paceScale = Mathf.Clamp((balance.AttackCycleDuration > 0.25f ? balance.AttackCycleDuration : 1.10f) / 1.15f, 0.72f, 1.35f);
+            atk.PhaseTimer = Mathf.Max(0.45f, baseDur * paceScale * NextRange(rng, 0.92f, 1.08f));
+            atk.ImpactTimer = Mathf.Clamp(impactAt * paceScale, 0.16f, atk.PhaseTimer - 0.08f);
+            atk.ImpactDealt = false;
+
+            float maxOffset = Mathf.Max(balance.MaxAttackLungeDistance, Phase2AttackWaistClearance);
+            SetAmbientAnim(wolf, hash, 0.09f, true, false, true, maxOffset);
+        }
+
+        private bool TryStartPounceLunge(ProtoEntity wolf, Vector3 wolfPos, Vector3 enemyPos, Vector3 toEnemy, float ringRadius)
+        {
+            if (!_aspect.LocomotionManeuverState.Has(wolf))
+            {
+                return false;
+            }
+
+            ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(wolf);
+            if (maneuver.Mode != LocomotionManeuverState.ModeNone || maneuver.PounceCooldown > 0f)
+            {
+                return false;
+            }
+
+            if (_aspect.ExternalPhysics.Has(wolf) && _aspect.ExternalPhysics.Get(wolf).StaggerTimer > 0f)
+            {
+                return false;
+            }
+
+            float dist = toEnemy.magnitude;
+            if (dist < ringRadius + PounceMinGapMeters || dist > ringRadius + PounceMaxGapMeters)
+            {
+                return false;
+            }
+
+            Vector3 dir = toEnemy / dist;
+            Vector3 forward = _aspect.Heading.Get(wolf).Forward;
+            if (Vector3.Dot(forward, dir) < PounceMinForwardDot)
+            {
+                return false;
+            }
+
+            float desiredLeapDist = Mathf.Clamp(dist - ringRadius * 0.92f, 1.05f, 3.05f);
+            Vector3 landPos = wolfPos + dir * desiredLeapDist;
+            if (NavMesh.Raycast(wolfPos, landPos, out _, NavMesh.AllAreas))
+            {
+                return false;
+            }
+
+            maneuver.Mode = LocomotionManeuverState.ModePounceLunge;
+            maneuver.Elapsed = 0f;
+            maneuver.Duration = 0.933f;
+            maneuver.HopDir = dir;
+            maneuver.EntrySpeed = desiredLeapDist;
+            maneuver.Revision++;
+            return true;
         }
 
         private void TransitionWolfToRest(ProtoEntity wolf, in WolfBalanceData balance, System.Random rng)

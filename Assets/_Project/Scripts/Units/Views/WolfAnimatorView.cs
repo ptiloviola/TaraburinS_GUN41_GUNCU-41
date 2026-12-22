@@ -670,7 +670,10 @@ namespace WolfPack.Units
                 float randomTimeOffsetSeconds = (float)_rng.NextDouble() * 2.20f;
                 _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, randomTimeOffsetSeconds);
             }
-            else if (_rng != null && stateHash != GameConstants.AnimatorStates.Dead)
+            else if (_rng != null
+                     && stateHash != GameConstants.AnimatorStates.Dead
+                     && stateHash != GameConstants.AnimatorStates.T2DeathShotKnockback
+                     && stateHash != GameConstants.AnimatorStates.T2DeathSideB)
             {
                 float microOffset = (float)_rng.NextDouble() * 0.18f;
                 _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, microOffset);
@@ -761,6 +764,12 @@ namespace WolfPack.Units
                    || stateHash == GameConstants.AnimatorStates.T1SideHopL
                    || stateHash == GameConstants.AnimatorStates.T1SideHopR
                    || stateHash == GameConstants.AnimatorStates.T2PounceLunge
+                   || stateHash == GameConstants.AnimatorStates.T2BiteShakeNarrow
+                   || stateHash == GameConstants.AnimatorStates.T2BiteShakeWide
+                   || stateHash == GameConstants.AnimatorStates.T2RearUpAttack
+                   || stateHash == GameConstants.AnimatorStates.T3StaggerBulletHit
+                   || stateHash == GameConstants.AnimatorStates.T2DeathShotKnockback
+                   || stateHash == GameConstants.AnimatorStates.T2DeathSideB
                    || stateHash == GameConstants.AnimatorStates.T2PickupGrabMouth
                    || stateHash == GameConstants.AnimatorStates.T2DropDepositMouth
                    || stateHash == GameConstants.AnimatorStates.T2DragHeavyStart

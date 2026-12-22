@@ -409,7 +409,9 @@ namespace WolfPack.Ecs
                     || mode == LocomotionManeuverState.ModePivot180R
                     || mode == LocomotionManeuverState.ModeRunStopSkid
                     || mode == LocomotionManeuverState.ModeSideHopL
-                    || mode == LocomotionManeuverState.ModeSideHopR)
+                    || mode == LocomotionManeuverState.ModeSideHopR
+                    || mode == LocomotionManeuverState.ModeBulletStagger
+                    || mode == LocomotionManeuverState.ModePounceLunge)
                 {
                     return WolfLookPostureTier.Suppressed;
                 }

@@ -39,6 +39,8 @@ namespace WolfPack.Ecs
         private const float FacingTurnSpeedDegPerSec = 520f;
         private const float MaxDuelEligibleGroundSpeed = 1.15f;
         private const float DuelMaxLungeDistance = 0.08f;
+        private const float DuelPhase2WaistClearance = 0.26f;
+        private const float DuelDeathWaistClearance = 0.28f;
         private const float DuelSpacingPushSpeed = 5.6f;
         private const float LungeForwardSpeed = 0.85f;
         private const float KnockbackSpeed = 1.65f;
@@ -393,13 +395,28 @@ namespace WolfPack.Ecs
                 if (duel.Phase == DuelState.PhaseStandoff)
                 {
                     duel.Phase = DuelState.PhaseLunge;
-                    duel.PhaseTimer = Mathf.Max(0.22f, balance.DuelDuration * NextRange(rng, 0.24f, 0.34f));
 
-                    int lungeRoll = rng.Next(3);
-                    int lungeHash = lungeRoll == 0
-                        ? GameConstants.AnimatorStates.MoveAttackGear3
-                        : (lungeRoll == 1 ? GameConstants.AnimatorStates.AttackWolfLink : GameConstants.AnimatorStates.AttackLong);
-                    SetAmbientAnim(wolf, lungeHash, 0.10f, true, false, true, DuelMaxLungeDistance);
+                    // Phase 2: Dramatic rearing clash (55%) or aggressive lunge
+                    bool useRearUp = rng.NextDouble() < 0.55;
+                    int lungeHash;
+                    float lungeOffset;
+                    if (useRearUp)
+                    {
+                        lungeHash = GameConstants.AnimatorStates.T2RearUpAttack;
+                        duel.PhaseTimer = Mathf.Max(1.32f, balance.DuelDuration * NextRange(rng, 0.34f, 0.44f));
+                        lungeOffset = DuelPhase2WaistClearance;
+                    }
+                    else
+                    {
+                        int lungeRoll = rng.Next(2);
+                        lungeHash = lungeRoll == 0
+                            ? GameConstants.AnimatorStates.MoveAttackGear3
+                            : GameConstants.AnimatorStates.AttackLong;
+                        duel.PhaseTimer = Mathf.Max(0.75f, balance.DuelDuration * NextRange(rng, 0.24f, 0.34f));
+                        lungeOffset = DuelMaxLungeDistance;
+                    }
+
+                    SetAmbientAnim(wolf, lungeHash, 0.09f, true, false, true, lungeOffset);
 
                     Vector3 clashMid = (selfPosComp.Value + opponentPos) * 0.5f + Vector3.up * 0.72f;
                     Vector3 clashSpray = tangent + Vector3.up * 0.85f;
@@ -410,12 +427,31 @@ namespace WolfPack.Ecs
                 if (duel.Phase == DuelState.PhaseLunge)
                 {
                     duel.Phase = DuelState.PhaseGrapple;
-                    duel.PhaseTimer = Mathf.Max(0.24f, balance.DuelDuration * NextRange(rng, 0.26f, 0.38f));
 
-                    int grappleHash = duel.IsWinner
-                        ? (rng.Next(2) == 0 ? GameConstants.AnimatorStates.AttackShort : GameConstants.AnimatorStates.AttackLong)
-                        : GameConstants.AnimatorStates.Damage;
-                    SetAmbientAnim(wolf, grappleHash, 0.10f, true, false, true, DuelMaxLungeDistance);
+                    // Phase 2: Winner latches & shakes (T2_BiteShake_Wide/Narrow), loser recoils (T3_Stagger_BulletHit / Damage)
+                    int grappleHash;
+                    float grappleOffset;
+                    if (duel.IsWinner)
+                    {
+                        bool alphaOrHungry = _aspect.WolfIdentity.Get(wolf).IsAlpha
+                                             || _aspect.WolfVitals.Get(wolf).Satiety < 55f;
+                        grappleHash = (alphaOrHungry && rng.NextDouble() < 0.65) || rng.Next(2) == 0
+                            ? GameConstants.AnimatorStates.T2BiteShakeWide
+                            : GameConstants.AnimatorStates.T2BiteShakeNarrow;
+                        duel.PhaseTimer = Mathf.Max(1.10f, balance.DuelDuration * NextRange(rng, 0.30f, 0.40f));
+                        grappleOffset = DuelPhase2WaistClearance;
+                    }
+                    else
+                    {
+                        bool useStagger = rng.NextDouble() < 0.65;
+                        grappleHash = useStagger
+                            ? GameConstants.AnimatorStates.T3StaggerBulletHit
+                            : GameConstants.AnimatorStates.Damage;
+                        duel.PhaseTimer = Mathf.Max(0.85f, balance.DuelDuration * NextRange(rng, 0.28f, 0.38f));
+                        grappleOffset = useStagger ? 0.22f : DuelMaxLungeDistance;
+                    }
+
+                    SetAmbientAnim(wolf, grappleHash, 0.08f, true, false, true, grappleOffset);
 
                     Vector3 hitPoint = Vector3.Lerp(selfPosComp.Value, opponentPos, 0.35f) + Vector3.up * 0.68f;
                     Vector3 hitSpray = (-dirToOpponent) + Vector3.up * 0.82f;
@@ -501,12 +537,19 @@ namespace WolfPack.Ecs
                 _vfxService.SpawnBloodFleshBurst(death.Position + Vector3.up * 0.65f, Vector3.up, 1.85f);
                 _vfxService.SpawnDeathBloodPool(death.Position);
 
+                if (_aspect.LocomotionManeuverState.Has(death.DeadWolf))
+                {
+                    _aspect.LocomotionManeuverState.Get(death.DeadWolf).Mode = LocomotionManeuverState.ModeNone;
+                }
+
                 ref DeadWolfState deadState = ref _aspect.DeadWolfState.GetOrAdd(death.DeadWolf);
-                deadState.DespawnTimer = balance.DeathAnimationDuration > 0.2f ? balance.DeathAnimationDuration : 2.0f;
+                deadState.DespawnTimer = Mathf.Max(1.25f, balance.DeathAnimationDuration > 0.2f ? balance.DeathAnimationDuration : 2.0f);
                 deadState.IsCorpseFrozen = false;
 
-                // Lock horizontal motion strictly to 0.0f during death so corpse never snaps sideways
-                SetAmbientAnim(death.DeadWolf, GameConstants.AnimatorStates.Dead, 0.12f, true, true, true, 0.0f);
+                // Phase 2: Alternate right-side duel death (T2_Death_Side_B, Waist=0.213m) with classic Dead for corpse variety
+                bool useSideB = rng.NextDouble() < 0.65;
+                int deathHash = useSideB ? GameConstants.AnimatorStates.T2DeathSideB : GameConstants.AnimatorStates.Dead;
+                SetAmbientAnim(death.DeadWolf, deathHash, 0.09f, true, true, true, useSideB ? DuelDeathWaistClearance : 0.0f);
             }
 
             // Finish surviving duels cleanly

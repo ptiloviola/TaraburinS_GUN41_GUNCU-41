@@ -23,8 +23,9 @@ namespace WolfPack.Ecs
         private const float HitBloodBurstIntensity = 1.15f;
         private const float KillBloodBurstIntensity = 1.90f;
         private const float ShotBloodBurstIntensity = 1.55f;
-        private const float ShotStaggerSeconds = 0.22f;
+        private const float ShotStaggerSeconds = 0.633f; // Exact T3_Stagger_BulletHit manifest duration
         private const float HunterFlinchSeconds = 0.24f;
+        private const float DeathFallWaistClearance = 0.28f;
 
         private readonly WolfPackAspect _aspect;
         private readonly EcsWorldState _worldState;
@@ -229,7 +230,7 @@ namespace WolfPack.Ecs
                 Vector3 sprayDir = ev.ShotDirection * 1.15f + Vector3.up * 0.55f;
                 _vfxService.SpawnBloodFleshBurst(ev.ImpactPoint, sprayDir, ShotBloodBurstIntensity);
 
-                // Physical bullet knockback via ExternalPhysics!
+                // Physical bullet knockback via ExternalPhysics + Phase 2 T3_Stagger_BulletHit animation!
                 if (_aspect.ExternalPhysics.Has(wolfEntity) && ev.Knockback > 0.01f)
                 {
                     ref ExternalPhysics phys = ref _aspect.ExternalPhysics.Get(wolfEntity);
@@ -239,9 +240,22 @@ namespace WolfPack.Ecs
 
                 if (vitals.Health <= 0f)
                 {
+                    if (_aspect.LocomotionManeuverState.Has(wolfEntity))
+                    {
+                        _aspect.LocomotionManeuverState.Get(wolfEntity).Mode = LocomotionManeuverState.ModeNone;
+                    }
+
                     Vector3 wolfPos = _aspect.Position.Get(wolfEntity).Value;
                     _vfxService.SpawnDeathBloodPool(wolfPos);
                     _killedWolvesScratch.Add(wolfEntity);
+                }
+                else if (_aspect.LocomotionManeuverState.Has(wolfEntity))
+                {
+                    ref LocomotionManeuverState maneuver = ref _aspect.LocomotionManeuverState.Get(wolfEntity);
+                    maneuver.Mode = LocomotionManeuverState.ModeBulletStagger;
+                    maneuver.Elapsed = 0f;
+                    maneuver.Duration = ShotStaggerSeconds;
+                    maneuver.Revision++;
                 }
             }
 
@@ -311,16 +325,17 @@ namespace WolfPack.Ecs
                 if (_aspect.PatrolRouteState.Has(wolf)) _aspect.PatrolRouteState.Del(wolf);
 
                 ref DeadWolfState dead = ref _aspect.DeadWolfState.GetOrAdd(wolf);
-                dead.DespawnTimer = wolfDeathDur;
+                dead.DespawnTimer = Mathf.Max(1.25f, wolfDeathDur);
                 dead.IsCorpseFrozen = false;
 
+                // Phase 2: Shot-down wolves play T2_Death_ShotKnockback (1.20s, left-side knockback collapse; Waist=0.218m)
                 ref AmbientAnimState amb = ref _aspect.AmbientAnimState.GetOrAdd(wolf);
-                amb.StateHash = GameConstants.AnimatorStates.Dead;
-                amb.CrossFadeDuration = 0.12f;
+                amb.StateHash = GameConstants.AnimatorStates.T2DeathShotKnockback;
+                amb.CrossFadeDuration = 0.08f;
                 amb.ForceRestart = true;
                 amb.IsLyingPose = true;
                 amb.ClampHorizontalMotion = true;
-                amb.MaxHorizontalOffset = 0.0f;
+                amb.MaxHorizontalOffset = DeathFallWaistClearance;
                 amb.Revision++;
             }
 

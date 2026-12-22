@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Leopotam.EcsProto;
+using Leopotam.EcsProto.QoL;
 using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Infrastructure.Balance;
@@ -23,7 +24,7 @@ namespace WolfPack.Ecs
     ///   plus 24-Ray Context Map for moving blocks and rotating turnstiles.
     /// Zero GC allocations.
     /// </summary>
-    public sealed class CrowdSteeringEcsSystem : IProtoRunSystem
+    public sealed class CrowdSteeringEcsSystem : IProtoInitSystem, IProtoRunSystem
     {
         private const float MaxSimDeltaTime = 0.05f;
         private const float UnlimitedSpeedCap = 999f;
@@ -116,6 +117,7 @@ namespace WolfPack.Ecs
         private readonly RuntimeBalanceService _balanceService;
         private readonly DynamicObstacleRegistry _obstacleRegistry;
         private readonly SpatialHashGrid _grid = new SpatialHashGrid();
+        private ProtoWorld _world;
 
         // Dense snapshot arrays (grown only if active wolves > capacity, 0 GC in steady state)
         private ProtoEntity[] _entities = new ProtoEntity[InitialPackCapacity];
@@ -160,6 +162,11 @@ namespace WolfPack.Ecs
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
             _obstacleRegistry = obstacleRegistry ?? throw new ArgumentNullException(nameof(obstacleRegistry));
             _grid.SetCellSize(SpatialGridCellSize);
+        }
+
+        public void Init(IProtoSystems systems)
+        {
+            _world = systems.World();
         }
 
         public void Run()
@@ -402,13 +409,21 @@ namespace WolfPack.Ecs
                     }
                 }
 
-                // Proactive lateral steering around resting corpses (0 cost when no corpses exist!)
-                if (isMoving && _aspect.CorpseTag.Len() > 0)
+                // Proactive lateral steering around ALL resting corpses: wolves, hunters & dead sheep (0 cost when none exist!)
+                if (isMoving && _aspect.CorpseMeat.Len() > 0)
                 {
-                    const float corpseAvoidRadius = 2.15f;
+                    const float corpseAvoidRadius = 2.25f;
                     const float corpseAvoidRadiusSqr = corpseAvoidRadius * corpseAvoidRadius;
-                    foreach (ProtoEntity corpse in _aspect.Corpses)
+                    bool isEatingCorpse = _aspect.EatCorpseRef.Has(entity);
+                    ProtoPackedEntity eatTarget = isEatingCorpse ? _aspect.EatCorpseRef.Get(entity).CorpseEntity : default;
+
+                    foreach (ProtoEntity corpse in _aspect.EdibleCorpses)
                     {
+                        if (isEatingCorpse && _world != null && eatTarget.TryUnpack(_world, out ProtoEntity eatenEnt) && eatenEnt == corpse)
+                        {
+                            continue;
+                        }
+
                         Vector3 toCorpse = _aspect.Position.Get(corpse).Value - wolfPos;
                         toCorpse.y = 0f;
                         float dSqr = toCorpse.sqrMagnitude;
@@ -422,9 +437,11 @@ namespace WolfPack.Ecs
                         if (Vector3.Dot(toCorpseDir, baseDir) > -0.15f)
                         {
                             float lat = Vector3.Dot(toCorpse, rightOfBase);
-                            float sideSign = lat >= 0f ? -1f : 1f;
+                            float sideSign = Mathf.Abs(lat) > 0.08f
+                                ? (lat >= 0f ? -1f : 1f)
+                                : ((((int)entity) & 1) == 0 ? 1f : -1f);
                             float prox = 1f - Mathf.Clamp01(d / corpseAvoidRadius);
-                            sepSteerAccum += rightOfBase * (sideSign * prox * 2.8f) - toCorpseDir * (prox * 1.1f);
+                            sepSteerAccum += rightOfBase * (sideSign * prox * 3.2f) - toCorpseDir * (prox * 1.35f);
                         }
                     }
                 }

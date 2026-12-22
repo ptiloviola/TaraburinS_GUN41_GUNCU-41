@@ -210,6 +210,14 @@ namespace WolfPack.Ecs
         private const float SideHopMinLeapSpeed = 2.40f;
         private const float SideHopMaxLeapSpeed = 4.40f;
 
+        // Phase 2: T3_Stagger_BulletHit (0.633s) & T2_Pounce_Lunge (0.933s, 3.0m base profile)
+        private const float BulletStaggerDuration = 0.633f;
+        private const float PounceLungeDuration = 0.933f;
+        private const float PounceExitEarlyTime = 0.860f;
+        private const float PounceCooldownSeconds = 3.50f;
+        private const float PounceManifestBaseDistance = 3.00f;
+        private const float PounceManifestCruiseSpeed = 6.00f;
+
         // REQ-M4: SideStep_L/R r03 (Loop, 0.69 m/s, seam 0.11 m/s)
         private const float SideStepMaxFwdSpeed = 0.65f;
         private const float SideStepMaxMotorSpeed = 1.05f;
@@ -412,6 +420,11 @@ namespace WolfPack.Ecs
                         maneuver.SniffCooldown = Mathf.Max(0f, maneuver.SniffCooldown - dt);
                     }
 
+                    if (maneuver.PounceCooldown > 0f)
+                    {
+                        maneuver.PounceCooldown = Mathf.Max(0f, maneuver.PounceCooldown - dt);
+                    }
+
                     if (isMoving && _aspect.MoveIntent.Has(entity))
                     {
                         ref MoveIntent activeIntent = ref _aspect.MoveIntent.Get(entity);
@@ -421,11 +434,27 @@ namespace WolfPack.Ecs
                         }
                     }
 
+                    // Bullet-hit stagger has top priority over locomotion/maneuvers (except death)
+                    if (!isDead && maneuver.Mode == LocomotionManeuverState.ModeBulletStagger)
+                    {
+                        if (StepBulletStagger(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
+                        {
+                            continue;
+                        }
+                    }
+
                     if (isManeuverBlocked)
                     {
                         maneuver.Mode = LocomotionManeuverState.ModeNone;
                         maneuver.SideStepHoldTimer = 0f;
                         maneuver.PostBrakeSpeedCap = 0f;
+                    }
+                    else if (maneuver.Mode == LocomotionManeuverState.ModePounceLunge)
+                    {
+                        if (StepPounceLunge(dt, groundSpeedExpT, idleDecayExpT, ref pos, ref heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
+                        {
+                            continue;
+                        }
                     }
                     else if (maneuver.Mode == LocomotionManeuverState.ModeRunStopSkid)
                     {
@@ -539,15 +568,21 @@ namespace WolfPack.Ecs
                     continue;
                 }
 
-                // Soft crowded-finish settle: if a wolf on a move order is already close to its arrival slot
-                // (e.g. inside a tight maze room packed with 150 packmates) and blocked from advancing further,
-                // let it settle cleanly at comfortable pack spacing instead of scraping backs endlessly!
-                if (_aspect.MoveOrderTag.Has(entity)
+                // Soft crowded-finish & dodge-stuck settle:
+                // 1) MoveOrder inside a packed arrival ring settles cleanly instead of scraping backs endlessly.
+                // 2) ObstacleDodgeTag that cannot make net progress (e.g. destination blocked by a corpse or pack wall)
+                //    settles cleanly into Idle instead of moonwalking/shuffling forever!
+                bool isMoveOrderCrowdedFinish = _aspect.MoveOrderTag.Has(entity)
                     && distToGoal <= intent.StoppingDistance + CrowdedFinishMarginMeters
-                    && vel.SignedForwardGroundSpeed < CrowdedFinishMaxFwdSpeed)
+                    && vel.SignedForwardGroundSpeed < CrowdedFinishMaxFwdSpeed;
+                bool isDodgeStalled = _aspect.ObstacleDodgeTag.Has(entity)
+                    && (pos.Value - steerState.LastProgressPos).sqrMagnitude < 0.35f * 0.35f;
+
+                if (isMoveOrderCrowdedFinish || isDodgeStalled)
                 {
                     steerState.StuckProgressTimer += dt;
-                    if (steerState.StuckProgressTimer >= CrowdedFinishSettleSeconds)
+                    float settleLimit = isDodgeStalled ? 1.10f : CrowdedFinishSettleSeconds;
+                    if (steerState.StuckProgressTimer >= settleLimit)
                     {
                         steerState.StuckProgressTimer = 0f;
                         _arrivedScratch.Add(entity);
@@ -558,6 +593,10 @@ namespace WolfPack.Ecs
                 else
                 {
                     steerState.StuckProgressTimer = 0f;
+                    if (_aspect.ObstacleDodgeTag.Has(entity))
+                    {
+                        steerState.LastProgressPos = pos.Value;
+                    }
                 }
 
                 // 1. Fresh steering direction (PathDirection -> CrowdSteering -> Locomotion)
@@ -1518,6 +1557,119 @@ namespace WolfPack.Ecs
             return true;
         }
 
+        private bool StepBulletStagger(
+            float dt,
+            float groundSpeedExpT,
+            float idleDecayExpT,
+            ref Position pos,
+            in Heading heading,
+            ref Velocity vel,
+            ref ExternalPhysics extPhys,
+            ref SteeringState steerState,
+            in SteeringOutput steerOut,
+            ref LocomotionManeuverState maneuver)
+        {
+            maneuver.Elapsed += dt;
+            float duration = maneuver.Duration > 0.1f ? maneuver.Duration : BulletStaggerDuration;
+
+            // Let bullet ExternalVelocity carry physical knockback smoothly across NavMesh during recoil
+            StepIdleOrStaggered(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut);
+
+            if (maneuver.Elapsed >= duration)
+            {
+                maneuver.Mode = LocomotionManeuverState.ModeNone;
+                return false;
+            }
+
+            return true;
+        }
+
+        private bool StepPounceLunge(
+            float dt,
+            float groundSpeedExpT,
+            float idleDecayExpT,
+            ref Position pos,
+            ref Heading heading,
+            ref Velocity vel,
+            ref ExternalPhysics extPhys,
+            ref SteeringState steerState,
+            in SteeringOutput steerOut,
+            ref LocomotionManeuverState maneuver)
+        {
+            maneuver.Elapsed += dt;
+            float t = maneuver.Elapsed;
+
+            Vector3 pounceDir = maneuver.HopDir.sqrMagnitude > 0.01f ? maneuver.HopDir.normalized : heading.Forward;
+            float targetYaw = Mathf.Atan2(pounceDir.x, pounceDir.z) * Mathf.Rad2Deg;
+            float yawRate = t < 0.30f ? 420f : 140f;
+            heading.YawDeg = Mathf.MoveTowardsAngle(heading.YawDeg, targetYaw, yawRate * dt);
+            float rad = heading.YawDeg * Mathf.Deg2Rad;
+            heading.Forward = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+
+            // Exact ANIMATION_MANIFEST speed profile for T2_Pounce_Lunge (base distance 3.0 m, scaled by EntrySpeed)
+            float distScale = Mathf.Clamp(
+                (maneuver.EntrySpeed > 0.2f ? maneuver.EntrySpeed : PounceManifestBaseDistance) / PounceManifestBaseDistance,
+                0.35f,
+                1.05f);
+            float baseSpeed;
+            if (t < 0.167f)
+            {
+                baseSpeed = 0f;
+            }
+            else if (t < 0.300f)
+            {
+                baseSpeed = Mathf.Lerp(0f, PounceManifestCruiseSpeed, (t - 0.167f) / 0.133f);
+            }
+            else if (t < 0.633f)
+            {
+                baseSpeed = PounceManifestCruiseSpeed;
+            }
+            else if (t < 0.833f)
+            {
+                baseSpeed = Mathf.Lerp(PounceManifestCruiseSpeed, 0f, (t - 0.633f) / 0.200f);
+            }
+            else
+            {
+                baseSpeed = 0f;
+            }
+
+            float pounceSpeed = baseSpeed * distScale;
+            vel.ForwardSpeed = pounceSpeed;
+            vel.LinearAcceleration = 0f;
+            vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
+            vel.TurnNormalized = Mathf.Lerp(vel.TurnNormalized, 0f, idleDecayExpT);
+            vel.TurnSharpness = 0f;
+            steerState.IsPivotingInPlace = false;
+            steerState.LockedPivotSign = 0f;
+
+            Vector3 prevPos = pos.Value;
+            Vector3 move = pounceDir * (pounceSpeed * dt) + extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
+            move.y = 0f;
+            if (move.sqrMagnitude > 0.00001f)
+            {
+                pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + move, out bool hitWall);
+                if (hitWall && t >= 0.30f)
+                {
+                    maneuver.EntrySpeed = 0.25f;
+                }
+            }
+
+            DecayExternalVelocity(dt, ref extPhys);
+            UpdateGroundVelocityMetrics(dt, groundSpeedExpT, prevPos, pos.Value, in heading, ref vel);
+            vel.ReverseStepIntensity = 0f;
+            vel.BackwardPushSpeed = 0f;
+
+            if (t >= PounceExitEarlyTime || t >= PounceLungeDuration)
+            {
+                maneuver.Mode = LocomotionManeuverState.ModeNone;
+                maneuver.PounceCooldown = PounceCooldownSeconds;
+                maneuver.Cooldown = 0.25f;
+                return false;
+            }
+
+            return true;
+        }
+
         private void UpdateContextualLoopManeuver(
             ProtoEntity entity,
             float dt,
@@ -1533,7 +1685,9 @@ namespace WolfPack.Ecs
                 || maneuver.Mode == LocomotionManeuverState.ModePivot180R
                 || maneuver.Mode == LocomotionManeuverState.ModePivot180L
                 || maneuver.Mode == LocomotionManeuverState.ModeSideHopL
-                || maneuver.Mode == LocomotionManeuverState.ModeSideHopR)
+                || maneuver.Mode == LocomotionManeuverState.ModeSideHopR
+                || maneuver.Mode == LocomotionManeuverState.ModeBulletStagger
+                || maneuver.Mode == LocomotionManeuverState.ModePounceLunge)
             {
                 return;
             }
