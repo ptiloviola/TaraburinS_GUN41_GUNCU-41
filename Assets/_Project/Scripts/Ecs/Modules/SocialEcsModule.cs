@@ -14,6 +14,7 @@ namespace WolfPack.Ecs
     {
         private readonly WolfVitalsEcsSystem _vitalsSystem;
         private readonly PackRivalryDuelEcsSystem _duelSystem;
+        private readonly WolfSocialBehaviorEcsSystem _socialBehaviorSystem;
         private readonly IdleObstacleDodgeEcsSystem _idleObstacleDodgeSystem;
         private readonly WolfIdleWanderEcsSystem _idleWanderSystem;
         private readonly WolfRestEcsSystem _restSystem;
@@ -27,9 +28,10 @@ namespace WolfPack.Ecs
         {
             _vitalsSystem = new WolfVitalsEcsSystem(aspect, balanceService);
             _duelSystem = new PackRivalryDuelEcsSystem(aspect, worldState, balanceService, vfxService);
+            _socialBehaviorSystem = new WolfSocialBehaviorEcsSystem(aspect, worldState, balanceService);
             _idleObstacleDodgeSystem = new IdleObstacleDodgeEcsSystem(aspect, obstacleRegistry, balanceService);
-            _idleWanderSystem = new WolfIdleWanderEcsSystem(aspect, worldState, balanceService);
-            _restSystem = new WolfRestEcsSystem(aspect, worldState, balanceService);
+            _idleWanderSystem = new WolfIdleWanderEcsSystem(aspect, worldState, balanceService, vfxService);
+            _restSystem = new WolfRestEcsSystem(aspect, worldState, balanceService, vfxService);
         }
 
         public void Init(IProtoSystems systems)
@@ -37,6 +39,7 @@ namespace WolfPack.Ecs
             systems
                 .AddSystem(_vitalsSystem)
                 .AddSystem(_duelSystem)
+                .AddSystem(_socialBehaviorSystem)
                 .AddSystem(_idleObstacleDodgeSystem)
                 .AddSystem(_idleWanderSystem)
                 .AddSystem(_restSystem);
@@ -49,6 +52,7 @@ namespace WolfPack.Ecs
         {
             _vitalsSystem.Run();
             _duelSystem.Run();
+            _socialBehaviorSystem.Run();
             _idleObstacleDodgeSystem.Run();
             _idleWanderSystem.Run();
             _restSystem.Run();

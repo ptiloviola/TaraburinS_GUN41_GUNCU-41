@@ -266,7 +266,9 @@ namespace WolfPack.Units
             bool motionOverrideForceRestart = false,
             bool motionOverrideExactStart = false,
             uint motionOverrideRevision = 0,
-            float linearAcceleration = 0f)
+            float linearAcceleration = 0f,
+            float ambientStartTimeOffset = -1f,
+            float motionOverrideStartOffset = -1f)
         {
             bool hasValidOverride = motionOverrideHash != 0 && _animatorView.HasState(motionOverrideHash);
             if (hasValidOverride)
@@ -291,7 +293,8 @@ namespace WolfPack.Units
                         motionOverrideHash,
                         effectiveFade,
                         motionOverrideForceRestart,
-                        motionOverrideExactStart);
+                        motionOverrideExactStart,
+                        explicitTimeOffsetSeconds: motionOverrideStartOffset);
                 }
 
                 bool isBrakingOverride = _activeMotionOverrideHash == GameConstants.AnimatorStates.T1RunBrakeToWalk
@@ -376,7 +379,12 @@ namespace WolfPack.Units
                             : (exitedOverride
                                 ? 0.12f
                                 : (ambientCrossFadeDuration > 0.005f ? ambientCrossFadeDuration : balance.DefaultCrossFadeDuration)));
-                    _animatorView.CrossFade(targetHash, fade, ambientForceRestart);
+                    _animatorView.CrossFade(
+                        targetHash,
+                        fade,
+                        ambientForceRestart,
+                        disableMicroOffset: ambientStartTimeOffset >= 0f,
+                        explicitTimeOffsetSeconds: ambientStartTimeOffset);
                     _lastAmbientRevision = ambientRevision;
                 }
             }
@@ -386,7 +394,12 @@ namespace WolfPack.Units
                 if (ambientStateHash != 0)
                 {
                     float fade = ambientCrossFadeDuration > 0.005f ? ambientCrossFadeDuration : balance.DefaultCrossFadeDuration;
-                    _animatorView.CrossFade(ambientStateHash, fade, ambientForceRestart);
+                    _animatorView.CrossFade(
+                        ambientStateHash,
+                        fade,
+                        ambientForceRestart,
+                        disableMicroOffset: ambientStartTimeOffset >= 0f,
+                        explicitTimeOffsetSeconds: ambientStartTimeOffset);
                 }
             }
 

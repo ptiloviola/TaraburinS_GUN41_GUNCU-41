@@ -406,6 +406,71 @@ namespace WolfPack.UI.Presenters
             AddWolfSlider(1, "Ранг за еду (/сек)", 0f, 10f, "0.0", "",
                 b => b.DominancePerEatSecond, (ref WolfBalanceData b, float v) => b.DominancePerEatSecond = v);
 
+            _windowView.CreateSectionHeader(1, "АНИМАЦИИ СНА, ЗИМНЕГО IDLE И СОЦИУМА (ФАЗА 4)", true);
+            AddWolfSlider(1, "Свёрнутый сон (мин, с)", 4f, 20f, "0.0", " с",
+                b => b.SleepCurlDurationMin > 0.5f ? b.SleepCurlDurationMin : 10f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.SleepCurlDurationMin = v;
+                    if (b.SleepCurlDurationMax < v + 1f) b.SleepCurlDurationMax = v + 1f;
+                }, true);
+            AddWolfSlider(1, "Свёрнутый сон (макс, с)", 6f, 24f, "0.0", " с",
+                b => b.SleepCurlDurationMax > 0.5f ? b.SleepCurlDurationMax : 15f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.SleepCurlDurationMax = v;
+                    if (b.SleepCurlDurationMin > v) b.SleepCurlDurationMin = v;
+                }, true);
+            AddWolfSlider(1, "Шанс отряхнуться после сна", 0f, 1f, "0.00", "",
+                b => b.PostSleepShakeChance, (ref WolfBalanceData b, float v) => b.PostSleepShakeChance = v, true);
+            AddWolfSlider(1, "Шанс рытья снега в Idle", 0f, 1f, "0.00", "",
+                b => b.IdleDigSnowChance, (ref WolfBalanceData b, float v) => b.IdleDigSnowChance = v, true);
+            AddWolfSlider(1, "Длит. рытья снега (мин, с)", 1.0f, 6.0f, "0.0", " с",
+                b => b.IdleDigSnowDurationMin > 0.2f ? b.IdleDigSnowDurationMin : 2.15f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.IdleDigSnowDurationMin = v;
+                    if (b.IdleDigSnowDurationMax < v + 0.3f) b.IdleDigSnowDurationMax = v + 0.3f;
+                }, true);
+            AddWolfSlider(1, "Длит. рытья снега (макс, с)", 1.5f, 8.0f, "0.0", " с",
+                b => b.IdleDigSnowDurationMax > 0.2f ? b.IdleDigSnowDurationMax : 3.30f,
+                (ref WolfBalanceData b, float v) =>
+                {
+                    b.IdleDigSnowDurationMax = v;
+                    if (b.IdleDigSnowDurationMin > v) b.IdleDigSnowDurationMin = v;
+                }, true);
+            AddWolfSlider(1, "Шанс отряхивания в Idle", 0f, 1f, "0.00", "",
+                b => b.IdleShakeOffSnowChance, (ref WolfBalanceData b, float v) => b.IdleShakeOffSnowChance = v, true);
+            AddWolfSlider(1, "Интервал соц. сценок (с)", 0.4f, 8.0f, "0.0", " с",
+                b => b.SocialCheckInterval > 0.1f ? b.SocialCheckInterval : 1.6f,
+                (ref WolfBalanceData b, float v) => b.SocialCheckInterval = v, true);
+            AddWolfSlider(1, "Дистанция соц. сценок (м)", 1.5f, 8.0f, "0.0", " м",
+                b => b.SocialTriggerDistance > 0.5f ? b.SocialTriggerDistance : 3.8f,
+                (ref WolfBalanceData b, float v) => b.SocialTriggerDistance = v, true);
+            AddWolfSlider(1, "Кулдаун соц. сценок (с)", 1.0f, 30.0f, "0.0", " с",
+                b => b.SocialCooldown > 0.5f ? b.SocialCooldown : 7.0f,
+                (ref WolfBalanceData b, float v) => b.SocialCooldown = v, true);
+            AddWolfSlider(1, "Разница ранга для запугивания", 5f, 60f, "0", "",
+                b => b.SocialRankDiffThreshold > 1f ? b.SocialRankDiffThreshold : 22f,
+                (ref WolfBalanceData b, float v) => b.SocialRankDiffThreshold = v, true);
+            AddWolfSlider(1, "Шанс запугивания Альфой", 0f, 1f, "0.00", "",
+                b => b.SocialIntimidateChance, (ref WolfBalanceData b, float v) => b.SocialIntimidateChance = v, true);
+            AddWolfSlider(1, "Порог ранга для дрожи (4.6с)", 15f, 80f, "0", "",
+                b => b.SocialTrembleRankDiff > 1f ? b.SocialTrembleRankDiff : 40f,
+                (ref WolfBalanceData b, float v) => b.SocialTrembleRankDiff = v, true);
+            AddWolfSlider(1, "Шанс поклона к игре (PlayBow)", 0f, 1f, "0.00", "",
+                b => b.SocialPlayBowChance, (ref WolfBalanceData b, float v) => b.SocialPlayBowChance = v, true);
+            AddWolfSlider(1, "Шанс хорового воя стаи", 0f, 1f, "0.00", "",
+                b => b.ChorusHowlChance, (ref WolfBalanceData b, float v) => b.ChorusHowlChance = v, true);
+            AddWolfSlider(1, "Радиус хорового воя (м)", 4f, 35f, "0.0", " м",
+                b => b.ChorusHowlRadius > 1f ? b.ChorusHowlRadius : 15f,
+                (ref WolfBalanceData b, float v) => b.ChorusHowlRadius = v, true);
+            AddWolfSlider(1, "Макс. подпевающих в хоре", 0f, 12f, "0", " шт",
+                b => b.ChorusHowlMaxResponders,
+                (ref WolfBalanceData b, float v) => b.ChorusHowlMaxResponders = Mathf.RoundToInt(v), true);
+            AddWolfSlider(1, "Шанс сольного воя Альфы", 0f, 0.5f, "0.00", "",
+                b => b.AmbientAlphaHowlChance, (ref WolfBalanceData b, float v) => b.AmbientAlphaHowlChance = v, true);
+
             // ==================== Tab 2: Бой, Голод и Отдых ====================
             _windowView.CreateSectionHeader(2, "ОСНОВНЫЕ: СТЫЧКИ, УРОН И ГОЛОД", true);
             AddWolfSlider(2, "Базовый шанс стычки (0 = мир)", 0f, 1f, "0.00", "",

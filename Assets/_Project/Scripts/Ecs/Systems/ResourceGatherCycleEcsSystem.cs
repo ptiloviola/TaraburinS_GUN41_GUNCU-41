@@ -1098,6 +1098,7 @@ namespace WolfPack.Ecs
 
         private void ClearOtherStates(ProtoEntity wolf)
         {
+            WolfLocomotionEcsSystem.TryBeginStandUpIfLying(_aspect, wolf);
             if (_aspect.IdleState.Has(wolf)) _aspect.IdleState.Del(wolf);
             if (_aspect.WanderState.Has(wolf)) _aspect.WanderState.Del(wolf);
             if (_aspect.RestState.Has(wolf)) _aspect.RestState.Del(wolf);
@@ -1107,6 +1108,7 @@ namespace WolfPack.Ecs
             if (_aspect.AttackMoveOrder.Has(wolf)) _aspect.AttackMoveOrder.Del(wolf);
             if (_aspect.DuelState.Has(wolf)) _aspect.DuelState.Del(wolf);
             if (_aspect.HowlState.Has(wolf)) _aspect.HowlState.Del(wolf);
+            if (_aspect.SocialActionState.Has(wolf)) _aspect.SocialActionState.Del(wolf);
             if (_aspect.MovingToResourceState.Has(wolf)) _aspect.MovingToResourceState.Del(wolf);
             if (_aspect.HarvestingResourceState.Has(wolf)) _aspect.HarvestingResourceState.Del(wolf);
             if (_aspect.ReturningToBaseState.Has(wolf)) _aspect.ReturningToBaseState.Del(wolf);

@@ -247,6 +247,44 @@ namespace WolfPack.Units
         [Min(0.5f)] public float VictoryHowlDuration;
         [Tooltip("Сколько секунд подряд путь должен быть недостижим, прежде чем запертый волк начнёт выть")]
         [Range(0.5f, 12f)] public float TrappedHowlDelaySeconds;
+
+        [Header("Phase 4: Sleep, Winter Idle & Social Animations")]
+        [Tooltip("Минимальная длительность глубокого свёрнутого сна Wait_Random_D после T4_LieDown_Curl_St (с)")]
+        [Range(4f, 20f)] public float SleepCurlDurationMin;
+        [Tooltip("Максимальная длительность глубокого свёрнутого сна Wait_Random_D (с)")]
+        [Range(6f, 24f)] public float SleepCurlDurationMax;
+        [Tooltip("Шанс отряхнуться от снега (T3_ShakeOff_Snow) сразу после потягивания (T3_Stretch_AfterSleep)")]
+        [Range(0f, 1f)] public float PostSleepShakeChance;
+        [Tooltip("Шанс рытья снега (T4_Dig_Snow) в спокойном Idle")]
+        [Range(0f, 1f)] public float IdleDigSnowChance;
+        [Tooltip("Минимальная длительность рытья снега T4_Dig_Snow (с)")]
+        [Range(1.0f, 6.0f)] public float IdleDigSnowDurationMin;
+        [Tooltip("Максимальная длительность рытья снега T4_Dig_Snow (с)")]
+        [Range(1.5f, 8.0f)] public float IdleDigSnowDurationMax;
+        [Tooltip("Шанс спонтанного отряхивания от снега (T3_ShakeOff_Snow) в спокойном Idle")]
+        [Range(0f, 1f)] public float IdleShakeOffSnowChance;
+        [Tooltip("Интервал проверки бескровных социальных сценок в стае (с)")]
+        [Range(0.4f, 8.0f)] public float SocialCheckInterval;
+        [Tooltip("Максимальная дистанция между волками для социальной сценки (м)")]
+        [Range(1.5f, 8.0f)] public float SocialTriggerDistance;
+        [Tooltip("Кулдаун между социальными сценками у одного волка (с)")]
+        [Range(1.0f, 30.0f)] public float SocialCooldown;
+        [Tooltip("Минимальная разница ранга (Dominance) для запугивания Альфа -> младший")]
+        [Range(5f, 60f)] public float SocialRankDiffThreshold;
+        [Tooltip("Шанс сценки запугивания (T3_Alpha_Intimidate + T3_Submissive_Cower)")]
+        [Range(0f, 1f)] public float SocialIntimidateChance;
+        [Tooltip("Разница ранга для длинной дрожи (T3_Submissive_Cower_Tremble, 4.6 с) вместо короткого прижимания")]
+        [Range(15f, 80f)] public float SocialTrembleRankDiff;
+        [Tooltip("Шанс дружелюбного парного поклона (T4_PlayBow) среди равных сытых волков")]
+        [Range(0f, 1f)] public float SocialPlayBowChance;
+        [Tooltip("Шанс подхвата хорового воя (T4_Howl_Chorus_B) свободными соседями")]
+        [Range(0f, 1f)] public float ChorusHowlChance;
+        [Tooltip("Радиус подхвата хорового воя стаей (м)")]
+        [Range(4f, 35f)] public float ChorusHowlRadius;
+        [Tooltip("Максимум волков, подхватывающих один хоровой вой")]
+        [Range(0, 12)] public int ChorusHowlMaxResponders;
+        [Tooltip("Шанс атмосферного сольного воя свободной Альфы в покое (запускает хор)")]
+        [Range(0f, 0.5f)] public float AmbientAlphaHowlChance;
     }
 
     [CreateAssetMenu(fileName = "WolfUnitSettings", menuName = "WolfPack/Settings/Wolf Unit Settings")]
@@ -387,7 +425,25 @@ namespace WolfPack.Units
             AppearDuration = 0.7f,
             VictoryHowlChance = 0.45f,
             VictoryHowlDuration = 1.85f,
-            TrappedHowlDelaySeconds = 2.0f
+            TrappedHowlDelaySeconds = 2.0f,
+            SleepCurlDurationMin = 10.0f,
+            SleepCurlDurationMax = 15.0f,
+            PostSleepShakeChance = 0.60f,
+            IdleDigSnowChance = 0.28f,
+            IdleDigSnowDurationMin = 2.15f,
+            IdleDigSnowDurationMax = 3.30f,
+            IdleShakeOffSnowChance = 0.18f,
+            SocialCheckInterval = 1.6f,
+            SocialTriggerDistance = 3.8f,
+            SocialCooldown = 7.0f,
+            SocialRankDiffThreshold = 22f,
+            SocialIntimidateChance = 0.38f,
+            SocialTrembleRankDiff = 40f,
+            SocialPlayBowChance = 0.28f,
+            ChorusHowlChance = 0.72f,
+            ChorusHowlRadius = 15.0f,
+            ChorusHowlMaxResponders = 4,
+            AmbientAlphaHowlChance = 0.08f
         };
 
         public string UnitId => _unitId;

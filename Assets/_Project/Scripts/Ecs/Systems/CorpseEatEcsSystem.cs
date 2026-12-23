@@ -268,6 +268,7 @@ namespace WolfPack.Ecs
             for (int i = 0; i < count; i++)
             {
                 ProtoEntity wolf = _selectedScratch[i];
+                WolfLocomotionEcsSystem.TryBeginStandUpIfLying(_aspect, wolf);
                 if (_aspect.IdleState.Has(wolf)) _aspect.IdleState.Del(wolf);
                 if (_aspect.WanderState.Has(wolf)) _aspect.WanderState.Del(wolf);
                 if (_aspect.RestState.Has(wolf)) _aspect.RestState.Del(wolf);
@@ -278,6 +279,8 @@ namespace WolfPack.Ecs
                 if (_aspect.ReturningToBaseState.Has(wolf)) _aspect.ReturningToBaseState.Del(wolf);
                 if (_aspect.DepositingResourceState.Has(wolf)) _aspect.DepositingResourceState.Del(wolf);
                 if (_aspect.PatrolRouteState.Has(wolf)) _aspect.PatrolRouteState.Del(wolf);
+                if (_aspect.HowlState.Has(wolf)) _aspect.HowlState.Del(wolf);
+                if (_aspect.SocialActionState.Has(wolf)) _aspect.SocialActionState.Del(wolf);
 
                 Vector3 slot = i < _slotScratch.Count ? _slotScratch[i] : corpsePos;
                 ref MoveIntent intent = ref _aspect.MoveIntent.Get(wolf);

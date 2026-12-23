@@ -161,6 +161,34 @@ namespace WolfPack.Infrastructure.Balance
             {
                 data.SprintSafeTurnAngle = 32f;
             }
+
+            // Phase 4: Sleep, Winter Idle & Social Animations defaults for older serialized .asset files
+            if (data.SleepCurlDurationMin <= 0.5f) data.SleepCurlDurationMin = 10.0f;
+            if (data.SleepCurlDurationMax <= data.SleepCurlDurationMin) data.SleepCurlDurationMax = Mathf.Max(15.0f, data.SleepCurlDurationMin + 4.0f);
+            if (data.PostSleepShakeChance <= 0.0001f && data.IdleDigSnowDurationMin <= 0.1f)
+            {
+                data.PostSleepShakeChance = 0.60f;
+                data.IdleDigSnowChance = 0.28f;
+                data.IdleDigSnowDurationMin = 2.15f;
+                data.IdleDigSnowDurationMax = 3.30f;
+                data.IdleShakeOffSnowChance = 0.18f;
+            }
+            if (data.IdleDigSnowDurationMin <= 0.2f) data.IdleDigSnowDurationMin = 2.15f;
+            if (data.IdleDigSnowDurationMax <= data.IdleDigSnowDurationMin) data.IdleDigSnowDurationMax = Mathf.Max(3.30f, data.IdleDigSnowDurationMin + 1.0f);
+            if (data.SocialCheckInterval <= 0.1f)
+            {
+                data.SocialCheckInterval = 1.6f;
+                data.SocialTriggerDistance = 3.8f;
+                data.SocialCooldown = 7.0f;
+                data.SocialRankDiffThreshold = 22f;
+                data.SocialIntimidateChance = 0.38f;
+                data.SocialTrembleRankDiff = 40f;
+                data.SocialPlayBowChance = 0.28f;
+                data.ChorusHowlChance = 0.72f;
+                data.ChorusHowlRadius = 15.0f;
+                data.ChorusHowlMaxResponders = 4;
+                data.AmbientAlphaHowlChance = 0.08f;
+            }
         }
 
         private static void ApplyMissingSteeringDefaults(ref CrowdSteeringBalanceData data)

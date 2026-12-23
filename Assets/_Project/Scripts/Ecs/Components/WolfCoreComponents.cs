@@ -198,6 +198,7 @@ namespace WolfPack.Ecs
         public float MaxHealth;
         public float Satiety;
         public float DuelCooldown;
+        public float SocialCooldown;
         // Socio-psychological hooks for future pack psychology / Utility AI
         public int CannibalismCount;
         public float DarkStress;
@@ -288,6 +289,31 @@ namespace WolfPack.Ecs
     public struct HowlState
     {
         public float RemainingTimer;
+        public bool HasTriggeredChorus;
+    }
+
+    /// <summary>
+    /// Phase 4 non-lethal social &amp; chorus animations (0 GC):
+    /// - Hierarchy intimidation (T3_Alpha_Intimidate vs T3_Submissive_Cower / T3_Submissive_Cower_Tremble)
+    /// - Friendly peer invitation (T4_PlayBow)
+    /// - Staggered pack chorus howl (ChorusHowlDelay -&gt; T4_Howl_Chorus_B)
+    /// Instantly cancelled by any player order or combat threat.
+    /// </summary>
+    public struct SocialActionState
+    {
+        public const byte KindIntimidate = 1;
+        public const byte KindCower = 2;
+        public const byte KindCowerTremble = 3;
+        public const byte KindPlayBow = 4;
+        public const byte KindChorusHowlDelay = 5;
+        public const byte KindChorusHowl = 6;
+
+        public ProtoPackedEntity Partner;
+        public float RemainingTimer;
+        public float Elapsed;
+        public int AnimHash;
+        public byte Kind;
+        public bool HasPartner;
     }
 
     public struct DuelState
@@ -347,9 +373,12 @@ namespace WolfPack.Ecs
         public const byte PhaseLieDownLoop = 3;
         public const byte PhaseLieDownEnd = 4;
         public const byte PhaseAlertStance = 5;
+        public const byte PhaseDigSnow = 6;
+        public const byte PhaseShakeSnow = 7;
 
         public float TimeUntilNextActivity;
         public float AnimPhaseTimer;
+        public float VfxElapsed;
         public byte AnimPhase;
         public sbyte LastVariantIndex;
         public bool IsPostCommand;
@@ -365,7 +394,10 @@ namespace WolfPack.Ecs
         public const byte PhaseInitializing = 0;
         public const byte PhaseSteppingAway = 1;
         public const byte PhaseSettling = 2;
-        public const byte PhaseResting = 3;
+        public const byte PhaseLyingDown = 3;
+        public const byte PhaseResting = 4;
+        public const byte PhaseWakingUp = 5;
+        public const byte PhasePostWakeShake = 6;
 
         public Vector3 RetreatPoint;
         public Vector3 RetreatFromPos;
@@ -374,12 +406,14 @@ namespace WolfPack.Ecs
         public byte Phase;
         public bool IsLyingDown;
         public bool HasRetreatFromPos;
+        public bool ShakeVfxSpawned;
     }
 
     public struct AmbientAnimState
     {
         public int StateHash;
         public float CrossFadeDuration;
+        public float StartTimeOffsetSeconds;
         public bool ForceRestart;
         public bool IsLyingPose;
         public bool ClampHorizontalMotion;
@@ -531,6 +565,9 @@ namespace WolfPack.Ecs
         public const byte ModeSideHopR = 11;
         public const byte ModeBulletStagger = 12;
         public const byte ModePounceLunge = 13;
+        public const byte ModeStandUpCurl = 14;
+        public const byte ModeStandUpChest = 15;
+        public const byte ModeStandUpStartled = 16;
 
         public byte Mode;
         public float Elapsed;

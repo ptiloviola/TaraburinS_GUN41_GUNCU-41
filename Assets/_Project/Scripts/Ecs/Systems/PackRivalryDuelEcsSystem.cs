@@ -487,7 +487,9 @@ namespace WolfPack.Ecs
                             continue;
                         }
 
-                        SetAmbientAnim(wolf, GameConstants.AnimatorStates.ExRoar, 0.12f, true, false, true, DuelMaxLungeDistance);
+                        // Phase 4: Winner asserts dominance with T3_Alpha_Intimidate (1.433s)
+                        duel.PhaseTimer = Mathf.Max(1.433f, duel.PhaseTimer);
+                        SetAmbientAnim(wolf, GameConstants.AnimatorStates.T3AlphaIntimidate, 0.11f, true, false, true, DuelPhase2WaistClearance);
                     }
                     else
                     {
@@ -506,7 +508,10 @@ namespace WolfPack.Ecs
                             continue;
                         }
 
-                        SetAmbientAnim(wolf, GameConstants.AnimatorStates.HitBackStep, 0.10f, true, false, true, DuelMaxLungeDistance);
+                        // Phase 4: Surviving loser submits with T3_Submissive_Cower (1.30s);
+                        // if badly beaten or heavily outranked, continues into T3_Submissive_Cower_Tremble (4.60s) after duel!
+                        duel.PhaseTimer = Mathf.Max(1.30f, duel.PhaseTimer);
+                        SetAmbientAnim(wolf, GameConstants.AnimatorStates.T3SubmissiveCower, 0.11f, true, false, true, DuelPhase2WaistClearance);
                     }
 
                     continue;
@@ -561,13 +566,46 @@ namespace WolfPack.Ecs
                     continue;
                 }
 
-                if (_aspect.DuelState.Has(wolf)) _aspect.DuelState.Del(wolf);
+                bool startPostDuelTremble = false;
+                ProtoPackedEntity duelOpponent = default;
+                if (_aspect.DuelState.Has(wolf))
+                {
+                    DuelState finishedDuel = _aspect.DuelState.Get(wolf);
+                    duelOpponent = finishedDuel.Opponent;
+                    if (!finishedDuel.IsWinner)
+                    {
+                        ref WolfVitals loserVitals = ref _aspect.WolfVitals.Get(wolf);
+                        bool lowHp = loserVitals.MaxHealth > 1f && (loserVitals.Health / loserVitals.MaxHealth) < 0.48f;
+                        bool hugeRankGap = duelOpponent.TryUnpack(_world, out ProtoEntity winnerEnt)
+                                           && _aspect.WolfIdentity.Has(winnerEnt)
+                                           && (_aspect.WolfIdentity.Get(winnerEnt).Dominance - _aspect.WolfIdentity.Get(wolf).Dominance)
+                                              >= (balance.SocialTrembleRankDiff > 5f ? balance.SocialTrembleRankDiff : 40f);
+                        startPostDuelTremble = lowHp || hugeRankGap;
+                    }
+                    _aspect.DuelState.Del(wolf);
+                }
 
                 ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(wolf);
                 identity.PersonalSpaceScale = 1.0f;
                 identity.YieldResistance = identity.IsAlpha ? AlphaBaseYieldResistance : 0.0f;
 
-                SetAmbientAnim(wolf, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false, false, balance.MaxAttackLungeDistance);
+                if (startPostDuelTremble)
+                {
+                    // Seamless idle -> idle continuation: beaten wolf trembles (T3_Submissive_Cower_Tremble, 4.60s)
+                    // while the winner walks off freely!
+                    ref SocialActionState tremble = ref _aspect.SocialActionState.GetOrAdd(wolf);
+                    tremble.Kind = SocialActionState.KindCowerTremble;
+                    tremble.Partner = duelOpponent;
+                    tremble.HasPartner = true;
+                    tremble.AnimHash = GameConstants.AnimatorStates.T3SubmissiveCowerTremble;
+                    tremble.Elapsed = 0f;
+                    tremble.RemainingTimer = 4.60f;
+                    SetAmbientAnim(wolf, GameConstants.AnimatorStates.T3SubmissiveCowerTremble, 0.14f, true, false, true, DuelPhase2WaistClearance);
+                }
+                else
+                {
+                    SetAmbientAnim(wolf, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false, false, balance.MaxAttackLungeDistance);
+                }
             }
         }
 

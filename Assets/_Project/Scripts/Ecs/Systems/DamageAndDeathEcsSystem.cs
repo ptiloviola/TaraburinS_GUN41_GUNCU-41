@@ -314,6 +314,7 @@ namespace WolfPack.Ecs
                 if (_aspect.EatTargetRef.Has(wolf)) _aspect.EatTargetRef.Del(wolf);
                 if (_aspect.AttackMoveOrder.Has(wolf)) _aspect.AttackMoveOrder.Del(wolf);
                 if (_aspect.DuelState.Has(wolf)) _aspect.DuelState.Del(wolf);
+        if (_aspect.SocialActionState.Has(wolf)) _aspect.SocialActionState.Del(wolf);
                 if (_aspect.IdleState.Has(wolf)) _aspect.IdleState.Del(wolf);
                 if (_aspect.WanderState.Has(wolf)) _aspect.WanderState.Del(wolf);
                 if (_aspect.RestState.Has(wolf)) _aspect.RestState.Del(wolf);

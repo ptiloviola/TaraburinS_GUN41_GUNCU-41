@@ -83,6 +83,7 @@ namespace WolfPack.Ecs
                 bool isMoving = !isDying && _aspect.MovingTag.Has(entity) && !isWaitingStandingReaction && !isDragSurveyPause;
                 int ambientHash = 0;
                 float ambientFade = balance.DefaultCrossFadeDuration;
+                float ambientStartOffset = -1f;
                 bool ambientForceRestart = false;
                 bool isLyingPose = false;
                 bool clampHorizontal = false;
@@ -93,6 +94,7 @@ namespace WolfPack.Ecs
                     ref AmbientAnimState amb = ref _aspect.AmbientAnimState.Get(entity);
                     ambientHash = amb.StateHash;
                     ambientFade = amb.CrossFadeDuration;
+                    ambientStartOffset = amb.StartTimeOffsetSeconds > 0.001f ? amb.StartTimeOffsetSeconds : -1f;
                     ambientForceRestart = amb.ForceRestart;
                     isLyingPose = amb.IsLyingPose;
                     clampHorizontal = amb.ClampHorizontalMotion;
@@ -106,6 +108,7 @@ namespace WolfPack.Ecs
                 bool motionOverrideForceRestart = false;
                 bool motionOverrideExactStart = false;
                 uint motionOverrideRevision = 0;
+                float motionOverrideStartOffset = -1f;
 
                 // Phase 3 CarryStrategy animation overrides (data-driven CarryMouth & DragHeavy sequences)
                 if (!isDying)
@@ -311,6 +314,35 @@ namespace WolfPack.Ecs
                             motionOverrideExactStart = true;
                             motionOverrideRevision = maneuver.Revision;
                             break;
+                        case LocomotionManeuverState.ModeStandUpCurl:
+                            // Start T3_Stretch_AfterSleep directly at 0.52s (immediate head-lift -> support -> plant@1.47s)
+                            // so the wolf begins unfolding immediately with zero static shift in the curled pose!
+                            motionOverrideHash = GameConstants.AnimatorStates.T3StretchAfterSleep;
+                            motionOverrideFade = 0.20f;
+                            motionOverrideSpeed = 1.40f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideStartOffset = 0.52f;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeStandUpChest:
+                            motionOverrideHash = GameConstants.AnimatorStates.WaitRandomEEnd;
+                            motionOverrideFade = 0.18f;
+                            motionOverrideSpeed = 1.55f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideStartOffset = 0.18f;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
+                        case LocomotionManeuverState.ModeStandUpStartled:
+                            // Rare startled scramble from sleep on sudden sprint/combat alarm
+                            motionOverrideHash = GameConstants.AnimatorStates.Standup;
+                            motionOverrideFade = 0.10f;
+                            motionOverrideSpeed = 1.75f;
+                            motionOverrideForceRestart = true;
+                            motionOverrideExactStart = true;
+                            motionOverrideRevision = maneuver.Revision;
+                            break;
                     }
                 }
 
@@ -354,7 +386,9 @@ namespace WolfPack.Ecs
                     motionOverrideForceRestart,
                     motionOverrideExactStart,
                     motionOverrideRevision,
-                    isDying ? 0f : vel.LinearAcceleration);
+                    isDying ? 0f : vel.LinearAcceleration,
+                    ambientStartOffset,
+                    motionOverrideStartOffset);
             }
         }
 

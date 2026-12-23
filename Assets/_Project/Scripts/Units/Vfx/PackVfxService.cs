@@ -246,6 +246,30 @@ namespace WolfPack.Units.Vfx
             }
         }
 
+        /// <summary>
+        /// Light airborne snow dust puff for T4_Dig_Snow: zero ground decals, zero large cubes,
+        /// only a handful of tiny crisp white flakes that vanish quickly in mid-air.
+        /// </summary>
+        public void SpawnSnowDustPuff(Vector3 worldPosition, Vector3 sprayDirection, float intensity = 1f)
+        {
+            float clamped = Mathf.Clamp(intensity, 0.2f, 1.5f);
+            int tinyFlakes = Mathf.Clamp(Mathf.RoundToInt(4f * clamped), 2, 7);
+            Color pureSnow = new Color(0.96f, 0.98f, 1.0f, 1f);
+            Color softIce = new Color(0.84f, 0.91f, 0.99f, 1f);
+
+            SpawnBurst(
+                worldPosition,
+                pureSnow,
+                softIce,
+                sprayDirection,
+                chunks: 0,
+                droplets: tinyFlakes,
+                forceMultiplier: 0.42f * clamped,
+                spreadAngle: 24f,
+                chunkSize: 0.26f,
+                chunkLifetime: 0.42f);
+        }
+
         public bool TryPickUpSmearPaint(
             Transform boxTransform,
             Vector3 boxHalfExtents,

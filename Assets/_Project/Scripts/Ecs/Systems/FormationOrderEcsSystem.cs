@@ -194,6 +194,9 @@ namespace WolfPack.Ecs
                     steer.GaitHoldTimer = 0f;
                 }
 
+                // Lying/sleeping wolf gets cleanly onto all four paws BEFORE horizontal movement starts (zero belly-sliding!)
+                WolfLocomotionEcsSystem.TryBeginStandUpIfLying(_aspect, entity, isUrgentThreatOrSprint: request.IsSprint);
+
                 // Pure ECS state transition: explicit ground order overrides Idle / Wander / Rest / Dodge / Combat / Howl
                 if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
                 if (_aspect.WanderState.Has(entity)) _aspect.WanderState.Del(entity);
@@ -204,6 +207,7 @@ namespace WolfPack.Ecs
                 if (_aspect.DuelState.Has(entity)) _aspect.DuelState.Del(entity);
                 if (_aspect.AttackMoveOrder.Has(entity)) _aspect.AttackMoveOrder.Del(entity);
                 if (_aspect.HowlState.Has(entity)) _aspect.HowlState.Del(entity);
+                if (_aspect.SocialActionState.Has(entity)) _aspect.SocialActionState.Del(entity);
                 if (_aspect.MovingToResourceState.Has(entity)) _aspect.MovingToResourceState.Del(entity);
                 if (_aspect.HarvestingResourceState.Has(entity)) _aspect.HarvestingResourceState.Del(entity);
                 if (_aspect.ReturningToBaseState.Has(entity)) _aspect.ReturningToBaseState.Del(entity);

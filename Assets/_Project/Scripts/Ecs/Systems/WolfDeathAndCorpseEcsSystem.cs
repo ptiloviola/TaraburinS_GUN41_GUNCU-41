@@ -135,6 +135,7 @@ namespace WolfPack.Ecs
                     if (_aspect.WanderState.Has(entity)) _aspect.WanderState.Del(entity);
                     if (_aspect.RestState.Has(entity)) _aspect.RestState.Del(entity);
                     if (_aspect.HowlState.Has(entity)) _aspect.HowlState.Del(entity);
+            if (_aspect.SocialActionState.Has(entity)) _aspect.SocialActionState.Del(entity);
                     if (_aspect.AttackTargetRef.Has(entity)) _aspect.AttackTargetRef.Del(entity);
                     if (_aspect.EatTargetRef.Has(entity)) _aspect.EatTargetRef.Del(entity);
                     if (_aspect.AttackMoveOrder.Has(entity)) _aspect.AttackMoveOrder.Del(entity);

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Leopotam.EcsProto;
+using Leopotam.EcsProto.QoL;
 using UnityEngine;
 using UnityEngine.AI;
 using WolfPack.Ecs.FlowField;
+using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Units;
 using WolfPack.Units.WorldTargets;
@@ -406,6 +408,7 @@ namespace WolfPack.Ecs
                     || extPhys.StaggerTimer > 0f
                     || _aspect.DuelState.Has(entity)
                     || _aspect.HowlState.Has(entity)
+                    || _aspect.SocialActionState.Has(entity)
                     || _aspect.HarvestingResourceState.Has(entity)
                     || _aspect.ReturningToBaseState.Has(entity)
                     || _aspect.DepositingResourceState.Has(entity);
@@ -442,6 +445,18 @@ namespace WolfPack.Ecs
                     if (!isDead && maneuver.Mode == LocomotionManeuverState.ModeBulletStagger)
                     {
                         if (StepBulletStagger(dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
+                        {
+                            continue;
+                        }
+                    }
+
+                    // Stand-up from lying/curled sleep BEFORE starting horizontal locomotion (no belly-sliding!)
+                    if (!isDead
+                        && (maneuver.Mode == LocomotionManeuverState.ModeStandUpCurl
+                            || maneuver.Mode == LocomotionManeuverState.ModeStandUpChest
+                            || maneuver.Mode == LocomotionManeuverState.ModeStandUpStartled))
+                    {
+                        if (StepStandUp(entity, dt, groundSpeedExpT, idleDecayExpT, ref pos, in heading, ref vel, ref extPhys, ref steerState, in steerOut, ref maneuver))
                         {
                             continue;
                         }
@@ -1817,6 +1832,142 @@ namespace WolfPack.Ecs
                 maneuver.Mode = LocomotionManeuverState.ModeNone;
                 maneuver.SniffCooldown = SniffReenterCooldownSeconds;
             }
+        }
+
+        /// <summary>
+        /// Call BEFORE deleting RestState / IdleState / IsLyingPose when issuing a movement/combat/gather order
+        /// so a lying or sleeping wolf gets cleanly onto all four paws before running:
+        /// - Curled sleep -> clean early stand-up phase of T3_Stretch_AfterSleep (0..1.48s @ 1.45x = 1.02s, stops at plant@1.47s!)
+        /// - Chest rest -> Wait_Random_E_Ed (@ 1.55x = 1.05s)
+        /// - Rare startled scramble (~15% on sudden urgent sprint/combat orders) -> factory Standup (@ 1.75x = 0.95s)
+        /// </summary>
+        public static bool TryBeginStandUpIfLying(WolfPackAspect aspect, ProtoEntity wolf, bool isUrgentThreatOrSprint = false)
+        {
+            if (aspect.DeadWolfState.Has(wolf))
+            {
+                return false;
+            }
+
+            bool fromChestRest = false;
+            bool isLying = false;
+
+            if (aspect.RestState.Has(wolf))
+            {
+                ref RestState rest = ref aspect.RestState.Get(wolf);
+                if (rest.Phase == RestState.PhaseLyingDown || (rest.Phase == RestState.PhaseResting && rest.IsLyingDown))
+                {
+                    isLying = true;
+                }
+            }
+
+            if (!isLying && aspect.IdleState.Has(wolf))
+            {
+                byte idlePhase = aspect.IdleState.Get(wolf).AnimPhase;
+                if (idlePhase == IdleState.PhaseLieDownStart || idlePhase == IdleState.PhaseLieDownLoop)
+                {
+                    isLying = true;
+                    fromChestRest = true;
+                }
+            }
+
+            if (!isLying && aspect.AmbientAnimState.Has(wolf))
+            {
+                ref AmbientAnimState amb = ref aspect.AmbientAnimState.Get(wolf);
+                if (amb.IsLyingPose)
+                {
+                    isLying = true;
+                    fromChestRest = amb.StateHash == GameConstants.AnimatorStates.WaitRandomEStart
+                                    || amb.StateHash == GameConstants.AnimatorStates.WaitRandomELoop;
+                }
+            }
+
+            if (!isLying)
+            {
+                return false;
+            }
+
+            ref LocomotionManeuverState maneuver = ref aspect.LocomotionManeuverState.GetOrAdd(wolf);
+            // If already standing up, keep current stand-up timer intact instead of restarting from frame 0
+            if (maneuver.Mode == LocomotionManeuverState.ModeStandUpCurl
+                || maneuver.Mode == LocomotionManeuverState.ModeStandUpChest
+                || maneuver.Mode == LocomotionManeuverState.ModeStandUpStartled)
+            {
+                return true;
+            }
+
+            if (fromChestRest)
+            {
+                maneuver.Mode = LocomotionManeuverState.ModeStandUpChest;
+                maneuver.Duration = 0.90f;
+            }
+            else if (isUrgentThreatOrSprint && (((int)wolf * 31 + Mathf.FloorToInt(Time.time * 13f)) & 7) == 0)
+            {
+                // Rare (~12.5%) startled clumsy scramble on sudden sprint/combat alarm!
+                maneuver.Mode = LocomotionManeuverState.ModeStandUpStartled;
+                maneuver.Duration = 0.95f;
+            }
+            else
+            {
+                // Clean curled-sleep stand-up: T3_Stretch_AfterSleep starts at 0.52s -> finishes at 1.53s @ 1.40x (0.72s)
+                maneuver.Mode = LocomotionManeuverState.ModeStandUpCurl;
+                maneuver.Duration = 0.72f;
+            }
+
+            maneuver.Elapsed = 0f;
+            maneuver.Revision++;
+            return true;
+        }
+
+        private bool StepStandUp(
+            ProtoEntity entity,
+            float dt,
+            float groundSpeedExpT,
+            float idleDecayExpT,
+            ref Position pos,
+            in Heading heading,
+            ref Velocity vel,
+            ref ExternalPhysics extPhys,
+            ref SteeringState steerState,
+            in SteeringOutput steerOut,
+            ref LocomotionManeuverState maneuver)
+        {
+            maneuver.Elapsed += dt;
+            if (_aspect.MoveIntent.Has(entity))
+            {
+                _aspect.MoveIntent.Get(entity).ReactionDelay = 0f;
+            }
+
+            // Hold horizontal movement at zero while rising onto all four paws
+            vel.ForwardSpeed = 0f;
+            vel.LinearAcceleration = 0f;
+            vel.AngularVelocity = Mathf.Lerp(vel.AngularVelocity, 0f, idleDecayExpT);
+            vel.TurnNormalized = Mathf.Lerp(vel.TurnNormalized, 0f, idleDecayExpT);
+            vel.TurnSharpness = 0f;
+            steerState.IsPivotingInPlace = false;
+            steerState.LockedPivotSign = 0f;
+            steerState.StuckProgressTimer = 0f;
+            steerState.LastProgressPos = pos.Value;
+
+            Vector3 prevPos = pos.Value;
+            Vector3 move = extPhys.ExternalVelocity * dt + steerOut.HardDepenetration;
+            move.y = 0f;
+            if (move.sqrMagnitude > MinMoveStepSqrMagnitude)
+            {
+                pos.Value = ResolveGroundedNavMeshMove(prevPos, prevPos + move, out _);
+            }
+
+            DecayExternalVelocity(dt, ref extPhys);
+            UpdateGroundVelocityMetrics(dt, groundSpeedExpT, prevPos, pos.Value, in heading, ref vel);
+            vel.ReverseStepIntensity = 0f;
+            vel.BackwardPushSpeed = 0f;
+
+            if (maneuver.Elapsed >= maneuver.Duration)
+            {
+                maneuver.Mode = LocomotionManeuverState.ModeNone;
+                return false;
+            }
+
+            return true;
         }
 
         private void StepHeavyDragReturn(

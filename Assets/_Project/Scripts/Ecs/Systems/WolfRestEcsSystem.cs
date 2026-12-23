@@ -9,6 +9,7 @@ using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 
 namespace WolfPack.Ecs
 {
@@ -30,14 +31,17 @@ namespace WolfPack.Ecs
         private const float WalkAwayYieldResistance = 0.15f;
         private const float SleepingYieldResistance = 0.90f;
         private const float SleepingPersonalSpaceScale = 1.45f;
-        private const float MinSleepDurationSeconds = 15.0f;
-        private const float MaxSleepDurationSeconds = 26.0f;
+        private const float LieDownCurlDurationSeconds = 2.333f;
+        private const float SleepDStartOffsetSeconds = 18.8f; // Exact Wait_Random_D frame 471 (Sleep_D471) from manifest
+        private const float StretchAfterSleepDurationSeconds = 4.200f;
+        private const float ShakeOffSnowDurationSeconds = 1.467f;
         private const float AlphaBaseYieldResistance = 0.35f;
         private const int InitialPosBufferCapacity = 512;
 
         private readonly WolfPackAspect _aspect;
         private readonly EcsWorldState _worldState;
         private readonly RuntimeBalanceService _balanceService;
+        private readonly PackVfxService _vfxService;
 
         private readonly List<ProtoEntity> _startMoveScratch = new List<ProtoEntity>(64);
         private readonly List<ProtoEntity> _stopMoveScratch = new List<ProtoEntity>(64);
@@ -47,11 +51,13 @@ namespace WolfPack.Ecs
         public WolfRestEcsSystem(
             WolfPackAspect aspect,
             EcsWorldState worldState,
-            RuntimeBalanceService balanceService)
+            RuntimeBalanceService balanceService,
+            PackVfxService vfxService = null)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _vfxService = vfxService;
         }
 
         public void Run()
@@ -161,7 +167,6 @@ namespace WolfPack.Ecs
                     rest.PhaseTimer -= dt;
                     if (rest.PhaseTimer <= 0f)
                     {
-                        rest.Phase = RestState.PhaseResting;
                         float lieChance = Mathf.Clamp01(balance.SatiatedRestLieDownChance);
                         rest.IsLyingDown = rng.NextDouble() < lieChance;
 
@@ -172,11 +177,17 @@ namespace WolfPack.Ecs
 
                         if (rest.IsLyingDown)
                         {
-                            rest.RestTimer = Mathf.Max(rest.RestTimer, NextRange(rng, MinSleepDurationSeconds, MaxSleepDurationSeconds));
-                            SetAmbientAnim(entity, GameConstants.AnimatorStates.WaitRandomD, 0.18f, true, true);
+                            // Phase 4 Step 1: T4_LieDown_Curl_St (2.333s, A Wait -> Sleep_D471)
+                            rest.Phase = RestState.PhaseLyingDown;
+                            rest.PhaseTimer = LieDownCurlDurationSeconds;
+                            float minSleep = balance.SleepCurlDurationMin > 0.5f ? balance.SleepCurlDurationMin : 10.0f;
+                            float maxSleep = Mathf.Max(minSleep + 1.0f, balance.SleepCurlDurationMax > 0.5f ? balance.SleepCurlDurationMax : 15.0f);
+                            rest.RestTimer = NextRange(rng, minSleep, maxSleep);
+                            SetAmbientAnim(entity, GameConstants.AnimatorStates.T4LieDownCurlStart, 0.14f, true, true, 0f, true, 0.14f);
                         }
                         else
                         {
+                            rest.Phase = RestState.PhaseResting;
                             SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, 0.15f, false, false);
                         }
                     }
@@ -184,15 +195,69 @@ namespace WolfPack.Ecs
                     continue;
                 }
 
-                // PhaseResting
-                rest.RestTimer -= dt;
-                if (rest.RestTimer <= 0f)
+                if (rest.Phase == RestState.PhaseLyingDown)
                 {
-                    ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
-                    identity.PersonalSpaceScale = 1.0f;
-                    identity.YieldResistance = identity.IsAlpha ? AlphaBaseYieldResistance : 0.0f;
-                    SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false);
-                    _finishRestScratch.Add(entity);
+                    rest.PhaseTimer -= dt;
+                    if (rest.PhaseTimer <= 0f)
+                    {
+                        // Phase 4 Step 2: Enter Wait_Random_D directly at Sleep_D471 (18.8s) with Waist pinned
+                        // so transitioning into T3_Stretch_AfterSleep (Waist ~0.02m) produces zero positional shift!
+                        rest.Phase = RestState.PhaseResting;
+                        SetAmbientAnim(entity, GameConstants.AnimatorStates.WaitRandomD, 0.18f, true, true, SleepDStartOffsetSeconds, true, 0.08f);
+                    }
+
+                    continue;
+                }
+
+                if (rest.Phase == RestState.PhaseResting)
+                {
+                    rest.RestTimer -= dt;
+                    if (rest.RestTimer <= 0f)
+                    {
+                        if (rest.IsLyingDown)
+                        {
+                            // Phase 4 Step 3: T3_Stretch_AfterSleep (4.20s, Sleep_D501 -> A Wait)
+                            rest.Phase = RestState.PhaseWakingUp;
+                            rest.PhaseTimer = StretchAfterSleepDurationSeconds;
+                            SetAmbientAnim(entity, GameConstants.AnimatorStates.T3StretchAfterSleep, 0.18f, true, false, 0f, true, 0.16f);
+                        }
+                        else
+                        {
+                            FinishRest(entity, in balance);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (rest.Phase == RestState.PhaseWakingUp)
+                {
+                    rest.PhaseTimer -= dt;
+                    if (rest.PhaseTimer <= 0f)
+                    {
+                        float shakeChance = Mathf.Clamp01(balance.PostSleepShakeChance);
+                        if (rng.NextDouble() < shakeChance)
+                        {
+                            // Phase 4 Step 4: Pose-matched T3_ShakeOff_Snow (1.467s, A Wait -> A Wait) + snow puff!
+                            rest.Phase = RestState.PhasePostWakeShake;
+                            rest.PhaseTimer = ShakeOffSnowDurationSeconds;
+                            rest.ShakeVfxSpawned = false;
+                            SetAmbientAnim(entity, GameConstants.AnimatorStates.T3ShakeOffSnow, 0.10f, true, false);
+                        }
+                        else
+                        {
+                            FinishRest(entity, in balance);
+                        }
+                    }
+
+                    continue;
+                }
+
+                // PhasePostWakeShake (clean fur shake animation without dirtying the snow underneath)
+                rest.PhaseTimer -= dt;
+                if (rest.PhaseTimer <= 0f)
+                {
+                    FinishRest(entity, in balance);
                 }
             }
 
@@ -316,13 +381,33 @@ namespace WolfPack.Ecs
             return count;
         }
 
-        private void SetAmbientAnim(ProtoEntity entity, int stateHash, float fadeDuration, bool forceRestart, bool isLyingPose)
+        private void FinishRest(ProtoEntity entity, in WolfBalanceData balance)
+        {
+            ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
+            identity.PersonalSpaceScale = 1.0f;
+            identity.YieldResistance = identity.IsAlpha ? AlphaBaseYieldResistance : 0.0f;
+            SetAmbientAnim(entity, GameConstants.AnimatorStates.Wait, balance.DefaultCrossFadeDuration, false, false);
+            _finishRestScratch.Add(entity);
+        }
+
+        private void SetAmbientAnim(
+            ProtoEntity entity,
+            int stateHash,
+            float fadeDuration,
+            bool forceRestart,
+            bool isLyingPose,
+            float startTimeOffsetSeconds = 0f,
+            bool clampHorizontalMotion = false,
+            float maxHorizontalOffset = 0.25f)
         {
             ref AmbientAnimState amb = ref _aspect.AmbientAnimState.GetOrAdd(entity);
             amb.StateHash = stateHash;
             amb.CrossFadeDuration = fadeDuration;
+            amb.StartTimeOffsetSeconds = startTimeOffsetSeconds;
             amb.ForceRestart = forceRestart;
             amb.IsLyingPose = isLyingPose;
+            amb.ClampHorizontalMotion = clampHorizontalMotion;
+            amb.MaxHorizontalOffset = maxHorizontalOffset;
             amb.Revision++;
         }
 

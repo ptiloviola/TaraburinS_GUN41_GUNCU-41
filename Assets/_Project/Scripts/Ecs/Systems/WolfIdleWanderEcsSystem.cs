@@ -9,6 +9,7 @@ using WolfPack.Infrastructure;
 using WolfPack.Infrastructure.Balance;
 using WolfPack.Movement;
 using WolfPack.Units;
+using WolfPack.Units.Vfx;
 
 namespace WolfPack.Ecs
 {
@@ -32,6 +33,10 @@ namespace WolfPack.Ecs
         private const int WanderCandidateAttempts = 6;
         private const float MinWanderDistSqr = 2.25f; // 1.5 m
         private const float DefaultWanderForwardConeDeg = 65f;
+        private const float DigSnowCycleDuration = 1.066667f;
+        private const float DigSnowRakeLeftTime = 0.37f;
+        private const float DigSnowRakeRightTime = 0.90f;
+        private const float ShakeOffSnowDuration = 1.467f;
 
         // WaitRandomD (curl-up sleep) is reserved EXCLUSIVELY for deep sleep in WolfRestEcsSystem
         private static readonly int[] OneShotWaitHashes =
@@ -47,6 +52,7 @@ namespace WolfPack.Ecs
         private readonly WolfPackAspect _aspect;
         private readonly EcsWorldState _worldState;
         private readonly RuntimeBalanceService _balanceService;
+        private readonly PackVfxService _vfxService;
 
         // Pre-allocated scratch buffers so structural Add/Del never mutate active ProtoIt iterators (0 GC)
         private readonly List<ProtoEntity> _enterIdleScratch = new List<ProtoEntity>(256);
@@ -57,11 +63,13 @@ namespace WolfPack.Ecs
         public WolfIdleWanderEcsSystem(
             WolfPackAspect aspect,
             EcsWorldState worldState,
-            RuntimeBalanceService balanceService)
+            RuntimeBalanceService balanceService,
+            PackVfxService vfxService = null)
         {
             _aspect = aspect ?? throw new ArgumentNullException(nameof(aspect));
             _worldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
             _balanceService = balanceService ?? throw new ArgumentNullException(nameof(balanceService));
+            _vfxService = vfxService;
         }
 
         public void Run()
@@ -137,7 +145,8 @@ namespace WolfPack.Ecs
             for (int i = 0; i < _toRestScratch.Count; i++)
             {
                 ProtoEntity entity = _toRestScratch[i];
-                if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
+                WolfLocomotionEcsSystem.TryBeginStandUpIfLying(_aspect, entity);
+            if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
 
                 ref RestState rest = ref _aspect.RestState.GetOrAdd(entity);
                 rest.Phase = RestState.PhaseInitializing;
@@ -251,6 +260,22 @@ namespace WolfPack.Ecs
             }
 
             idle.AnimPhaseTimer -= dt;
+            if (idle.AnimPhase == IdleState.PhaseDigSnow && _vfxService != null)
+            {
+                float prevT = idle.VfxElapsed % DigSnowCycleDuration;
+                idle.VfxElapsed += dt;
+                float currT = idle.VfxElapsed % DigSnowCycleDuration;
+                bool hitLeftRake = prevT < DigSnowRakeLeftTime && currT >= DigSnowRakeLeftTime;
+                bool hitRightRake = prevT < DigSnowRakeRightTime && currT >= DigSnowRakeRightTime;
+                if (hitLeftRake || hitRightRake)
+                {
+                    Vector3 pos = _aspect.Position.Get(entity).Value;
+                    Vector3 fwd = _aspect.Heading.Has(entity) ? _aspect.Heading.Get(entity).Forward : Vector3.forward;
+                    Vector3 spray = (-fwd * 0.72f + Vector3.up * 0.68f).normalized;
+                    _vfxService.SpawnSnowDustPuff(pos + fwd * 0.56f + Vector3.up * 0.14f, spray, 0.80f);
+                }
+            }
+
             if (idle.AnimPhaseTimer > 0f)
             {
                 return;
@@ -264,6 +289,29 @@ namespace WolfPack.Ecs
 
                 if (rng.NextDouble() < varietyChance)
                 {
+                    // Phase 4: Winter snow digging (T4_Dig_Snow loop) & spontaneous snow shake (T3_ShakeOff_Snow)
+                    float digChance = Mathf.Clamp01(balance.IdleDigSnowChance);
+                    float minDig = balance.IdleDigSnowDurationMin > 0.2f ? balance.IdleDigSnowDurationMin : 2.15f;
+                    float maxDig = Mathf.Max(minDig + 0.3f, balance.IdleDigSnowDurationMax > 0.2f ? balance.IdleDigSnowDurationMax : 3.30f);
+                    if (digChance > 0.001f && idle.TimeUntilNextActivity > minDig + 0.55f && rng.NextDouble() < digChance)
+                    {
+                        idle.AnimPhase = IdleState.PhaseDigSnow;
+                        idle.AnimPhaseTimer = NextRange(rng, minDig, maxDig);
+                        idle.VfxElapsed = 0f;
+                        SetAmbientAnim(entity, GameConstants.AnimatorStates.T4DigSnow, 0.16f, true, false);
+                        return;
+                    }
+
+                    float shakeChance = Mathf.Clamp01(balance.IdleShakeOffSnowChance);
+                    if (shakeChance > 0.001f && idle.TimeUntilNextActivity > ShakeOffSnowDuration + 0.35f && rng.NextDouble() < shakeChance)
+                    {
+                        idle.AnimPhase = IdleState.PhaseShakeSnow;
+                        idle.AnimPhaseTimer = ShakeOffSnowDuration;
+                        idle.VfxElapsed = 0f;
+                        SetAmbientAnim(entity, GameConstants.AnimatorStates.T3ShakeOffSnow, 0.12f, true, false);
+                        return;
+                    }
+
                     if (idle.TimeUntilNextActivity > LieDownMinRemainingIdle && rng.NextDouble() < LieDownChance)
                     {
                         idle.AnimPhase = IdleState.PhaseLieDownStart;
@@ -417,6 +465,7 @@ namespace WolfPack.Ecs
                 return;
             }
 
+            WolfLocomotionEcsSystem.TryBeginStandUpIfLying(_aspect, entity);
             if (_aspect.IdleState.Has(entity)) _aspect.IdleState.Del(entity);
 
             ref WolfIdentity identity = ref _aspect.WolfIdentity.Get(entity);
@@ -453,6 +502,7 @@ namespace WolfPack.Ecs
             ref AmbientAnimState amb = ref _aspect.AmbientAnimState.GetOrAdd(entity);
             amb.StateHash = stateHash;
             amb.CrossFadeDuration = fadeDuration;
+            amb.StartTimeOffsetSeconds = 0f;
             amb.ForceRestart = forceRestart;
             amb.IsLyingPose = isLyingPose;
             amb.ClampHorizontalMotion = false;

@@ -53,6 +53,11 @@ namespace WolfPack.Ecs
                     vitals.DuelCooldown = Mathf.Max(0f, vitals.DuelCooldown - dt);
                 }
 
+                if (vitals.SocialCooldown > 0f)
+                {
+                    vitals.SocialCooldown = Mathf.Max(0f, vitals.SocialCooldown - dt);
+                }
+
                 bool isBusy = _aspect.EatTargetRef.Has(wolf) || _aspect.AttackTargetRef.Has(wolf) || _aspect.DuelState.Has(wolf);
                 if (!isBusy && hungerDecay > 0f)
                 {

@@ -635,7 +635,8 @@ namespace WolfPack.Units
             float fadeDuration,
             bool forceRestart = false,
             bool disableMicroOffset = false,
-            float gaitPhaseDesync = 1f)
+            float gaitPhaseDesync = 1f,
+            float explicitTimeOffsetSeconds = -1f)
         {
             if (_animator == null || !_animator.enabled)
             {
@@ -663,7 +664,8 @@ namespace WolfPack.Units
             }
             else if (IsPhaseExactState(stateHash))
             {
-                effectiveFade = Mathf.Clamp(fadeDuration, 0.05f, 0.14f);
+                float maxFade = stateHash == GameConstants.AnimatorStates.T3StretchAfterSleep ? 0.22f : 0.14f;
+                effectiveFade = Mathf.Clamp(fadeDuration, 0.05f, maxFade);
             }
             else if (IsPhaseExactState(_previousStateHash))
             {
@@ -687,7 +689,11 @@ namespace WolfPack.Units
                 effectiveFade = Mathf.Min(fadeDuration, 0.11f);
             }
 
-            if (disableMicroOffset || IsPhaseExactState(stateHash))
+            if (explicitTimeOffsetSeconds >= 0f)
+            {
+                _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, explicitTimeOffsetSeconds);
+            }
+            else if (disableMicroOffset || IsPhaseExactState(stateHash))
             {
                 _animator.CrossFadeInFixedTime(stateHash, effectiveFade, 0, 0f);
             }
@@ -818,7 +824,13 @@ namespace WolfPack.Units
                    || stateHash == GameConstants.AnimatorStates.T2DragHeavyStart
                    || stateHash == GameConstants.AnimatorStates.T2DragHeavyEnd
                    || stateHash == GameConstants.AnimatorStates.T4LieDownCurlStart
-                   || stateHash == GameConstants.AnimatorStates.T3StretchAfterSleep;
+                   || stateHash == GameConstants.AnimatorStates.T3StretchAfterSleep
+                   || stateHash == GameConstants.AnimatorStates.T3ShakeOffSnow
+                   || stateHash == GameConstants.AnimatorStates.T3AlphaIntimidate
+                   || stateHash == GameConstants.AnimatorStates.T3SubmissiveCower
+                   || stateHash == GameConstants.AnimatorStates.T3SubmissiveCowerTremble
+                   || stateHash == GameConstants.AnimatorStates.T4PlayBow
+                   || stateHash == GameConstants.AnimatorStates.T4HowlChorusB;
         }
 
         private static bool IsStandingIdleState(int stateHash)
@@ -840,7 +852,8 @@ namespace WolfPack.Units
                    || stateHash == GameConstants.AnimatorStates.WaitRandomD
                    || stateHash == GameConstants.AnimatorStates.WaitRandomEStart
                    || stateHash == GameConstants.AnimatorStates.WaitRandomELoop
-                   || stateHash == GameConstants.AnimatorStates.WaitRandomEEnd;
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomEEnd
+                   || stateHash == GameConstants.AnimatorStates.T4LieDownCurlStart;
         }
 
         private static Transform FindDescendantByName(Transform root, string targetName)

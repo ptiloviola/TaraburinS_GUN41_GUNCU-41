@@ -432,10 +432,20 @@ namespace WolfPack.Ecs
             if (_aspect.DeadWolfState.Has(entity)
                 || _aspect.HowlState.Has(entity)
                 || _aspect.DuelState.Has(entity)
+                || _aspect.SocialActionState.Has(entity)
                 || _aspect.HarvestingResourceState.Has(entity)
                 || _aspect.DepositingResourceState.Has(entity))
             {
                 return true;
+            }
+
+            if (_aspect.IdleState.Has(entity))
+            {
+                byte idlePhase = _aspect.IdleState.Get(entity).AnimPhase;
+                if (idlePhase == IdleState.PhaseDigSnow || idlePhase == IdleState.PhaseShakeSnow)
+                {
+                    return true;
+                }
             }
 
             if (_aspect.ReturningToBaseState.Has(entity))
@@ -506,7 +516,10 @@ namespace WolfPack.Ecs
                     || mode == LocomotionManeuverState.ModeSideHopL
                     || mode == LocomotionManeuverState.ModeSideHopR
                     || mode == LocomotionManeuverState.ModeBulletStagger
-                    || mode == LocomotionManeuverState.ModePounceLunge)
+                    || mode == LocomotionManeuverState.ModePounceLunge
+                    || mode == LocomotionManeuverState.ModeStandUpCurl
+                    || mode == LocomotionManeuverState.ModeStandUpChest
+                    || mode == LocomotionManeuverState.ModeStandUpStartled)
                 {
                     return WolfLookPostureTier.Suppressed;
                 }

@@ -557,6 +557,7 @@ namespace WolfPack.Ecs
             {
                 ref HowlState howl = ref _aspect.HowlState.GetOrAdd(wolf);
                 howl.RemainingTimer = Mathf.Max(0.8f, balance.VictoryHowlDuration * NextRange(rng, 0.85f, 1.25f));
+                howl.HasTriggeredChorus = false;
                 SetAmbientAnim(wolf, GameConstants.AnimatorStates.Howling, balance.DefaultCrossFadeDuration, true, false, false, balance.MaxAttackLungeDistance);
                 return;
             }
