@@ -123,10 +123,15 @@ namespace WolfPack.Units
         private LabPostureTier _activePostureTier = LabPostureTier.LowHead;
         private string _activeTargetLabel = "Сфера (орбита)";
 
-        // Body Pitch / Bank Lean
+        // Body Pitch / Bank Lean & Phase 1.5d Plasticity + Clean Clip Toggle
         private float _manualPitchLeanDeg;
         private float _manualBankLeanDeg;
         private bool _useAutoLean;
+        private bool _cleanClipMode;
+        private float _spineBendStrength = 0.75f;
+        private float _spineBendMaxYawDeg = 10.0f;
+        private float _tailPlasticityStrength = 0.85f;
+        private float _labTailMoodScalar = 0.25f;
 
         // Stimuli
         private bool _enableMovingBlock;
@@ -227,15 +232,36 @@ namespace WolfPack.Units
             }
 
             _animatorView.SetSnoutPitchCalibrationOffset(_snoutCalibrationOffsetDeg);
-            _animatorView.ApplyPostAnimatorCorrections(
-                dt,
-                _currentYawDeg,
-                _currentPitchDeg,
-                _currentWeight,
-                _neckShare,
-                _headRollFactor,
-                spinePitchShare: 0f,
-                maxPitchLiftDeg: _currentEffectiveLiftDeg);
+            if (_cleanClipMode)
+            {
+                _animatorView.SetDirectBodyLean(0f, 0f);
+                _animatorView.ApplyPostAnimatorCorrections(
+                    dt,
+                    lookYawDeg: 0f,
+                    lookPitchDeg: 0f,
+                    lookWeight: 0f,
+                    spineBendStrength: 0f,
+                    tailPlasticityStrength: 0f);
+            }
+            else
+            {
+                _animatorView.ApplyPostAnimatorCorrections(
+                    dt,
+                    _currentYawDeg,
+                    _currentPitchDeg,
+                    _currentWeight,
+                    _neckShare,
+                    _headRollFactor,
+                    spinePitchShare: 0f,
+                    maxPitchLiftDeg: _currentEffectiveLiftDeg,
+                    spineBendStrength: _spineBendStrength,
+                    spineBendMaxYawDeg: _spineBendMaxYawDeg,
+                    tailPlasticityStrength: _tailPlasticityStrength,
+                    turnNormalized: _simulatedTurnNorm,
+                    forwardSpeed: _simulatedSpeed,
+                    tailMoodScalar: _labTailMoodScalar,
+                    plasticityLodFade: 1f);
+            }
 
             UpdateLookRayVisual();
         }
@@ -888,8 +914,8 @@ namespace WolfPack.Units
         private bool IsPointerOverLabPanels(Vector2 screenPos)
         {
             float guiY = Screen.height - screenPos.y;
-            Rect leftRect = new Rect(12f, 12f, 290f, Screen.height - 24f);
-            Rect rightRect = new Rect(Screen.width - 332f, 12f, 320f, Screen.height - 24f);
+            Rect leftRect = new Rect(12f, 12f, 300f, Screen.height - 24f);
+            Rect rightRect = new Rect(Screen.width - 412f, 12f, 400f, Screen.height - 24f);
             return leftRect.Contains(new Vector2(screenPos.x, guiY))
                    || rightRect.Contains(new Vector2(screenPos.x, guiY));
         }
@@ -950,12 +976,12 @@ namespace WolfPack.Units
             EnsureGuiStyles();
 
             // ==================== LEFT PANEL: ANIMATIONS & STIMULI ====================
-            GUILayout.BeginArea(new Rect(12f, 12f, 290f, Screen.height - 24f), _boxStyle);
+            GUILayout.BeginArea(new Rect(12f, 12f, 300f, Screen.height - 24f), _boxStyle);
             GUILayout.Label("ЛАБОРАТОРИЯ АНИМАЦИЙ ВОЛКА", _headerStyle);
             GUILayout.Label("ПКМ: орбита | Колесо: зум | ЛКМ по полу: цель | Q/E: высота | R: сброс", _labelStyle);
             GUILayout.Space(4f);
 
-            _leftScroll = GUILayout.BeginScrollView(_leftScroll);
+            _leftScroll = GUILayout.BeginScrollView(_leftScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
 
             GUILayout.Label("БАЗОВАЯ ЛОКОМОЦИЯ И НАСТОРОЖЕННОСТЬ", _headerStyle);
             DrawAnimButtonRow("A Wait", BaseAnimPreset.Wait, "Move_Walk", BaseAnimPreset.Walk);
@@ -1004,7 +1030,7 @@ namespace WolfPack.Units
             GUILayout.EndArea();
 
             // ==================== RIGHT PANEL: HEAD LOOK-AT & BODY LEAN ====================
-            GUILayout.BeginArea(new Rect(Screen.width - 332f, 12f, 320f, Screen.height - 24f), _boxStyle);
+            GUILayout.BeginArea(new Rect(Screen.width - 412f, 12f, 400f, Screen.height - 24f), _boxStyle);
             GUILayout.Label("ПРОЦЕДУРНЫЙ ВЗГЛЯД (Neck_1 + Head)", _headerStyle);
 
             bool hasSpine2 = _animatorView != null && _animatorView.HasSpine2Bone;
@@ -1037,7 +1063,17 @@ namespace WolfPack.Units
             }
 
             GUILayout.Space(6f);
-            _rightScroll = GUILayout.BeginScrollView(_rightScroll);
+            _rightScroll = GUILayout.BeginScrollView(_rightScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+
+            // 1-click raw FBX inspection switch (disables 1.5b Look-At + 1.5d Spine/Tail + Lean)
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = _cleanClipMode ? new Color(0.95f, 0.42f, 0.22f, 1f) : new Color(0.24f, 0.55f, 0.36f, 1f);
+            if (GUILayout.Button(_cleanClipMode ? "РЕЖИМ: ЧИСТЫЙ КЛИП (1.5b/1.5d ВЫКЛ)" : "РЕЖИМ: ЖИВАЯ ПЛАСТИКА (1.5b + 1.5d ВКЛ)", GUILayout.Height(28f)))
+            {
+                _cleanClipMode = !_cleanClipMode;
+            }
+            GUI.backgroundColor = prevBg;
+            GUILayout.Space(6f);
 
             GUILayout.Label("РЕЖИМ ВЗГЛЯДА", _headerStyle);
             DrawLookModeRow("Выкл", LookMode.Off, "Орбита сферы", LookMode.OrbitTarget);
@@ -1063,6 +1099,13 @@ namespace WolfPack.Units
                 _manualYawDeg = DrawSlider("Ручной Yaw", _manualYawDeg, -65f, 65f, "+0;-0;0", "°");
                 _manualPitchDeg = DrawSlider("Ручной Pitch (-вверх/+вниз)", _manualPitchDeg, -35f, 45f, "+0;-0;0", "°");
             }
+
+            GUILayout.Space(8f);
+            GUILayout.Label("ПЛАСТИКА СПИНЫ И ХВОСТА (1.5d)", _headerStyle);
+            _spineBendStrength = DrawSlider("Изгиб Spine_1 в дуге", _spineBendStrength, 0f, 1f, "0.00", "");
+            _spineBendMaxYawDeg = DrawSlider("Макс. угол Spine_1 (Yaw)", _spineBendMaxYawDeg, 0f, 18f, "0.0", "°");
+            _tailPlasticityStrength = DrawSlider("Живой хвост Tail_1/2", _tailPlasticityStrength, 0f, 1f, "0.00", "");
+            _labTailMoodScalar = DrawSlider("Настроение хвоста (-1..+1)", _labTailMoodScalar, -1f, 1f, "+0.00;-0.00;0.00", "");
 
             GUILayout.Space(8f);
             GUILayout.Label("НАКЛОН КОРПУСА (PITCH / BANK LEAN)", _headerStyle);
@@ -1121,7 +1164,7 @@ namespace WolfPack.Units
         private float DrawSlider(string label, float value, float min, float max, string format, string suffix)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, _labelStyle, GUILayout.Width(195f));
+            GUILayout.Label(label, _labelStyle, GUILayout.Width(255f));
             GUILayout.FlexibleSpace();
             GUILayout.Label(value.ToString(format) + suffix, _labelStyle);
             GUILayout.EndHorizontal();
@@ -1141,6 +1184,9 @@ namespace WolfPack.Units
                 bal.FindPropertyRelative("HeadLookLowPoseMaxLiftDeg").floatValue = _lowPoseMaxLiftDeg;
                 bal.FindPropertyRelative("HeadLookNeckShare").floatValue = _neckShare;
                 bal.FindPropertyRelative("HeadLookResponsiveness").floatValue = _responsiveness;
+                bal.FindPropertyRelative("SpineBendStrength").floatValue = _spineBendStrength;
+                bal.FindPropertyRelative("SpineBendMaxYawDeg").floatValue = _spineBendMaxYawDeg;
+                bal.FindPropertyRelative("TailPlasticityStrength").floatValue = _tailPlasticityStrength;
                 so.ApplyModifiedProperties();
                 UnityEditor.EditorUtility.SetDirty(_wolfConfig);
                 UnityEditor.AssetDatabase.SaveAssets();

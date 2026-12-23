@@ -96,7 +96,10 @@ namespace WolfPack.Infrastructure
             public const string Waist = "Waist";
             public const string SklRoot = "Skl_Root";
             public const string Root = "Root";
+            public const string Spine1 = "Spine_1";
             public const string Spine2 = "Spine_2";
+            public const string Tail1 = "Tail_1";
+            public const string Tail2 = "Tail_2";
             public const string Neck1 = "Neck_1";
             public const string Head = "Head";
             public const string Chin = "Chin";

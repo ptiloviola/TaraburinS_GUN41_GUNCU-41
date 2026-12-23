@@ -493,6 +493,34 @@ namespace WolfPack.Ecs
                     }
                 }
 
+                ref readonly WolfBalanceData wolfCfg = ref _balanceService.Wolf;
+                float plasticityLodFade = 0f;
+                float lookLodDist = wolfCfg.HeadLookLodDistanceMeters > 1f ? wolfCfg.HeadLookLodDistanceMeters : 55f;
+                if (distSq < lookLodDist * lookLodDist)
+                {
+                    float dist = Mathf.Sqrt(distSq);
+                    float inner = lookLodDist * 0.72f;
+                    plasticityLodFade = dist <= inner ? 1f : Mathf.Clamp01((lookLodDist - dist) / Mathf.Max(0.5f, lookLodDist - inner));
+                }
+
+                // Compute smooth mood/rank tail scalar (-1 = stressed/wounded/omega tucked, +1 = proud healthy Alpha)
+                float hpRatio = 1f;
+                if (_aspect.WolfVitals.Has(entity))
+                {
+                    ref WolfVitals v = ref _aspect.WolfVitals.Get(entity);
+                    if (v.MaxHealth > 0.01f) hpRatio = Mathf.Clamp01(v.Health / v.MaxHealth);
+                }
+                float tailMood = identity.IsAlpha
+                    ? 0.90f
+                    : Mathf.Lerp(-0.55f, 0.55f, normalizedDominance);
+                tailMood -= darkStressNorm * 0.75f;
+                if (hpRatio < 0.50f) tailMood -= (0.50f - hpRatio) * 1.4f;
+                if (isDesperate) tailMood -= 0.30f;
+                tailMood = Mathf.Clamp(tailMood, -1f, 1f);
+
+                ref Velocity lateVel = ref _aspect.Velocity.Get(entity);
+                bool isDeadWolf = _aspect.DeadWolfState.Has(entity);
+
                 view.ApplyPostAnimatorAndBillboards(
                     dt,
                     cameraRot,
@@ -503,8 +531,15 @@ namespace WolfPack.Ecs
                     lookYaw,
                     lookPitch,
                     lookWeight,
-                    _balanceService.Wolf.HeadLookNeckShare,
-                    maxPitchLiftDeg);
+                    wolfCfg.HeadLookNeckShare,
+                    maxPitchLiftDeg,
+                    isDeadWolf ? 0f : wolfCfg.SpineBendStrength,
+                    wolfCfg.SpineBendMaxYawDeg > 0.5f ? wolfCfg.SpineBendMaxYawDeg : 10f,
+                    isDeadWolf ? 0f : wolfCfg.TailPlasticityStrength,
+                    isDeadWolf ? 0f : lateVel.TurnNormalized,
+                    isDeadWolf ? 0f : lateVel.ForwardSpeed,
+                    tailMood,
+                    isDeadWolf ? 0f : plasticityLodFade);
             }
 
             if (_rtsCameraController != null)

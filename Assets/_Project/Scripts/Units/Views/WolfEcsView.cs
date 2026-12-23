@@ -427,7 +427,14 @@ namespace WolfPack.Units
             float lookPitchDeg = 0f,
             float lookWeight = 0f,
             float neckShare = 0.42f,
-            float maxPitchLiftDeg = 38f)
+            float maxPitchLiftDeg = 38f,
+            float spineBendStrength = 0f,
+            float spineBendMaxYawDeg = 10f,
+            float tailPlasticityStrength = 0f,
+            float turnNormalized = 0f,
+            float forwardSpeed = 0f,
+            float tailMoodScalar = 0f,
+            float plasticityLodFade = 1f)
         {
             _animatorView.ApplyPostAnimatorCorrections(
                 deltaTime,
@@ -435,7 +442,14 @@ namespace WolfPack.Units
                 lookPitchDeg,
                 lookWeight,
                 neckShare,
-                maxPitchLiftDeg: maxPitchLiftDeg);
+                maxPitchLiftDeg: maxPitchLiftDeg,
+                spineBendStrength: spineBendStrength,
+                spineBendMaxYawDeg: spineBendMaxYawDeg,
+                tailPlasticityStrength: tailPlasticityStrength,
+                turnNormalized: turnNormalized,
+                forwardSpeed: forwardSpeed,
+                tailMoodScalar: tailMoodScalar,
+                plasticityLodFade: plasticityLodFade);
             _healthBarView.SyncBillboard(cameraRotation);
             _rankIndicatorView.UpdateVisual(
                 normalizedDominance,

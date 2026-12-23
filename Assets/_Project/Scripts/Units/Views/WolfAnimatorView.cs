@@ -23,10 +23,13 @@ namespace WolfPack.Units
         private Transform _rootTransform;
         private Transform _modelTransform;
         private Transform _trackedBodyBone;
+        private Transform _spine1Bone;
         private Transform _spine2Bone;
         private Transform _neckBone;
         private Transform _headBone;
         private Transform _chinEndBone;
+        private Transform _tail1Bone;
+        private Transform _tail2Bone;
         private Vector3 _headSnoutLocalDir = Vector3.forward;
         private Vector3 _headRightLocalAxis = Vector3.right;
         private float _snoutPitchCalibrationDeg;
@@ -40,6 +43,11 @@ namespace WolfPack.Units
         private float _gaitPhaseOffset;
         private float _currentBankAngle;
         private float _currentPitchLean;
+        private float _smoothedSpineYawDeg;
+        private float _smoothedTailPitchDeg;
+        private float _smoothedTailYawDeg;
+        private float _smoothedTailLagYawDeg;
+        private float _tailWagPhase;
         private bool _isInTemporaryReverseStep;
         private System.Random _rng;
 
@@ -136,6 +144,7 @@ namespace WolfPack.Units
             _trackedBodyBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Waist)
                                ?? FindDescendantByName(_modelTransform, GameConstants.BoneNames.SklRoot)
                                ?? FindDescendantByName(_modelTransform, GameConstants.BoneNames.Root);
+            _spine1Bone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Spine1);
             _spine2Bone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Spine2);
             _neckBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Neck1);
             _headBone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Head);
@@ -143,6 +152,8 @@ namespace WolfPack.Units
                 ? (FindDescendantByName(_headBone, GameConstants.BoneNames.ChinEnd)
                    ?? FindDescendantByName(_headBone, GameConstants.BoneNames.Chin))
                 : null;
+            _tail1Bone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Tail1);
+            _tail2Bone = FindDescendantByName(_modelTransform, GameConstants.BoneNames.Tail2);
             CalibrateHeadSnoutAxis();
 
             _previousForward = GetFlatForward();
@@ -203,7 +214,8 @@ namespace WolfPack.Units
         }
 
         // Centralized post-animator pass invoked by LateTick() (zero per-wolf LateUpdate overhead).
-        // Applies horizontal root clamp AND 2-bone World-Space True Aim-IK (Neck_1 + Head only, never Spine_2).
+        // Applies: 1) horizontal root clamp, 2) whitelist-safe 1.5d Spine_1 Yaw & Tail_1/2 plasticity,
+        // and 3) 2-bone World-Space True Aim-IK (Neck_1 + Head only, never Spine_2).
         public void ApplyPostAnimatorCorrections(
             float deltaTime,
             float lookYawDeg = 0f,
@@ -212,7 +224,14 @@ namespace WolfPack.Units
             float neckShare = 0.42f,
             float headRollFactor = 0.10f,
             float spinePitchShare = 0.20f,
-            float maxPitchLiftDeg = 38f)
+            float maxPitchLiftDeg = 38f,
+            float spineBendStrength = 0f,
+            float spineBendMaxYawDeg = 10f,
+            float tailPlasticityStrength = 0f,
+            float turnNormalized = 0f,
+            float forwardSpeed = 0f,
+            float tailMoodScalar = 0f,
+            float plasticityLodFade = 1f)
         {
             if (_modelTransform == null)
             {
@@ -243,6 +262,87 @@ namespace WolfPack.Units
                 }
             }
 
+            float dt = Mathf.Min(Mathf.Max(0f, deltaTime), 0.05f);
+            float lod = Mathf.Clamp01(plasticityLodFade);
+            Vector3 up = Vector3.up;
+            Vector3 rootForward = GetFlatForward();
+            Vector3 rootRight = Vector3.Cross(up, rootForward).normalized;
+
+            // Phase 1.5d — Whitelist-Safe Spine_1 Horizontal Yaw ONLY (straight/curving Trot & Run Locomotion, NEVER pitch/roll!)
+            // Applied BEFORE True Aim-IK so Head/Neck automatically stay locked dead-on to targets.
+            if (_spine1Bone != null)
+            {
+                bool allowSpineYaw = lod > 0.01f
+                    && spineBendStrength > 0.001f
+                    && _hasCurrentState
+                    && _currentStateHash == GameConstants.AnimatorStates.Locomotion
+                    && forwardSpeed >= 1.20f;
+                float targetSpineYaw = 0f;
+                if (allowSpineYaw)
+                {
+                    float speedFactor = Mathf.InverseLerp(1.20f, 4.60f, forwardSpeed);
+                    float maxYaw = Mathf.Clamp(spineBendMaxYawDeg, 0f, 18f);
+                    targetSpineYaw = Mathf.Clamp(turnNormalized * maxYaw * Mathf.Clamp01(spineBendStrength) * speedFactor * lod, -18f, 18f);
+                }
+
+                float spineExpT = dt > 0.0001f ? (1f - Mathf.Exp(-8.5f * dt)) : 1f;
+                _smoothedSpineYawDeg = Mathf.Lerp(_smoothedSpineYawDeg, targetSpineYaw, spineExpT);
+                if (Mathf.Abs(_smoothedSpineYawDeg) > 0.05f)
+                {
+                    _spine1Bone.rotation = Quaternion.AngleAxis(_smoothedSpineYawDeg, up) * _spine1Bone.rotation;
+                }
+            }
+
+            // Phase 1.5d — Whitelist-Safe Live Tail_1 + Tail_2 (strictly skipped on Cower/PlayBow/Shake/Sleep/Drag/Combat/Death!)
+            if (_tail1Bone != null)
+            {
+                bool allowTail = lod > 0.01f
+                    && tailPlasticityStrength > 0.001f
+                    && _hasCurrentState
+                    && IsTailPlasticitySafeState(_currentStateHash);
+
+                float targetTailPitch = 0f;
+                float targetTailYaw = 0f;
+                if (allowTail)
+                {
+                    float tStr = Mathf.Clamp01(tailPlasticityStrength) * lod;
+                    float mood = Mathf.Clamp(tailMoodScalar, -1f, 1f);
+                    // Positive angle around rootRight lifts backward-pointing tail UP (+14 deg proud Alpha);
+                    // negative drops/tucks tail DOWN (-18 deg stressed/low-rank/wounded).
+                    targetTailPitch = (mood >= 0f ? mood * 14.0f : mood * 18.0f) * tStr;
+
+                    // Centrifugal turn counterbalance (swings outward opposite to turn) + calm organic sway
+                    float counterYaw = -Mathf.Clamp(turnNormalized, -1f, 1f) * 16.0f * Mathf.Clamp01(forwardSpeed / 3.5f);
+                    float wagFreq = forwardSpeed > 0.5f ? 3.4f : 2.1f;
+                    _tailWagPhase += dt * wagFreq * (1f + _cadenceTrait * 0.25f);
+                    float calmFactor = Mathf.Clamp01((mood + 0.45f) / 1.15f);
+                    float wagAmp = (forwardSpeed > 0.5f ? 3.5f : 7.5f) * calmFactor;
+                    float wagYaw = Mathf.Sin(_tailWagPhase) * wagAmp;
+
+                    targetTailYaw = Mathf.Clamp((counterYaw + wagYaw) * tStr, -26f, 26f);
+                }
+
+                float tailFastT = dt > 0.0001f ? (1f - Mathf.Exp(-9.5f * dt)) : 1f;
+                float tailLagT = dt > 0.0001f ? (1f - Mathf.Exp(-5.2f * dt)) : 1f;
+                _smoothedTailPitchDeg = Mathf.Lerp(_smoothedTailPitchDeg, targetTailPitch, tailFastT);
+                _smoothedTailYawDeg = Mathf.Lerp(_smoothedTailYawDeg, targetTailYaw, tailFastT);
+                _smoothedTailLagYawDeg = Mathf.Lerp(_smoothedTailLagYawDeg, _smoothedTailYawDeg, tailLagT);
+
+                if (Mathf.Abs(_smoothedTailPitchDeg) > 0.05f || Mathf.Abs(_smoothedTailYawDeg) > 0.05f)
+                {
+                    Quaternion tail1Delta = Quaternion.AngleAxis(_smoothedTailYawDeg * 0.55f, up)
+                                            * Quaternion.AngleAxis(_smoothedTailPitchDeg * 0.60f, rootRight);
+                    _tail1Bone.rotation = tail1Delta * _tail1Bone.rotation;
+
+                    if (_tail2Bone != null)
+                    {
+                        Quaternion tail2Delta = Quaternion.AngleAxis(_smoothedTailLagYawDeg * 0.65f, up)
+                                                * Quaternion.AngleAxis(_smoothedTailPitchDeg * 0.40f, rootRight);
+                        _tail2Bone.rotation = tail2Delta * _tail2Bone.rotation;
+                    }
+                }
+            }
+
             // 2-Bone World-Space True Aim-IK (Neck_1 + Head ONLY):
             // - Measures actual snout orientation AFTER Animator evaluation (accounts for bowed head in A Wait / Move_Walk
             //   and curve head offset in Walk_Curve_L/R!)
@@ -251,9 +351,6 @@ namespace WolfPack.Units
             float w = Mathf.Clamp01(lookWeight);
             if (w > 0.001f && _headBone != null)
             {
-                Vector3 up = Vector3.up;
-                Vector3 rootForward = GetFlatForward();
-                Vector3 rootRight = Vector3.Cross(up, rootForward).normalized;
 
                 Vector3 currentSnoutDir = GetCurrentSnoutWorldDirection();
                 Vector3 currentFlat = new Vector3(currentSnoutDir.x, 0f, currentSnoutDir.z);
@@ -740,6 +837,10 @@ namespace WolfPack.Units
             _maxHorizontalOffset = DefaultMaxLungeDistance;
             _currentBankAngle = 0f;
             _currentPitchLean = 0f;
+            _smoothedSpineYawDeg = 0f;
+            _smoothedTailPitchDeg = 0f;
+            _smoothedTailYawDeg = 0f;
+            _smoothedTailLagYawDeg = 0f;
             _isInTemporaryReverseStep = false;
             _previousForward = GetFlatForward();
 
@@ -831,6 +932,23 @@ namespace WolfPack.Units
                    || stateHash == GameConstants.AnimatorStates.T3SubmissiveCowerTremble
                    || stateHash == GameConstants.AnimatorStates.T4PlayBow
                    || stateHash == GameConstants.AnimatorStates.T4HowlChorusB;
+        }
+
+        private static bool IsTailPlasticitySafeState(int stateHash)
+        {
+            // Strict whitelist (1.5d): ONLY basic locomotion, calm standing, alert Notice, sniff & mouth-carry.
+            // Every authored social/sleep/drag/combat/death clip (Cower, PlayBow, ShakeOff, Sleep, DragHeavy, Duel, Death)
+            // is excluded so authored tail poses are NEVER altered!
+            return stateHash == GameConstants.AnimatorStates.Locomotion
+                   || stateHash == GameConstants.AnimatorStates.Wait
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomA
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomB
+                   || stateHash == GameConstants.AnimatorStates.WaitRandomC
+                   || stateHash == GameConstants.AnimatorStates.Notice
+                   || stateHash == GameConstants.AnimatorStates.NoticeHearing
+                   || stateHash == GameConstants.AnimatorStates.NoticeLook
+                   || stateHash == GameConstants.AnimatorStates.T3SniffWalk
+                   || stateHash == GameConstants.AnimatorStates.T2WalkCarryMouth;
         }
 
         private static bool IsStandingIdleState(int stateHash)

@@ -319,6 +319,17 @@ namespace WolfPack.UI.Presenters
                 b => b.SlopeAlignmentMaxDeg > 0.5f ? b.SlopeAlignmentMaxDeg : 28f,
                 (ref WolfBalanceData b, float v) => b.SlopeAlignmentMaxDeg = v, true);
 
+            _windowView.CreateSectionHeader(0, "ПРОЦЕДУРНАЯ ПЛАСТИКА: СПИНА И ХВОСТ (1.5d)", true);
+            AddWolfSlider(0, "Изгиб Spine_1 в дуге (0=выкл)", 0f, 1f, "0.00", "",
+                b => b.SpineBendStrength,
+                (ref WolfBalanceData b, float v) => b.SpineBendStrength = v, true);
+            AddWolfSlider(0, "Макс. угол Spine_1 (Yaw)", 0f, 18f, "0.0", "°",
+                b => b.SpineBendMaxYawDeg > 0.5f ? b.SpineBendMaxYawDeg : 10f,
+                (ref WolfBalanceData b, float v) => b.SpineBendMaxYawDeg = v, true);
+            AddWolfSlider(0, "Живой хвост Tail_1/2 (0=выкл)", 0f, 1f, "0.00", "",
+                b => b.TailPlasticityStrength,
+                (ref WolfBalanceData b, float v) => b.TailPlasticityStrength = v, true);
+
             _windowView.CreateSectionHeader(0, "ТОНКИЕ: ДУГИ, РАЗВОРОТЫ И УГЛЫ", false);
             AddWolfSlider(0, "Поворот на бегу (множ.)", 0.25f, 1f, "0.00", "x",
                 b => b.RunTurnRateMultiplier, (ref WolfBalanceData b, float v) => b.RunTurnRateMultiplier = v);

@@ -189,6 +189,14 @@ namespace WolfPack.Infrastructure.Balance
                 data.ChorusHowlMaxResponders = 4;
                 data.AmbientAlphaHowlChance = 0.08f;
             }
+
+            // Phase 1.5d: Whitelist-safe Spine_1 Yaw & Tail_1/2 plasticity defaults for older .asset files
+            if (data.SpineBendMaxYawDeg <= 0.1f)
+            {
+                data.SpineBendStrength = 0.75f;
+                data.SpineBendMaxYawDeg = 10.0f;
+                data.TailPlasticityStrength = 0.85f;
+            }
         }
 
         private static void ApplyMissingSteeringDefaults(ref CrowdSteeringBalanceData data)

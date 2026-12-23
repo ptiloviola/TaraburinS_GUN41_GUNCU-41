@@ -147,6 +147,14 @@ namespace WolfPack.Units
         [Tooltip("Макс. угол наклона корпуса волка на крутых склонах (°)")]
         [Range(0f, 35f)] public float SlopeAlignmentMaxDeg;
 
+        [Header("Procedural Plasticity (1.5d — Whitelist-Safe Spine & Tail)")]
+        [Tooltip("Сила горизонтального изгиба Spine_1 на дугах Trot/Run (0 = выкл, только прямой бег!)")]
+        [Range(0f, 1f)] public float SpineBendStrength;
+        [Tooltip("Максимальный горизонтальный угол изгиба Spine_1 в повороте (градусы, строго вокруг +Y)")]
+        [Range(0f, 18f)] public float SpineBendMaxYawDeg;
+        [Tooltip("Сила живой пластики хвоста Tail_1/2 (ранг/настроение, противовес в дуге, мягкое покачивание; 0 = выкл)")]
+        [Range(0f, 1f)] public float TailPlasticityStrength;
+
         [Header("Patrol & Idle")]
         [Min(0.5f)] public float IdleMinDuration;
         [Min(0.5f)] public float IdleMaxDuration;
@@ -356,6 +364,9 @@ namespace WolfPack.Units
             BodyPitchLeanMaxDegrees = 4.5f,
             SlopeAlignmentStrength = 1.0f,
             SlopeAlignmentMaxDeg = 28f,
+            SpineBendStrength = 0.75f,
+            SpineBendMaxYawDeg = 10.0f,
+            TailPlasticityStrength = 0.85f,
             IdleMinDuration = 2.0f,
             IdleMaxDuration = 4.5f,
             PostCommandIdleMinDuration = 3.5f,
